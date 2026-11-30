@@ -65,6 +65,13 @@ function carteRes(r, ctx = {}){
   let lien = r.path ? `href="#" data-act="openfile" data-bucket="${esc(r.bucket || "documents")}" data-path="${esc(r.path)}"` : `href="${esc(S.prof && r.od && r.od.web ? r.od.web : r.url)}" target="_blank" rel="noopener"`;
   /* devoir ou support sans copie à son nom (élève arrivé après la publication) : le dire clairement au lieu de « à lire seulement » */
   let tip2 = tip, etat = office ? (ctx.support || (ctx.devoir && ((S.devoirs || []).find(d => String(d.id) === String(ctx.devoir)) || {}).type !== "question") ? " · à lire seulement : ta copie à ton nom arrive bientôt, sinon préviens ton professeur" : " · à lire seulement") : "";
+  /* copie attendue mais pas encore créée (élève ajouté après la publication, ou fichier remplacé par le prof) :
+     ne JAMAIS envoyer l'élève sur l'original en « Mode Affichage » ; le clic recharge la liste des copies et ouvre la sienne dès qu'elle existe (30/11/2026) */
+  if (office && !copie && etat.includes("arrive bientôt")) {
+    S.copieAttendue = Date.now();
+    lien = `href="#" data-act="copieattente" data-src="${esc(r.od.id)}" data-nom="${esc(nom)}" data-url="${esc(r.url || "")}" data-ctx="${esc(JSON.stringify({ devoir: ctx.devoir || null, support: ctx.support || null }))}"`;
+    tip2 = `title="Ouvrir ta copie à ton nom (${appOffice(nom)})"`; etat = " · ta copie à ton nom se prépare : " + (tel ? "touche" : "clique") + " ici pour l'ouvrir";
+  }
   if (copie) {
     /* téléphone : Word en ligne n'y permet que la lecture → fenêtre d'aide qui ouvre la copie dans l'appli Word */
     lien = tel ? `href="#" data-act="wordtel" data-copie="${esc(copie.id)}" data-devoir="${esc(ctx.devoir || "")}"` : `href="${esc(copie.web)}" target="_blank" rel="noopener"`;

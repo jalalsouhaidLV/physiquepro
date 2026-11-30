@@ -212,6 +212,7 @@ document.addEventListener("click", async e => {
       await rafraichir(r.a); await synchroPartages(true); await rafraichir(r.a); render(); toast("Publié"); return; }
     case "reutiliser": e.preventDefault(); S.menu = null; S.modal = {kind:"reutiliser", k:a.dataset.k, id:a.dataset.id, classe:r.a}; render(); return;
     case "reutiliserdepuis": e.preventDefault(); S.menu = null; S.modal = {kind:"reutiliser", k:"depuis", classe:a.dataset.c}; render(); return;
+    case "copieattente": e.preventDefault(); S.modal = null; return copieAttente(a);
     case "wordtel": e.preventDefault(); S.modal = { kind: "wordtel", id: a.dataset.copie, devoir: a.dataset.devoir }; render(); return;
     case "mclose": if (S.modal && S.modal.busy) return; S.modal = null; render(); return;
     case "mok": modalOk(); return;
@@ -546,7 +547,9 @@ window.addEventListener("resize", () => { const w = window.innerWidth; if ((last
   chargerNotifs().catch(() => {});
   demarrerPresence();
   if (S.prof) setTimeout(async () => { await synchroPartages(true); await transfererRendus(true); await genererCopies(true); }, 4000);
-  if (S.prof) setInterval(async () => { if (document.visibilityState === "visible") { await transfererRendus(true); await genererCopies(true); } }, 600000);
+  if (S.prof) setInterval(async () => { if (document.visibilityState === "visible") await transfererRendus(true); }, 600000);
+  /* copies Word des élèves ajoutés après coup : vérifié toutes les 2 min, même si l'onglet du prof est en arrière-plan (30/11/2026) */
+  if (S.prof) setInterval(() => genererCopies(true), 120000);
   setInterval(() => { if (document.visibilityState === "visible") chargerNotifs().catch(() => {}); }, 180000);
   setInterval(() => { chargerUrgents(); }, 45000);
   sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT") location.replace(ICI); });

@@ -446,6 +446,13 @@ function carteRes(r, ctx = {}){
   let lien = r.path ? `href="#" data-act="openfile" data-bucket="${esc(r.bucket || "documents")}" data-path="${esc(r.path)}"` : `href="${esc(S.prof && r.od && r.od.web ? r.od.web : r.url)}" target="_blank" rel="noopener"`;
   /* devoir ou support sans copie à son nom (élève arrivé après la publication) : le dire clairement au lieu de « à lire seulement » */
   let tip2 = tip, etat = office ? (ctx.support || (ctx.devoir && ((S.devoirs || []).find(d => String(d.id) === String(ctx.devoir)) || {}).type !== "question") ? " · à lire seulement : ta copie à ton nom arrive bientôt, sinon préviens ton professeur" : " · à lire seulement") : "";
+  /* copie attendue mais pas encore créée (élève ajouté après la publication, ou fichier remplacé par le prof) :
+     ne JAMAIS envoyer l'élève sur l'original en « Mode Affichage » ; le clic recharge la liste des copies et ouvre la sienne dès qu'elle existe (30/11/2026) */
+  if (office && !copie && etat.includes("arrive bientôt")) {
+    S.copieAttendue = Date.now();
+    lien = `href="#" data-act="copieattente" data-src="${esc(r.od.id)}" data-nom="${esc(nom)}" data-url="${esc(r.url || "")}" data-ctx="${esc(JSON.stringify({ devoir: ctx.devoir || null, support: ctx.support || null }))}"`;
+    tip2 = `title="Ouvrir ta copie à ton nom (${appOffice(nom)})"`; etat = " · ta copie à ton nom se prépare : " + (tel ? "touche" : "clique") + " ici pour l'ouvrir";
+  }
   if (copie) {
     /* téléphone : Word en ligne n'y permet que la lecture → fenêtre d'aide qui ouvre la copie dans l'appli Word */
     lien = tel ? `href="#" data-act="wordtel" data-copie="${esc(copie.id)}" data-devoir="${esc(ctx.devoir || "")}"` : `href="${esc(copie.web)}" target="_blank" rel="noopener"`;
@@ -1381,6 +1388,9 @@ function vModal(){
         <li>Reviens ici et touche « Ouvrir dans l'appli ${app} ».</li></ol></details>
       <p class="muted" style="margin:0;font-size:.85rem">Ce que tu écris est enregistré tout seul dans ta copie : ton professeur la voit.${m.devoir ? " Tu n'y arrives pas ? Écris sur une feuille, prends-la en photo et ajoute-la à ton travail avec « Joindre »." : ""}</p>
       <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap"><a class="btn ghost" href="${esc(x.web || "#")}" target="_blank" rel="noopener">Juste la lire</a><button class="btn ghost" data-act="mclose">Fermer</button></div>`; foot = false; }
+  else if (m.kind === "copieattente") { body = `<h2>Ta copie arrive</h2><p style="margin:0">Ta copie à ton nom de <b>${esc(m.nom || "")}</b> est en train d'être préparée. Elle sera prête dans quelques minutes.</p>
+      <p class="muted" style="margin:0;font-size:.85rem">Réessaie dans un moment. Si elle n'arrive toujours pas, préviens ton professeur.</p>
+      <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">${m.url ? `<a class="btn ghost" href="${esc(m.url)}" target="_blank" rel="noopener">Juste la lire</a>` : ""}<span style="display:flex;gap:8px"><button class="btn ghost" data-act="mclose">Fermer</button><a href="#" class="btn" data-act="copieattente" data-src="${esc(m.src)}" data-nom="${esc(m.nom || "")}" data-url="${esc(m.url || "")}" data-ctx="${esc(m.ctx || "{}")}">Réessayer</a></span></div>`; foot = false; }
   else if (m.kind === "copieauth") { body = `<h2>Ouvrir ta copie modifiable</h2><p style="margin:0">Pour modifier ce document en ligne, PhysiquePro en crée <b>une copie dans ton OneDrive</b> (dossier « PhysiquePro »). Le document de ton professeur n'est pas modifié.</p><p class="muted" style="margin:0;font-size:.85rem">La première fois seulement, Microsoft te demande d'autoriser PhysiquePro à accéder à ton OneDrive.</p>`; ok = "Autoriser et ouvrir"; }
   else if (m.kind === "placercours") { const l = actives(), i = l.findIndex(c => c.id === m.id), autres = l.filter(c => c.id !== m.id);
     body = `<h2>Déplacer « ${esc(m.nom)} »</h2><div class="field"><label for="mPos">Nouvelle place du cours</label><select id="mPos" style="width:100%;max-width:100%">
@@ -2677,6 +2687,10 @@ async function genererCopies(silencieux){
       for (const r of office(l.o)) for (const e of el) if (!faits.has(l.objet + ":" + l.o.id + ":" + r.od.id + ":" + e.email)) taches.push({ ...l, r, e });
     }
     if (!taches.length) return;
+    /* d'abord les élèves en retard sur un fichier dont les autres ont déjà leur copie (élève ajouté après coup) :
+       sa copie arrive en quelques secondes au lieu d'attendre la fin de toutes les autres (30/11/2026) */
+    const dejaSrc = new Set((S.copies || []).map(x => x.source));
+    taches.sort((a, b) => (dejaSrc.has(b.r.od.id) ? 1 : 0) - (dejaSrc.has(a.r.od.id) ? 1 : 0));
     await jetonGraph(!silencieux);
     const cache = {};
     let n = 0;
@@ -2696,6 +2710,31 @@ async function genererCopies(silencieux){
   } catch (e) { if (!silencieux) toast("Copies élèves : " + (e.message || e)); }
   finally { copiesEnCours = false; }
 }
+
+/* ---------- élève : sa copie n'existait pas encore quand la page s'est affichée ---------- */
+async function rechargerCopies(){
+  try { const { data, error } = await sb.from("copies").select("*"); if (!error && data) { const avant = (S.copies || []).length; S.copies = data; return data.length !== avant; } } catch (_) {}
+  return false;
+}
+async function copieAttente(a){
+  const r = { od: { id: a.dataset.src }, url: a.dataset.url, label: a.dataset.nom }, ctx = JSON.parse(a.dataset.ctx || "{}"), tel = telephone();
+  const win = tel ? null : window.open("", "_blank");
+  if (win) attente(win, "Recherche de ta copie…");
+  await rechargerCopies();
+  const c = copieDe(r, ctx);
+  if (c) {
+    if (tel) { S.modal = { kind: "wordtel", id: c.id, devoir: ctx.devoir || "" }; render(); return; }
+    if (win) win.location.href = c.web; else location.href = c.web;
+    render(); return;
+  }
+  if (win) win.close();
+  S.modal = { kind: "copieattente", src: a.dataset.src, nom: a.dataset.nom, url: a.dataset.url, ctx: a.dataset.ctx }; render();
+}
+/* tant qu'une carte « ta copie se prépare » est affichée, la liste des copies est relue toutes les 30 s */
+setInterval(async () => {
+  if (!S.user || S.prof || !S.copieAttendue || Date.now() - S.copieAttendue > 90e3 || document.visibilityState !== "visible") return;
+  if (await rechargerCopies()) { if (S.modal && S.modal.kind === "copieattente") S.modal = null; render(); }
+}, 30000);
 
 /* ---------- travaux rendus : déplacés dans le OneDrive du prof, puis supprimés du stockage PhysiquePro (1 Go) ---------- */
 let transfertEnCours = false;
@@ -7926,6 +7965,7 @@ document.addEventListener("click", async e => {
       await rafraichir(r.a); await synchroPartages(true); await rafraichir(r.a); render(); toast("Publié"); return; }
     case "reutiliser": e.preventDefault(); S.menu = null; S.modal = {kind:"reutiliser", k:a.dataset.k, id:a.dataset.id, classe:r.a}; render(); return;
     case "reutiliserdepuis": e.preventDefault(); S.menu = null; S.modal = {kind:"reutiliser", k:"depuis", classe:a.dataset.c}; render(); return;
+    case "copieattente": e.preventDefault(); S.modal = null; return copieAttente(a);
     case "wordtel": e.preventDefault(); S.modal = { kind: "wordtel", id: a.dataset.copie, devoir: a.dataset.devoir }; render(); return;
     case "mclose": if (S.modal && S.modal.busy) return; S.modal = null; render(); return;
     case "mok": modalOk(); return;
@@ -8260,7 +8300,9 @@ window.addEventListener("resize", () => { const w = window.innerWidth; if ((last
   chargerNotifs().catch(() => {});
   demarrerPresence();
   if (S.prof) setTimeout(async () => { await synchroPartages(true); await transfererRendus(true); await genererCopies(true); }, 4000);
-  if (S.prof) setInterval(async () => { if (document.visibilityState === "visible") { await transfererRendus(true); await genererCopies(true); } }, 600000);
+  if (S.prof) setInterval(async () => { if (document.visibilityState === "visible") await transfererRendus(true); }, 600000);
+  /* copies Word des élèves ajoutés après coup : vérifié toutes les 2 min, même si l'onglet du prof est en arrière-plan (30/11/2026) */
+  if (S.prof) setInterval(() => genererCopies(true), 120000);
   setInterval(() => { if (document.visibilityState === "visible") chargerNotifs().catch(() => {}); }, 180000);
   setInterval(() => { chargerUrgents(); }, 45000);
   sb.auth.onAuthStateChange(ev => { if (ev === "SIGNED_OUT") location.replace(ICI); });

@@ -266,6 +266,10 @@ async function genererCopies(silencieux){
       for (const r of office(l.o)) for (const e of el) if (!faits.has(l.objet + ":" + l.o.id + ":" + r.od.id + ":" + e.email)) taches.push({ ...l, r, e });
     }
     if (!taches.length) return;
+    /* d'abord les élèves en retard sur un fichier dont les autres ont déjà leur copie (élève ajouté après coup) :
+       sa copie arrive en quelques secondes au lieu d'attendre la fin de toutes les autres (30/11/2026) */
+    const dejaSrc = new Set((S.copies || []).map(x => x.source));
+    taches.sort((a, b) => (dejaSrc.has(b.r.od.id) ? 1 : 0) - (dejaSrc.has(a.r.od.id) ? 1 : 0));
     await jetonGraph(!silencieux);
     const cache = {};
     let n = 0;
@@ -285,6 +289,31 @@ async function genererCopies(silencieux){
   } catch (e) { if (!silencieux) toast("Copies élèves : " + (e.message || e)); }
   finally { copiesEnCours = false; }
 }
+
+/* ---------- élève : sa copie n'existait pas encore quand la page s'est affichée ---------- */
+async function rechargerCopies(){
+  try { const { data, error } = await sb.from("copies").select("*"); if (!error && data) { const avant = (S.copies || []).length; S.copies = data; return data.length !== avant; } } catch (_) {}
+  return false;
+}
+async function copieAttente(a){
+  const r = { od: { id: a.dataset.src }, url: a.dataset.url, label: a.dataset.nom }, ctx = JSON.parse(a.dataset.ctx || "{}"), tel = telephone();
+  const win = tel ? null : window.open("", "_blank");
+  if (win) attente(win, "Recherche de ta copie…");
+  await rechargerCopies();
+  const c = copieDe(r, ctx);
+  if (c) {
+    if (tel) { S.modal = { kind: "wordtel", id: c.id, devoir: ctx.devoir || "" }; render(); return; }
+    if (win) win.location.href = c.web; else location.href = c.web;
+    render(); return;
+  }
+  if (win) win.close();
+  S.modal = { kind: "copieattente", src: a.dataset.src, nom: a.dataset.nom, url: a.dataset.url, ctx: a.dataset.ctx }; render();
+}
+/* tant qu'une carte « ta copie se prépare » est affichée, la liste des copies est relue toutes les 30 s */
+setInterval(async () => {
+  if (!S.user || S.prof || !S.copieAttendue || Date.now() - S.copieAttendue > 90e3 || document.visibilityState !== "visible") return;
+  if (await rechargerCopies()) { if (S.modal && S.modal.kind === "copieattente") S.modal = null; render(); }
+}, 30000);
 
 /* ---------- travaux rendus : déplacés dans le OneDrive du prof, puis supprimés du stockage PhysiquePro (1 Go) ---------- */
 let transfertEnCours = false;
