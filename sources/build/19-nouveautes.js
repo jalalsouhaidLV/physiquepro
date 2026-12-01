@@ -197,13 +197,7 @@ function blocRappels(){
     if (!L.length) return "";
     return `<section class="rappel">${icon("alerte")}<div><b>À rendre bientôt</b>${L.map(d => `<a href="#/devoir/${d.id}"><b>${esc(d.titre)}</b> · ${esc(cls(d.classe_id).nom)} · ${dueTxt(D(d.date_limite)).replace("Échéance : ", "")}</a>`).join("")}</div></section>`;
   }
-  const L = S.devoirs.filter(d => d.date_limite && !d.brouillon && cls(d.classe_id) && !cls(d.classe_id).archive && Math.abs(D(d.date_limite) - t) < 864e5 * 1.5)
-    .map(d => ({ d, manq: elevesDuDevoir(d, inscritsDe(d.classe_id)).filter(e => !renduDe(d, e.email)) })).filter(x => x.manq.length).sort((a, b) => D(a.d.date_limite) - D(b.d.date_limite));
-  if (!L.length) return "";
-  return `<section class="rappel prof">${icon("alerte")}<div style="flex:1;min-width:0"><b>Retardataires · échéances d'hier, d'aujourd'hui et de demain</b>
-    ${L.map(x => { const passe = D(x.d.date_limite) < t; return `<div class="rrow"><a href="#/devoir/${x.d.id}"><b>${esc(x.d.titre)}</b> · ${esc(cls(x.d.classe_id).nom)} · ${passe ? "fermé " : ""}${dueTxt(D(x.d.date_limite)).replace("Échéance : ", "")}</a>
-      <span class="muted">${x.manq.length} élève${x.manq.length > 1 ? "s" : ""} sans rendu</span>
-      <a class="btn ghost sm" href="${esc(outlookLink(x.manq.map(e => e.email), (passe ? "Travail non rendu : " : "Rappel : à rendre ") + x.d.titre, "Bonjour,\n\n" + (passe ? "Je n'ai pas reçu ton travail « " + x.d.titre + " ». Merci de me le rendre au plus vite sur PhysiquePro." : "Petit rappel : le travail « " + x.d.titre + " » est à rendre " + dueTxt(D(x.d.date_limite)).replace("Échéance : ", "").toLowerCase() + " sur PhysiquePro.") + "\n\n" + R().prof.nom))}" target="_blank" rel="noopener">${icon("mail")} Relancer</a></div>`; }).join("")}</div></section>`;
+  return ""; /* encadré « Retardataires » de l'accueil prof retiré à la demande de Jalal (01/12/2026) */
 }
 
 /* ---------------------------------------------------------------- 6. Rendez-vous */
