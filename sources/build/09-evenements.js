@@ -336,6 +336,11 @@ document.addEventListener("click", async e => {
       try { const l = await dossiersOrphelins(); if (!l.length) { toast("Aucun dossier de cours supprimé dans OneDrive ✓"); return; }
         S.modal = {kind:"confirm", action:"odorphelins", ids:l.map(x => x.id), ok:"Mettre à la corbeille", titre:"Supprimer " + l.length + " dossier" + (l.length > 1 ? "s" : "") + " de cours supprimé" + (l.length > 1 ? "s" : "") + " ?", texte:"Dossiers trouvés dans OneDrive sans cours correspondant : " + l.map(x => "« " + x.name + " »").join(", ") + ". Ils partent avec tout leur contenu dans la corbeille de ton OneDrive (récupérables pendant 93 jours)."}; render();
       } catch (er) { toast("OneDrive : " + (er.message || er)); } return; }
+    case "odmenage": { e.preventDefault(); if (copiesEnCours) { toast("Copies élèves en cours de préparation, réessaie dans une minute."); return; }
+      toast("Ménage des anciennes versions…"); S.menageCopiesN = 0; S.menageOrigN = 0;
+      try { await jetonGraph(true); await genererCopies(true, true, true); const a = S.menageCopiesN || 0, b = S.menageOrigN || 0;
+        toast(a || b ? [a ? a + " ancienne" + (a > 1 ? "s copies" : " copie") : "", b ? b + " ancienne" + (b > 1 ? "s versions" : " version") + " de documents" : ""].filter(Boolean).join(" et ") + " à la corbeille OneDrive ✓" : "Rien à ranger : une copie par élève et par fichier ✓");
+        render(); } catch (er) { toast("OneDrive : " + (er.message || er)); } return; }
     case "odranger": e.preventDefault(); toast("Rangement des dossiers OneDrive…"); await rangerDossiersClasses(); return;
     case "odconf": e.preventDefault(); toast("Vérification de la confidentialité OneDrive…"); await synchroPartages(false, true); await rafraichir(); render(); return;
     case "voirstat": { e.preventDefault(); S.swFiltre = a.dataset.f === "anoter" ? "anoter" : a.dataset.f; S.ptab = "travaux"; S.sel = null; fermerMenus();

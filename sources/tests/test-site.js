@@ -211,6 +211,23 @@ async function testerRole(navigateur, base, role) {
     if (!/sans copie déposée/.test(t)) note("devoir sans copie : l'élève ne voit pas l'explication");
     if (await page.$('[data-act="unsubmit"]')) note("devoir sans copie : l'élève peut annuler la fiche du prof");
     if (!await page.$('.retour a[href^="https://drive.google.com"]')) note("devoir sans copie : le lien du commentaire n'est pas cliquable");
+    /* pas de fichier Word dans un rendu (règle de Jalal, 01/12/2026) */
+    let vuWord = false;
+    for (const n of [1, 2, 3]) {
+      await page.evaluate(k => { location.hash = "#/devoir/" + k; }, n); await page.waitForTimeout(700);
+      if (!await page.$("#fileIn")) continue;
+      vuWord = true;
+      await page.setInputFiles("#fileIn", [{ name: "travail.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", buffer: Buffer.from("x") },
+        { name: "Travail.DOC", mimeType: "", buffer: Buffer.from("x") }, { name: "travail.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }]);
+      await page.waitForTimeout(500);
+      const w = await page.evaluate(() => ({ modal: (document.querySelector(".modal") || {}).innerText || "", cartes: [...document.querySelectorAll(".dv .att.rcards")].map(x => x.innerText).join(" ") }));
+      if (!/Pas de fichier Word/.test(w.modal) || !/PDF/.test(w.modal)) note("rendu Word : la fenêtre « Pas de fichier Word » ne s'affiche pas");
+      if (/travail\.docx|Travail\.DOC/.test(w.cartes)) note("rendu Word : le fichier Word a été ajouté au travail");
+      if (!/travail\.pdf/.test(w.cartes)) note("rendu Word : le PDF choisi en même temps n'a pas été gardé");
+      await page.click('.modal [data-act="mclose"]').catch(() => note("rendu Word : pas de bouton pour fermer la fenêtre"));
+      break;
+    }
+    if (!vuWord) note("rendu Word : aucun devoir ouvert avec un bouton Fichier pour essayer");
   }
   if (role === "prof") {
     await page.evaluate(() => { location.hash = "#/devoir/1"; }); await page.waitForTimeout(800);
