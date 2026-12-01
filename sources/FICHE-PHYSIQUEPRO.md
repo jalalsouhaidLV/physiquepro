@@ -40,7 +40,7 @@
 > - Calendrier = lien Google Drive.
 > - Pas d'intervention de l'admin réseau du lycée.
 > - Audit du 14/11/2026 : améliorations acceptées n° 1, 2, 5, 7, 8 et 9 (version légère) ; n° 3, 4, 6, 10 laissées de côté : ne pas les faire ni les reproposer.
-> - Travaux rendus : jamais de fichier Word rendu par un élève (.doc, .docx, .docm, .dot, .dotx, .dotm), règle de Jalal du 01/12/2026 ; tous les autres formats sont acceptés (PDF, photos, vidéos, sons, STL…). Le site écarte le fichier dès qu'il est choisi (et au moment de « Rendre ») avec une fenêtre « Pas de fichier Word » qui explique comment enregistrer en PDF (38-sans-word.js). La copie Word modifiable OneDrive n'est pas un rendu et reste inchangée.
+> - Travaux rendus : jamais de fichier Word rendu par un élève (.doc, .docx, .docm, .dot, .dotx, .dotm), règle de Jalal du 01/12/2026 ; tous les autres formats sont acceptés (PDF, photos, vidéos, sons, STL…). Le site écarte le fichier dès qu'il est choisi (et au moment de « Rendre ») avec une fenêtre « Pas de fichier Word » qui explique comment enregistrer en PDF (38-sans-word.js). La copie Word modifiable OneDrive n'est pas un rendu : depuis le 01/12/2026 (choix de Jalal « PDF obligatoire »), un élève qui a une copie Word ne peut plus « Marquer comme terminé » sans rien déposer ; le bouton devient « Rendre » et exige un PDF (ou une photo, un autre fichier, un lien).
 > - TP de groupe : pas de mode groupe (25/11/2026) ; le prof note un élève sans dépôt avec le bouton « Noter sans copie » (script 50, rendus.sans_copie).
 > - Base d'essai et mise en veille (20/11/2026) : « ne fais rien ». Ne pas l'ajouter au workflow « Garder Supabase actif » ni le reproposer ; si elle est en pause au prochain essai, la réactiver depuis le tableau de bord Supabase.
 >

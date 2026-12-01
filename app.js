@@ -765,18 +765,18 @@ function vDevoir(r){
   } else {
     const cam = (S.cache[c.id] ? S.cache[c.id].eleves : []).filter(x => x.email !== moi());
     work = `${d.mode === "binome" ? `<div class="field"><label for="partenaire">Mon binôme</label><select id="partenaire"><option value="">Choisir…</option>${cam.map(x => `<option value="${esc(x.email)}" ${S.partenaire === x.email ? "selected" : ""}>${esc(x.nom)}</option>`).join("")}</select></div>` : ""}
-      ${copiesEleve("devoir", d.id, moi()).map(x => `<div class="copierow">${icon("edit")}<span>Ta copie modifiable : <b>${esc(x.nom)}</b><small class="muted" style="display:block">Tes modifications sont enregistrées automatiquement et ton professeur les voit.</small></span>${telephone() ? `<a href="#" data-act="wordtel" data-copie="${esc(x.id)}" data-devoir="${esc(d.id)}" class="btn sm">Ouvrir</a>` : `<a href="${esc(x.web)}" target="_blank" rel="noopener" class="btn ghost sm">Ouvrir</a>`}</div>`).join("")}
+      ${copiesEleve("devoir", d.id, moi()).map(x => `<div class="copierow">${icon("edit")}<span>Ta copie modifiable : <b>${esc(x.nom)}</b><small class="muted" style="display:block">Tes modifications sont enregistrées automatiquement. Quand tu as fini : enregistre-la en <b>PDF</b> et dépose le PDF ci-dessous.</small></span>${telephone() ? `<a href="#" data-act="wordtel" data-copie="${esc(x.id)}" data-devoir="${esc(d.id)}" class="btn sm">Ouvrir</a>` : `<a href="${esc(x.web)}" target="_blank" rel="noopener" class="btn ghost sm">Ouvrir</a>`}</div>`).join("")}
       ${S.files.length ? `<div class="att rcards mini">${S.files.map((f, i) => carteEdit({ label: f.name, pending: f }, "rmfile", i, " · " + tailleTxt(f.size))).join("")}</div>` : ""}
       ${S.lienOpen ? `<div class="field"><label for="lien">Lien (OneDrive, vidéo…)</label><input id="lien" type="url" placeholder="https://…" value="${esc(S.lien)}"></div>` : ""}
       ${(() => { const aCopie = copiesEleve("devoir", d.id, moi()).length > 0, ouvre = S.autresRendus || S.files.length || S.lienOpen || S.menu === "ajouter";
         const autres = `${(d.ressources || []).map((x, i) => ficheAnnotable(x) ? `<button class="btn tonal ecrirefiche" data-act="ecrirefiche" data-id="${d.id}" data-i="${i}">${icon("pen")} Écrire sur « ${esc(x.label || "la fiche")} »</button>` : "").join("")}
       <button class="btn tonal" data-act="scanner" data-id="${d.id}">${icon("camera")} Scanner mon travail papier</button>
       <div class="dd"><button class="btn ghost" data-act="menu" data-m="ajouter" style="width:100%">${icon("plus")} Ajouter ou créer</button>${S.menu === "ajouter" ? `<div class="dd-menu" style="left:0;right:auto;width:100%"><a href="#" data-act="pickfile">${icon("upload")} Fichier</a><a href="#" data-act="lienopen">${icon("links")} Lien</a></div>` : ""}</div>`;
-        return aCopie ? `<details class="autresrendus"${ouvre ? " open" : ""}><summary>Autres façons de rendre <small>photo, fichier, lien</small></summary><div class="autresliste">${autres}</div></details>` : autres; })()}
+        return aCopie ? `<p class="deppdf" style="margin:0"><b>Pour rendre :</b> dépose ta copie enregistrée en PDF (les fichiers Word ne sont pas acceptés).</p>${autres}` : autres; })()}
       <input type="file" id="fileIn" multiple hidden>
       ${!ouvert(d) ? `<p class="notice" style="margin:0;font-size:.85rem">La date limite est passée : ton travail sera marqué <b>en retard</b>.</p>` : ""}
       <div id="depErr" class="err" hidden></div>${quiRend()}
-      <button class="btn" data-act="submit" data-id="${d.id}" ${S.sending ? "disabled" : ""}>${S.sending ? "Envoi en cours…" : (S.files.length || S.lien ? "Rendre" : "Marquer comme terminé")}</button>
+      <button class="btn" data-act="submit" data-id="${d.id}" ${S.sending ? "disabled" : ""}>${S.sending ? "Envoi en cours…" : (S.files.length || S.lien || copiesEleve("devoir", d.id, moi()).length ? "Rendre" : "Marquer comme terminé")}</button>
       <p class="muted" style="margin:0;font-size:.78rem">50 Mo maximum par fichier · pas de fichier Word (enregistre-le en PDF)${d.formats ? " · " + esc(d.formats) : ""}</p>`;
   }
   return `<div class="page wide" style="--c:var(${k.c})"><div class="dv dveleve">
@@ -835,6 +835,7 @@ async function rendreDevoir(d){
     S.reponse = ""; S.sending = false; await rafraichir(); render(); confirmationRendu(d, "Réponse envoyée !"); return;
   }
   if (S.files.some(estWord)) { S.files = sansWord(S.files); return fail("Les fichiers Word ne sont pas acceptés : enregistre ton travail en PDF, puis dépose le PDF."); }
+  if (!S.files.length && !S.lien && copiesEleve("devoir", d.id, moi()).length) { S.modal = { kind: "pasword", copie: true }; return fail("Dépose ta copie enregistrée en PDF avant de rendre."); }
   if (d.mode === "binome" && !S.partenaire) return fail("Choisis ton binôme avant de rendre.");
   if (S.lien && !/^https:\/\//.test(S.lien)) return fail("Le lien doit commencer par https://");
   if (!enLigne()) return fail("Pas de connexion Internet : ton travail reste gardé sur ce téléphone. Réessaie dès que le réseau revient.");
@@ -7896,7 +7897,7 @@ function sansWord(liste, expliquer = true){
   return L.filter(f => !estWord(f));
 }
 VUES_MODAL.pasword = m => ({ foot: false, body: `<h2>${icon("devoir")} Pas de fichier Word</h2>
-  <p style="margin:0">${(m.noms || []).map(n => `« <b>${esc(n)}</b> »`).join(", ")} ${(m.noms || []).length > 1 ? "n'ont pas été ajoutés" : "n'a pas été ajouté"} : ton professeur n'accepte pas les fichiers Word.</p>
+  <p style="margin:0">${m.copie ? "Ta copie Word ne peut pas être rendue telle quelle : ton professeur n'accepte pas les fichiers Word." : `${(m.noms || []).map(n => `« <b>${esc(n)}</b> »`).join(", ")} ${(m.noms || []).length > 1 ? "n'ont pas été ajoutés" : "n'a pas été ajouté"} : ton professeur n'accepte pas les fichiers Word.`}</p>
   <p style="margin:0"><b>Enregistre ton travail en PDF</b>, puis dépose le PDF.</p>
   <ul class="paswordaide">
     <li><b>Sur ordinateur (Word)</b> : Fichier → Enregistrer sous → choisis <b>PDF</b>.</li>
