@@ -7905,7 +7905,6 @@ VUES_MODAL.pasword = m => ({ foot: false, body: `<h2>${icon("devoir")} Pas de fi
   <p style="margin:0">${m.copie ? "Ta copie Word ne peut pas être rendue telle quelle : ton professeur n'accepte pas les fichiers Word." : `${(m.noms || []).map(n => `« <b>${esc(n)}</b> »`).join(", ")} ${(m.noms || []).length > 1 ? "n'ont pas été ajoutés" : "n'a pas été ajouté"} : ton professeur n'accepte pas les fichiers Word.`}</p>
   <p style="margin:0"><b>Enregistre ton travail en PDF</b>, puis dépose le PDF.</p>
   <ul class="paswordaide">
-    <li><b>Sur ordinateur (Word)</b> : Fichier → Enregistrer sous → choisis <b>PDF</b>.</li>
     <li><b>Sur téléphone (appli Word)</b> : touche les trois points <b>⋯</b> → Exporter (ou Partager) → <b>PDF</b>.</li>
     <li><b>Word en ligne</b> : Fichier → Exporter → Télécharger au format <b>PDF</b>.</li>
   </ul>
