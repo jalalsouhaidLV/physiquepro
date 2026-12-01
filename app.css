@@ -2193,7 +2193,8 @@ body.labouvert{overflow:hidden}
 .scanfin{display:grid;gap:8px}
 .scanfin .btn{justify-content:center;text-align:center;white-space:normal;padding:13px 18px}
 .dvcoms .comform input{min-width:0;width:100%}
-@media (max-width:600px){.tabicons .ib.vueel{display:grid}}
+@media (max-width:600px){.tabicons .ib.vueel,.tabicons .ib.teams{display:grid}}
+@media (max-width:360px){.tabsbar .tabs a{padding-left:5px;padding-right:5px;font-size:.8rem}}
 .stream{grid-template-columns:minmax(0,1fr)}.classgrid>*{min-width:0}.comform input{min-width:0}
 section.post{grid-template-columns:minmax(0,1fr)}.coms{grid-template-columns:minmax(0,1fr)}
 
