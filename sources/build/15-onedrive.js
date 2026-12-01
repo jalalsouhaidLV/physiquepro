@@ -245,25 +245,104 @@ async function entretienCopies(force){
   return n;
 }
 let copiesEnCours = false;
-async function genererCopies(silencieux){
+const officeDe = o => (o.ressources || []).filter(r => r.od && r.od.id && appOffice(r.label || ""));
+/* travaux publiés qui ont au moins un fichier Word / Excel / PowerPoint (devoirs et documentations) */
+async function lotsCopies(){
+  const visible = o => !o.brouillon && D(o.publie_le) <= now();
+  const lots = [];
+  for (const d of S.devoirs) if (visible(d) && d.type !== "question" && officeDe(d).length) lots.push({ objet: "devoir", o: d });
+  for (const c of actives()) { const data = await chargerClasse(c.id); (data.supports || []).forEach(sp => { if (visible(sp) && officeDe(sp).length) lots.push({ objet: "support", o: sp }); }); }
+  return lots;
+}
+/* ---------- une seule copie par élève inscrit et par fichier (choix de Jalal, 01/12/2026) ----------
+   Quand le prof remplace un fichier Word déjà publié, une nouvelle copie était créée pour toute la classe
+   et les anciennes restaient dans « Copies élèves » (146 copies pour 25 élèves, Activité 6 de 3e).
+   Règle : pour chaque élève et chaque fichier, on garde la DERNIÈRE copie modifiée par l'élève ;
+   s'il n'a jamais écrit dedans, il reçoit la copie du fichier actuel. Les copies en trop partent
+   dans la corbeille OneDrive (récupérables 93 jours). Une copie modifiée par l'élève n'est jamais jetée
+   tant que c'est sa dernière version, même s'il a quitté le cours. */
+let profOD = null;
+async function infoCopie(id){
+  try { const it = await graph("/me/drive/items/" + encodeURIComponent(id) + "?$select=id,lastModifiedBy,lastModifiedDateTime,createdDateTime", {}, false);
+    const u = (it.lastModifiedBy || {}).user || {}, parProf = (profOD && u.id && u.id === profOD) || (u.email && u.email.toLowerCase() === moi());
+    /* une copie que personne n'a touchée depuis sa création (création + invitation : quelques secondes) n'est pas « écrite par l'élève » */
+    const touchee = D(it.lastModifiedDateTime) - D(it.createdDateTime) > 120e3;
+    return { existe: true, eleve: !parProf && touchee, date: D(it.lastModifiedDateTime) };
+  } catch (e) { if (e.status === 404) return { existe: false }; throw e; }
+}
+async function menageCopies(lots, inscrits){
+  if (!profOD) { const d = await graph("/me/drive?$select=owner", {}, false); profOD = (((d || {}).owner || {}).user || {}).id || null; if (!profOD) return 0; }
+  let n = 0;
+  for (const l of lots) {
+    const actuels = new Map(officeDe(l.o).map(r => [nomOD(r.label || "document"), r.od.id]));
+    const el = new Set(elevesDuDevoir(l.o, inscrits(l.o.classe_id)).map(e => e.email));
+    const groupes = new Map();
+    for (const x of S.copies || []) if (x.objet === l.objet && String(x.objet_id) === String(l.o.id)) { const k = x.eleve_email + "|" + x.nom; if (!groupes.has(k)) groupes.set(k, []); groupes.get(k).push(x); }
+    for (const g of groupes.values()) {
+      const cur = actuels.get(g[0].nom), inscrit = el.has(g[0].eleve_email);
+      if (g.length === 1 && inscrit && cur && g[0].source === cur) continue; /* cas normal : rien à faire */
+      try {
+        const infos = new Map(); for (const x of g) infos.set(x.id, x.od_id ? await infoCopie(x.od_id) : { existe: false });
+        const ecrites = g.filter(x => infos.get(x.id).existe && infos.get(x.id).eleve).sort((a, b) => infos.get(b.id).date - infos.get(a.id).date);
+        const garde = ecrites[0] || (inscrit && cur ? g.find(x => x.source === cur && infos.get(x.id).existe) : null) || null;
+        for (const x of g) {
+          if (x === garde) continue;
+          if (infos.get(x.id).existe) await graph("/me/drive/items/" + encodeURIComponent(x.od_id), { method: "DELETE" }, false);
+          const { error } = await sb.from("copies").delete().eq("id", x.id); if (error) throw error;
+          S.copies = S.copies.filter(y => y.id !== x.id); n++;
+        }
+        /* l'élève a écrit dans une ancienne version : elle devient sa copie du fichier actuel (pas de nouvelle copie) */
+        if (garde && cur && garde.source !== cur) { const { error } = await sb.from("copies").update({ source: cur }).eq("id", garde.id); if (!error) garde.source = cur; }
+      } catch (e) { console.warn("ménage copie", e); }
+    }
+  }
+  return n;
+}
+/* dossier d'une activité : seulement la dernière version de chaque document publié (choix de Jalal, 01/12/2026).
+   Remplacer un fichier dépose le nouveau à côté de l'ancien (« Fiche 1.docx », « Fiche 2.docx ») :
+   un fichier qu'aucun travail n'utilise plus et qui porte le même nom qu'un document utilisé
+   (au numéro près) est une ancienne version → corbeille OneDrive. Les autres fichiers ne sont pas touchés. */
+const baseOD = n => String(n || "").toLowerCase().replace(/ \d+(\.[^.]+)$/, "$1");
+async function menageOriginaux(force){
+  let dernier = 0; try { dernier = Number(localStorage.getItem("pp_menage_orig") || 0); } catch (_) {}
+  if (!force && Date.now() - dernier < 6 * 3600e3) return 0;
+  const tous = [...S.devoirs.map(d => ({ o: d }))];
+  for (const c of S.classes) { const data = S.cache[c.id] || await chargerClasse(c.id);
+    (data.supports || []).forEach(sp => tous.push({ o: sp })); (data.annonces || []).forEach(a => tous.push({ o: a, annonce: true })); }
+  const utilises = new Set(); tous.forEach(t => (t.o.ressources || []).forEach(r => { if (r.od && r.od.id) utilises.add(r.od.id); }));
+  const dossiers = new Map();
+  for (const t of tous) if (!t.annonce && (t.o.ressources || []).some(r => r.od && r.od.id)) { const ch = cheminOD([OD_RACINE, ...dossierTravail(t.o.classe_id, t.o.theme_id, t.o.titre)]); dossiers.set(ch, true); }
+  let n = 0;
+  for (const ch of dossiers.keys()) {
+    try {
+      const it = await graph("/me/drive/root:/" + ch, {}, false), fichiers = (await enfantsOD(it.id)).filter(x => x.file);
+      const bases = new Set(fichiers.filter(x => utilises.has(x.id)).map(x => baseOD(x.name)));
+      for (const x of fichiers) if (!utilises.has(x.id) && bases.has(baseOD(x.name))) { await graph("/me/drive/items/" + encodeURIComponent(x.id), { method: "DELETE" }, false); n++; }
+    } catch (e) { if (e.status !== 404) console.warn("ménage originaux", e); }
+  }
+  try { localStorage.setItem("pp_menage_orig", String(Date.now())); } catch (_) {}
+  return n;
+}
+async function genererCopies(silencieux, menageSeul, forceOrig){
   if (!S.prof || !odActif() || copiesEnCours) return;
   copiesEnCours = true;
   try {
-    const visible = o => !o.brouillon && D(o.publie_le) <= now();
-    const office = o => (o.ressources || []).filter(r => r.od && r.od.id && appOffice(r.label || ""));
-    const lots = [];
-    for (const d of S.devoirs) if (visible(d) && d.type !== "question" && office(d).length) lots.push({ objet: "devoir", o: d });
-    for (const c of actives()) { const data = await chargerClasse(c.id); (data.supports || []).forEach(sp => { if (visible(sp) && office(sp).length) lots.push({ objet: "support", o: sp }); }); }
+    const lots = await lotsCopies(), office = officeDe;
     const faits = new Set((S.copies || []).map(x => x.objet + ":" + x.objet_id + ":" + x.source + ":" + x.eleve_email));
     /* liste des élèves relue à chaque fois : un élève ajouté au cours APRÈS la publication (par le prof ou avec le code)
        reçoit aussi sa copie (cas de Rémi, 24/11/2026 : sans copie, il n'avait que l'original en lecture seule) */
     let frais = null;
     if (lots.length) { const { data, error } = await sb.from("inscriptions").select("classe_id, email, nom"); if (!error && data) frais = data; }
     const inscrits = cid => frais ? frais.filter(x => x.classe_id === cid) : inscritsDe(cid);
+    if (frais) { await jetonGraph(!silencieux); const m = await menageCopies(lots, inscrits);
+      if (m && !silencieux) toast(m + " ancienne" + (m > 1 ? "s copies mises" : " copie mise") + " à la corbeille OneDrive"); S.menageCopiesN = m;
+      try { const o = await menageOriginaux(forceOrig); S.menageOrigN = o; if (o && !silencieux) toast(o + " ancienne" + (o > 1 ? "s versions" : " version") + " de documents mise" + (o > 1 ? "s" : "") + " à la corbeille OneDrive"); } catch (e) { console.warn(e); } }
+    if (menageSeul) return;
+    const faits2 = new Set((S.copies || []).map(x => x.objet + ":" + x.objet_id + ":" + x.source + ":" + x.eleve_email));
     const taches = [];
     for (const l of lots) {
       const el = elevesDuDevoir(l.o, inscrits(l.o.classe_id));
-      for (const r of office(l.o)) for (const e of el) if (!faits.has(l.objet + ":" + l.o.id + ":" + r.od.id + ":" + e.email)) taches.push({ ...l, r, e });
+      for (const r of office(l.o)) for (const e of el) if (!faits2.has(l.objet + ":" + l.o.id + ":" + r.od.id + ":" + e.email)) taches.push({ ...l, r, e });
     }
     if (!taches.length) return;
     /* d'abord les élèves en retard sur un fichier dont les autres ont déjà leur copie (élève ajouté après coup) :

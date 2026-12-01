@@ -214,7 +214,7 @@ async function enregistrer(mode, programme){
   if (aussi.length) { const n = await publierAussi(kk, aussi, row, bonnesQ); await rafraichir(); toast("Aussi publié dans " + n + " autre" + (n > 1 ? "s" : "") + " cours"); }
   else toast(mode === "draft" ? "Brouillon enregistré" : mode === "schedule" ? "Publication programmée" : !nouveau ? "Modifications enregistrées" : ({devoir:"Devoir publié", questionnaire:"Questionnaire publié", documentation:"Documentation publiée", question:"Question publiée"})[typ]);
   go("/classe/" + classe + "/travaux");
-  setTimeout(async () => { await synchroPartages(true); if (mode !== "draft") await genererCopies(true); }, 800);
+  setTimeout(async () => { await synchroPartages(true); if (mode !== "draft") await genererCopies(true, false, true); }, 800);
 }
 
 /* ---------- annonces du flux ---------- */
