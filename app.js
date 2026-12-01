@@ -265,29 +265,30 @@ function topbar(r){
   </header>`;
 }
 function drawer(r){
+  let rangIa = 0; const im = k => iconMenu(k, rangIa++);
   const cur = v => r.v === v ? 'aria-current="page"' : "";
   const arch = S.classes.some(c => c.archive);
   return `<nav class="drawer" ${S.drawer ? "" : "hidden"} aria-label="Menu principal">
-    <a class="it" href="#/" ${cur("accueil")}>${icon("home")}<span class="lbl">Accueil</span></a>
-    <a class="it" href="#/agenda" ${cur("agenda")}>${icon("cal")}<span class="lbl">Agenda</span></a>
-    ${S.prof ? "" : `<a class="it" href="#/semaine" ${cur("semaine")}>${icon("week")}<span class="lbl">Ma semaine</span></a>`}
-    <a class="it coinit" href="#" data-act="coinperso" ${document.getElementById("coinPerso") ? 'aria-current="page"' : ""}>${icon("note")}<span class="lbl">Coin Perso</span></a>
+    <a class="it" href="#/" ${cur("accueil")}>${im("home")}<span class="lbl">Accueil</span></a>
+    <a class="it" href="#/agenda" ${cur("agenda")}>${im("cal")}<span class="lbl">Agenda</span></a>
+    ${S.prof ? "" : `<a class="it" href="#/semaine" ${cur("semaine")}>${im("week")}<span class="lbl">Ma semaine</span></a>`}
+    <a class="it coinit" href="#" data-act="coinperso" ${document.getElementById("coinPerso") ? 'aria-current="page"' : ""}>${im("note")}<span class="lbl">Coin Perso</span></a>
     <hr>
-    ${S.prof ? "" : `<a class="it" href="#/todo" ${cur("todo")}>${icon("todo")}<span class="lbl">À faire</span></a>`}
-    ${S.prof ? `<a class="it${nbUrgents() ? " actif" : ""}" href="#/urgences" ${cur("urgences")}><span class="urgico">${icon("urgent")}${nbUrgents() ? `<b class="urgn" title="${nbUrgents()} message(s) non lu(s)">${nbUrgents() > 99 ? "99+" : nbUrgents()}</b>` : ""}</span><span class="lbl urglbl">Messagerie d'urgence</span></a>` : ""}
-    ${S.prof ? "" : (() => { const cs = actives(), rc = route(), cc = rc.v === "classe" && cls(rc.a) ? rc.a : (cs.length === 1 ? cs[0].id : ""), n = reponsesNonVues(); return cs.length ? `<a class="it urgeleve${n ? " actif" : ""}" href="#" data-act="${cc ? "urgent" : "urgchoix"}" data-c="${esc(cc)}">${icon("urgent")}<span class="lbl lbl2">Message urgent à <span class="urgnom">${esc(nomProfCourt())}${supUrg(n)}${statutProf()}</span></span></a>` : ""; })()}
-    <a class="it" href="#/rendezvous" ${cur("rendezvous")}>${icon("rdv")}<span class="lbl lbl2">${S.prof ? "Rendez-vous avec des élèves" : "Rendez-vous avec " + nomProfCourt()}</span></a>
-    <hr><div class="sect">${icon("people")} ${S.prof ? "Cours enseignés" : "Cours suivis"}</div>
+    ${S.prof ? "" : `<a class="it" href="#/todo" ${cur("todo")}>${im("todo")}<span class="lbl">À faire</span></a>`}
+    ${S.prof ? `<a class="it${nbUrgents() ? " actif" : ""}" href="#/urgences" ${cur("urgences")}><span class="urgico">${im("urgent")}${nbUrgents() ? `<b class="urgn" title="${nbUrgents()} message(s) non lu(s)">${nbUrgents() > 99 ? "99+" : nbUrgents()}</b>` : ""}</span><span class="lbl urglbl">Messagerie d'urgence</span></a>` : ""}
+    ${S.prof ? "" : (() => { const cs = actives(), rc = route(), cc = rc.v === "classe" && cls(rc.a) ? rc.a : (cs.length === 1 ? cs[0].id : ""), n = reponsesNonVues(); return cs.length ? `<a class="it urgeleve${n ? " actif" : ""}" href="#" data-act="${cc ? "urgent" : "urgchoix"}" data-c="${esc(cc)}">${im("urgent")}<span class="lbl lbl2">Message urgent à <span class="urgnom">${esc(nomProfCourt())}${supUrg(n)}${statutProf()}</span></span></a>` : ""; })()}
+    <a class="it" href="#/rendezvous" ${cur("rendezvous")}>${im("rdv")}<span class="lbl lbl2">${S.prof ? "Rendez-vous avec des élèves" : "Rendez-vous avec " + nomProfCourt()}</span></a>
+    <hr><div class="sect">${im("people")} ${S.prof ? "Cours enseignés" : "Cours suivis"}</div>
     ${actives().map(c => `<a class="it itcours" data-cid="${esc(c.id)}" title="Glisse pour changer l'ordre" href="#/classe/${esc(c.id)}" ${r.v === "classe" && r.a === c.id ? 'aria-current="page"' : ""}><span class="ini" style="--bb:var(${C(c.couleur).b})">${esc((c.symbole || c.nom).slice(0, 3))}</span><span class="lbl"><span class="cnom" title="${esc(c.nom)}">${esc(nomCourtCours(c.nom))}</span><small>${S.prof ? nbTxt(S.nbEleves[c.id]) : esc(c.section)}</small></span></a>`).join("")}
-    <hr>${arch && S.prof ? `<a class="it" href="#/archives" ${cur("archives")}>${icon("archive")}<span class="lbl">Cours archivés</span></a>` : ""}
-    ${liensUtilesEleve()}<div class="sect">${icon("flask")} Ressources</div>
-    <a class="it" href="#/revisions" ${cur("revisions")}>${icon("cards")}<span class="lbl">Révisions et flashcards</span></a>
-    <a class="it" href="#/simulations" ${cur("simulations")}>${icon("atom")}<span class="lbl">Simulations</span></a>
-    <a class="it" href="#/physique" ${cur("physique")}>${icon("ruler")}<span class="lbl" title="Outils Scientifiques Importants">Outils Scientifiques</span></a>
-    <a class="it" href="#/outils" ${cur("outils")}>${icon("tools")}<span class="lbl">Boîte à outils</span></a>
-    <a class="it" href="#" data-act="azerty">${icon("clavier")}<span class="lbl">Raccourcis AZERTY</span></a>
-    ${S.prof ? "" : `<hr><a class="it" href="#/admin/profil" ${cur("admin")}>${icon("gear")}<span class="lbl">Paramètres</span></a>
-    <a class="it" href="#/telephone" ${cur("telephone")}>${icon("phone")}<span class="lbl">Mon téléphone est-il prêt ?</span></a>`}
+    <hr>${arch && S.prof ? `<a class="it" href="#/archives" ${cur("archives")}>${im("archive")}<span class="lbl">Cours archivés</span></a>` : ""}
+    ${liensUtilesEleve()}<div class="sect">${im("flask")} Ressources</div>
+    <a class="it" href="#/revisions" ${cur("revisions")}>${im("cards")}<span class="lbl">Révisions et flashcards</span></a>
+    <a class="it" href="#/simulations" ${cur("simulations")}>${im("atom")}<span class="lbl">Simulations</span></a>
+    <a class="it" href="#/physique" ${cur("physique")}>${im("ruler")}<span class="lbl" title="Outils Scientifiques Importants">Outils Scientifiques</span></a>
+    <a class="it" href="#/outils" ${cur("outils")}>${im("tools")}<span class="lbl">Boîte à outils</span></a>
+    <a class="it" href="#" data-act="azerty">${im("clavier")}<span class="lbl">Raccourcis AZERTY</span></a>
+    ${S.prof ? "" : `<hr><a class="it" href="#/admin/profil" ${cur("admin")}>${im("gear")}<span class="lbl">Paramètres</span></a>
+    <a class="it" href="#/telephone" ${cur("telephone")}>${im("phone")}<span class="lbl">Mon téléphone est-il prêt ?</span></a>`}
   </nav>${S.drawer && window.innerWidth < 1100 ? `<div class="scrim" data-act="drawer"></div>` : ""}`;
 }
 /* élève : liens de ses cours, regroupés dans le menu sous « Liens utiles pour toi » */
@@ -296,7 +297,7 @@ function liensUtilesEleve(){
   const vus = new Set(), L = [];
   actives().forEach(c => (c.liens || []).forEach(l => { if (l && l.url && !vus.has(l.url)) { vus.add(l.url); L.push({ ...l, c }); } }));
   if (!L.length) return "";
-  return `<div class="it ithead">${icon("links")}<span class="lbl">Liens utiles pour toi</span></div>${L.map(l => `<a class="it sublink" href="${esc(l.url)}" target="_blank" rel="noopener" title="${esc(l.c.nom)}"><span class="lbl">${esc(l.nom)}</span></a>`).join("")}`;
+  return `<div class="it ithead">${iconMenu("links", 9)}<span class="lbl">Liens utiles pour toi</span></div>${L.map(l => `<a class="it sublink" href="${esc(l.url)}" target="_blank" rel="noopener" title="${esc(l.c.nom)}"><span class="lbl">${esc(l.nom)}</span></a>`).join("")}`;
 }
 const nbTxt = n => (n || 0) + " élève" + ((n || 0) > 1 ? "s" : "");
 const pageHead = () => `<div class="foot headband"><div class="hbtxt"><span><b>PhysiquePro</b> · site de M. ${esc(nomProfSans())}${R().prof.titre ? " · " + esc(R().prof.titre) : ""}</span>${S.prof ? compteurVisites() : ""}</div></div>`;
@@ -7744,6 +7745,40 @@ if (typeof document !== "undefined" && typeof MutationObserver === "function") {
   new MutationObserver(ms => { if (ms.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches(".dd-menu") || n.querySelector(".dd-menu"))))) requestAnimationFrame(verifMenus); })
     .observe(document.documentElement, { childList: true, subtree: true });
   addEventListener("resize", verifMenus);
+}
+/* ==========================================================================
+   Menu de gauche : icônes animées (01/12/2026, demande de Jalal)
+   Chaque icône bouge selon ce qu'elle propose (cartes qui se retournent,
+   électrons qui tournent, règle qui mesure, touches qui s'enfoncent…).
+   Une petite vague passe dans le menu à l'ouverture puis toutes les 14 s ;
+   au survol (ordinateur) l'icône rejoue son geste. Animations en CSS
+   (app.css, « ia- »), coupées si l'appareil demande moins d'animations.
+   Les icônes du reste du site (IC) ne changent pas.
+   ========================================================================== */
+const IA = {
+  home: '<path class="ia-saut" d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
+  cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/><circle class="ia-jour" cx="8.5" cy="14.8" r="1.3" fill="currentColor" stroke="none"/>',
+  week: '<rect class="ia-col" x="3.9" y="5.9" width="5.1" height="12.2" fill="currentColor" stroke="none"/><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14M15 5v14"/>',
+  note: '<path d="M5 3h14v12l-6 6H5z"/><path d="M13 21v-6h6"/><path pathLength="1" class="ia-trait" d="M8 7.5h8"/><path pathLength="1" class="ia-trait" style="--k:.25s" d="M8 11h5"/>',
+  todo: '<path d="M9 6h11M9 12h11M9 18h11"/><path pathLength="1" class="ia-coche" d="M4 6l1 1 2-2"/><path pathLength="1" class="ia-coche" style="--k:.25s" d="M4 12l1 1 2-2"/><path pathLength="1" class="ia-coche" style="--k:.5s" d="M4 18l1 1 2-2"/>',
+  urgent: '<g class="ia-alerte"><path d="M12 3l9.5 16.5h-19z"/><path class="ia-clign" d="M12 10v4.5M12 17.2v.1"/></g>',
+  rdv: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/><path pathLength="1" class="ia-coche" d="M9.5 15l2 2 3.5-4"/>',
+  archive: '<rect class="ia-couv" x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/>',
+  links: '<path class="ia-mail1" d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path class="ia-mail2" d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
+  cards: '<path class="ia-dos" d="M8 3h11a2 2 0 0 1 2 2v13"/><g class="ia-carte"><rect x="3" y="6" width="13" height="15" rx="2"/><path class="ia-recto" d="M7 11.5h5M7 15h3"/></g>',
+  atom: '<circle class="ia-noyau" cx="12" cy="12" r="1.6"/><g class="ia-orbites"><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)"/><circle cx="22" cy="12" r="1.25" fill="currentColor" stroke="none"/><circle cx="7" cy="20.66" r="1.25" fill="currentColor" stroke="none"/><circle cx="7" cy="3.34" r="1.25" fill="currentColor" stroke="none"/></g>',
+  ruler: '<path d="M3 17 17 3l4 4L7 21z"/><path pathLength="1" class="ia-grad" d="M7 13l2 2"/><path pathLength="1" class="ia-grad" style="--k:.2s" d="M10 10l2 2"/><path pathLength="1" class="ia-grad" style="--k:.4s" d="M13 7l2 2"/><circle class="ia-curseur" cx="8" cy="18" r="1.2" fill="currentColor" stroke="none"/>',
+  tools: '<g class="ia-cle"><path d="M14 6a4 4 0 0 0 5 5l-8 8a2 2 0 0 1-3-3z"/><path d="M5 5l4 4"/></g>',
+  clavier: '<rect x="2" y="6" width="20" height="12" rx="2"/><path class="ia-touche" d="M6 10h.01"/><path class="ia-touche" style="--k:.45s" d="M10 10h.01"/><path class="ia-touche" style="--k:.15s" d="M14 10h.01"/><path class="ia-touche" style="--k:.6s" d="M18 10h.01"/><path class="ia-touche" style="--k:.3s" d="M6 14h.01"/><path class="ia-touche" style="--k:.75s" d="M18 14h.01"/><path class="ia-touche" style="--k:.9s" d="M9 14h6"/>',
+  gear: '<g class="ia-rouage"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></g>',
+  phone: '<g class="ia-vibre"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></g>',
+  flask: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 15h9"/><circle class="ia-bulle" cx="11" cy="17.5" r=".9" fill="currentColor" stroke="none"/><circle class="ia-bulle" style="--k:.4s" cx="13.6" cy="18" r=".7" fill="currentColor" stroke="none"/>',
+  people: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><g class="ia-salut"><circle cx="17" cy="9" r="2.5"/><path d="M16 14c2.8 0 5 2.2 5 5"/></g>'
+};
+/* n = rang de l'icône dans le menu : décale la vague d'une icône à l'autre */
+function iconMenu(k, n){
+  if (!IA[k]) return icon(k);
+  return `<svg class="i ia ia-${k}" viewBox="0 0 24 24" aria-hidden="true" style="--d:${((n || 0) * 0.14).toFixed(2)}s">${IA[k]}</svg>`;
 }
 /* ---------- rendu ---------- */
 let renderId = 0;

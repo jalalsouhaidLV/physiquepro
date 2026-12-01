@@ -2754,3 +2754,100 @@ button.cpt.actifs:hover{box-shadow:0 0 0 2px #e8a200,var(--shadow)}
 
 /* 27/11/2026 : barre du bas du prof à 4 boutons (« Semaine » retiré côté prof) */
 .navbas.n4{grid-template-columns:repeat(4,1fr)}
+
+/* 01/12/2026 : icônes animées du menu de gauche (37-menu-anime.js). Une vague à l'ouverture puis toutes les 14 s ; au survol, l'icône rejoue son geste. */
+.drawer .ia .ia-trait,.drawer .ia .ia-coche,.drawer .ia .ia-grad{stroke-dasharray:1 2}
+.drawer .ia .ia-col{opacity:.22}
+.drawer .ia .ia-saut{transform-box:fill-box;transform-origin:50% 100%;animation:ia-saut 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-saut,.drawer .it:focus-visible .ia .ia-saut{animation:ia-saut-s 1.70s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-saut{0%{transform:none} 2.5%{transform:translateY(-2.5px)} 4.29%{transform:none} 5.57%{transform:translateY(-.8px)} 7.14%{transform:none} 100%{transform:none}}
+@keyframes ia-saut-s{0%{transform:none} 20.59%{transform:translateY(-2.5px)} 35.29%{transform:none} 45.88%{transform:translateY(-.8px)} 58.82%{transform:none} 100%{transform:none}}
+.drawer .ia .ia-jour{animation:ia-jour 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-jour,.drawer .it:focus-visible .ia .ia-jour{animation:ia-jour-s 2.30s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-jour{0%{transform:none} 3.43%{transform:translateX(3.5px)} 6.86%{transform:translateX(7px)} 9.37%{transform:translateX(7px)} 11.43%{transform:none} 100%{transform:none}}
+@keyframes ia-jour-s{0%{transform:none} 20.87%{transform:translateX(3.5px)} 41.74%{transform:translateX(7px)} 57.04%{transform:translateX(7px)} 69.57%{transform:none} 100%{transform:none}}
+.drawer .ia .ia-col{animation:ia-col 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-col,.drawer .it:focus-visible .ia .ia-col{animation:ia-col-s 2.50s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-col{0%{transform:none} 3.86%{transform:translateX(6px)} 7.97%{transform:translateX(12px)} 12.86%{transform:none} 100%{transform:none}}
+@keyframes ia-col-s{0%{transform:none} 21.6%{transform:translateX(6px)} 44.64%{transform:translateX(12px)} 72%{transform:none} 100%{transform:none}}
+.drawer .ia .ia-trait{animation:ia-trait 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-trait,.drawer .it:focus-visible .ia .ia-trait{animation:ia-trait-s 1.70s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-trait{0%{stroke-dashoffset:1} 5.36%{stroke-dashoffset:0} 7.14%{stroke-dashoffset:0} 100%{stroke-dashoffset:0}}
+@keyframes ia-trait-s{0%{stroke-dashoffset:1} 44.12%{stroke-dashoffset:0} 58.82%{stroke-dashoffset:0} 100%{stroke-dashoffset:0}}
+.drawer .ia .ia-coche{animation:ia-coche 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-coche,.drawer .it:focus-visible .ia .ia-coche{animation:ia-coche-s 1.50s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-coche{0%{stroke-dashoffset:1} 4.57%{stroke-dashoffset:0} 5.71%{stroke-dashoffset:0} 100%{stroke-dashoffset:0}}
+@keyframes ia-coche-s{0%{stroke-dashoffset:1} 42.67%{stroke-dashoffset:0} 53.33%{stroke-dashoffset:0} 100%{stroke-dashoffset:0}}
+.drawer .ia .ia-alerte{transform-box:fill-box;transform-origin:50% 90%;animation:ia-alerte 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-alerte,.drawer .it:focus-visible .ia .ia-alerte{animation:ia-alerte-s 1.70s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-alerte{0%{transform:none} 1.07%{transform:rotate(-9deg)} 2.14%{transform:rotate(8deg)} 3.21%{transform:rotate(-6deg)} 4.29%{transform:rotate(4deg)} 5.57%{transform:none} 7.14%{transform:none} 100%{transform:none}}
+@keyframes ia-alerte-s{0%{transform:none} 8.82%{transform:rotate(-9deg)} 17.65%{transform:rotate(8deg)} 26.47%{transform:rotate(-6deg)} 35.29%{transform:rotate(4deg)} 45.88%{transform:none} 58.82%{transform:none} 100%{transform:none}}
+.drawer .ia .ia-clign{animation:ia-clign 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-clign,.drawer .it:focus-visible .ia .ia-clign{animation:ia-clign-s 1.70s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-clign{0%{opacity:1} 2.14%{opacity:.15} 4.29%{opacity:1} 7.14%{opacity:1} 100%{opacity:1}}
+@keyframes ia-clign-s{0%{opacity:1} 17.65%{opacity:.15} 35.29%{opacity:1} 58.82%{opacity:1} 100%{opacity:1}}
+.drawer .ia .ia-couv{transform-box:fill-box;transform-origin:0% 100%;animation:ia-couv 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-couv,.drawer .it:focus-visible .ia .ia-couv{animation:ia-couv-s 1.80s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-couv{0%{transform:none} 3.14%{transform:translateY(-2.5px) rotate(-9deg)} 5.5%{transform:none} 6.68%{transform:translateY(-.6px)} 7.86%{transform:none} 100%{transform:none}}
+@keyframes ia-couv-s{0%{transform:none} 24.44%{transform:translateY(-2.5px) rotate(-9deg)} 42.78%{transform:none} 51.94%{transform:translateY(-.6px)} 61.11%{transform:none} 100%{transform:none}}
+.drawer .ia .ia-mail1{animation:ia-mail1 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-mail1,.drawer .it:focus-visible .ia .ia-mail1{animation:ia-mail1-s 1.70s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-mail1{0%{transform:none} 2.86%{transform:translate(1.6px,-1.6px)} 5.36%{transform:none} 7.14%{transform:none} 100%{transform:none}}
+@keyframes ia-mail1-s{0%{transform:none} 23.53%{transform:translate(1.6px,-1.6px)} 44.12%{transform:none} 58.82%{transform:none} 100%{transform:none}}
+.drawer .ia .ia-mail2{animation:ia-mail2 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-mail2,.drawer .it:focus-visible .ia .ia-mail2{animation:ia-mail2-s 1.70s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-mail2{0%{transform:none} 2.86%{transform:translate(-1.6px,1.6px)} 5.36%{transform:none} 7.14%{transform:none} 100%{transform:none}}
+@keyframes ia-mail2-s{0%{transform:none} 23.53%{transform:translate(-1.6px,1.6px)} 44.12%{transform:none} 58.82%{transform:none} 100%{transform:none}}
+.drawer .ia .ia-carte{transform-box:fill-box;transform-origin:50% 50%;animation:ia-carte 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-carte,.drawer .it:focus-visible .ia .ia-carte{animation:ia-carte-s 2.70s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-carte{0%{transform:none} 2.86%{transform:scaleX(0)} 5.71%{transform:none} 8.57%{transform:none} 11.43%{transform:scaleX(0)} 14.29%{transform:none} 100%{transform:none}}
+@keyframes ia-carte-s{0%{transform:none} 14.81%{transform:scaleX(0)} 29.63%{transform:none} 44.44%{transform:none} 59.26%{transform:scaleX(0)} 74.07%{transform:none} 100%{transform:none}}
+.drawer .ia .ia-recto{animation:ia-recto 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-recto,.drawer .it:focus-visible .ia .ia-recto{animation:ia-recto-s 2.70s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-recto{0%{opacity:1} 2.84%{opacity:1} 2.86%{opacity:0} 11.41%{opacity:0} 11.43%{opacity:1} 14.29%{opacity:1} 100%{opacity:1}}
+@keyframes ia-recto-s{0%{opacity:1} 14.74%{opacity:1} 14.81%{opacity:0} 59.19%{opacity:0} 59.26%{opacity:1} 74.07%{opacity:1} 100%{opacity:1}}
+.drawer .ia .ia-dos{animation:ia-dos 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-dos,.drawer .it:focus-visible .ia .ia-dos{animation:ia-dos-s 2.70s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-dos{0%{transform:none} 4.29%{transform:translate(1px,-1px)} 10%{transform:translate(1px,-1px)} 14.29%{transform:none} 100%{transform:none}}
+@keyframes ia-dos-s{0%{transform:none} 22.22%{transform:translate(1px,-1px)} 51.85%{transform:translate(1px,-1px)} 74.07%{transform:none} 100%{transform:none}}
+.drawer .ia .ia-orbites{transform-box:view-box;transform-origin:12px 12px;animation:ia-orbites 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-orbites,.drawer .it:focus-visible .ia .ia-orbites{animation:ia-orbites-s 2.30s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-orbites{0%{transform:none} 11.43%{transform:rotate(120deg)} 100%{transform:rotate(120deg)}}
+@keyframes ia-orbites-s{0%{transform:none} 69.57%{transform:rotate(120deg)} 100%{transform:rotate(120deg)}}
+.drawer .ia .ia-noyau{transform-box:fill-box;transform-origin:50% 50%;animation:ia-noyau 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-noyau,.drawer .it:focus-visible .ia .ia-noyau{animation:ia-noyau-s 2.30s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-noyau{0%{transform:none} 5.71%{transform:scale(1.5)} 11.43%{transform:none} 100%{transform:none}}
+@keyframes ia-noyau-s{0%{transform:none} 34.78%{transform:scale(1.5)} 69.57%{transform:none} 100%{transform:none}}
+.drawer .ia .ia-grad{animation:ia-grad 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-grad,.drawer .it:focus-visible .ia .ia-grad{animation:ia-grad-s 1.30s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-grad{0%{stroke-dashoffset:1} 3.43%{stroke-dashoffset:0} 4.29%{stroke-dashoffset:0} 100%{stroke-dashoffset:0}}
+@keyframes ia-grad-s{0%{stroke-dashoffset:1} 36.92%{stroke-dashoffset:0} 46.15%{stroke-dashoffset:0} 100%{stroke-dashoffset:0}}
+.drawer .ia .ia-curseur{animation:ia-curseur 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-curseur,.drawer .it:focus-visible .ia .ia-curseur{animation:ia-curseur-s 2.30s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-curseur{0%{transform:none} 6.29%{transform:translate(8px,-8px)} 8.57%{transform:translate(8px,-8px)} 11.43%{transform:none} 100%{transform:none}}
+@keyframes ia-curseur-s{0%{transform:none} 38.26%{transform:translate(8px,-8px)} 52.17%{transform:translate(8px,-8px)} 69.57%{transform:none} 100%{transform:none}}
+.drawer .ia .ia-cle{transform-box:view-box;transform-origin:9px 15px;animation:ia-cle 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-cle,.drawer .it:focus-visible .ia .ia-cle{animation:ia-cle-s 1.90s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-cle{0%{transform:none} 1.71%{transform:rotate(-18deg)} 3.43%{transform:rotate(12deg)} 5.14%{transform:rotate(-9deg)} 6.86%{transform:rotate(4deg)} 8.57%{transform:none} 100%{transform:none}}
+@keyframes ia-cle-s{0%{transform:none} 12.63%{transform:rotate(-18deg)} 25.26%{transform:rotate(12deg)} 37.89%{transform:rotate(-9deg)} 50.53%{transform:rotate(4deg)} 63.16%{transform:none} 100%{transform:none}}
+.drawer .ia .ia-touche{animation:ia-touche 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-touche,.drawer .it:focus-visible .ia .ia-touche{animation:ia-touche-s 1.05s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-touche{0%{transform:none} 1%{transform:translateY(1.2px);opacity:.35} 2.5%{transform:none} 100%{transform:none}}
+@keyframes ia-touche-s{0%{transform:none} 13.33%{transform:translateY(1.2px);opacity:.35} 33.33%{transform:none} 100%{transform:none}}
+.drawer .ia .ia-rouage{transform-box:view-box;transform-origin:12px 12px;animation:ia-rouage 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-rouage,.drawer .it:focus-visible .ia .ia-rouage{animation:ia-rouage-s 2.30s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-rouage{0%{transform:none} 11.43%{transform:rotate(120deg)} 100%{transform:rotate(120deg)}}
+@keyframes ia-rouage-s{0%{transform:none} 69.57%{transform:rotate(120deg)} 100%{transform:rotate(120deg)}}
+.drawer .ia .ia-vibre{transform-box:fill-box;transform-origin:50% 50%;animation:ia-vibre 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-vibre,.drawer .it:focus-visible .ia .ia-vibre{animation:ia-vibre-s 1.60s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-vibre{0%{transform:none} 0.77%{transform:translateX(-1.2px) rotate(-4deg)} 1.54%{transform:translateX(1.2px) rotate(4deg)} 2.31%{transform:translateX(-1.2px) rotate(-4deg)} 3.09%{transform:translateX(1.2px) rotate(4deg)} 3.86%{transform:translateX(-.6px)} 4.63%{transform:none} 6.43%{transform:none} 100%{transform:none}}
+@keyframes ia-vibre-s{0%{transform:none} 6.75%{transform:translateX(-1.2px) rotate(-4deg)} 13.5%{transform:translateX(1.2px) rotate(4deg)} 20.25%{transform:translateX(-1.2px) rotate(-4deg)} 27%{transform:translateX(1.2px) rotate(4deg)} 33.75%{transform:translateX(-.6px)} 40.5%{transform:none} 56.25%{transform:none} 100%{transform:none}}
+.drawer .ia .ia-bulle{animation:ia-bulle 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-bulle,.drawer .it:focus-visible .ia .ia-bulle{animation:ia-bulle-s 2.10s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-bulle{0%{transform:none;opacity:0} 1.5%{opacity:1} 10%{transform:translateY(-9px);opacity:0} 100%{transform:translateY(-9px);opacity:0}}
+@keyframes ia-bulle-s{0%{transform:none;opacity:0} 10%{opacity:1} 66.67%{transform:translateY(-9px);opacity:0} 100%{transform:translateY(-9px);opacity:0}}
+.drawer .ia .ia-salut{transform-box:fill-box;transform-origin:50% 100%;animation:ia-salut 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-salut,.drawer .it:focus-visible .ia .ia-salut{animation:ia-salut-s 1.60s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-salut{0%{transform:none} 2.25%{transform:translateY(-1.8px)} 4.18%{transform:none} 6.43%{transform:none} 100%{transform:none}}
+@keyframes ia-salut-s{0%{transform:none} 19.69%{transform:translateY(-1.8px)} 36.56%{transform:none} 56.25%{transform:none} 100%{transform:none}}
+@media (prefers-reduced-motion:reduce){.drawer svg.ia *{animation:none!important}}
