@@ -2754,3 +2754,16 @@ button.cpt.actifs:hover{box-shadow:0 0 0 2px #e8a200,var(--shadow)}
 
 /* 27/11/2026 : barre du bas du prof à 4 boutons (« Semaine » retiré côté prof) */
 .navbas.n4{grid-template-columns:repeat(4,1fr)}
+
+/* 01/12/2026 : phrase du bandeau du haut qui défile vers la gauche sans arrêt (4 copies, boucle sans saut) */
+.foot.headband .hbtxt{flex:1 1 auto;width:100%}
+.hbdefile{display:block;overflow:hidden;width:100%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+.hbpiste{display:flex;width:max-content;animation:hbdefile 22s linear infinite;will-change:transform}
+.hbmot{flex:0 0 auto;white-space:nowrap;padding-right:5em}
+@keyframes hbdefile{from{transform:translateX(0)}to{transform:translateX(-25%)}}
+@media (prefers-reduced-motion:reduce){
+  .hbdefile{-webkit-mask-image:none;mask-image:none}
+  .hbpiste{animation:none;width:auto}
+  .hbmot{white-space:normal;padding-right:0}
+  .hbmot[aria-hidden]{display:none}
+}
