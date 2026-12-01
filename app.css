@@ -2193,7 +2193,8 @@ body.labouvert{overflow:hidden}
 .scanfin{display:grid;gap:8px}
 .scanfin .btn{justify-content:center;text-align:center;white-space:normal;padding:13px 18px}
 .dvcoms .comform input{min-width:0;width:100%}
-@media (max-width:600px){.tabicons .ib.vueel{display:grid}}
+@media (max-width:600px){.tabicons .ib.vueel,.tabicons .ib.teams{display:grid}}
+@media (max-width:360px){.tabsbar .tabs a{padding-left:5px;padding-right:5px;font-size:.8rem}}
 .stream{grid-template-columns:minmax(0,1fr)}.classgrid>*{min-width:0}.comform input{min-width:0}
 section.post{grid-template-columns:minmax(0,1fr)}.coms{grid-template-columns:minmax(0,1fr)}
 
@@ -2851,3 +2852,15 @@ button.cpt.actifs:hover{box-shadow:0 0 0 2px #e8a200,var(--shadow)}
 @keyframes ia-salut{0%{transform:none} 2.25%{transform:translateY(-1.8px)} 4.18%{transform:none} 6.43%{transform:none} 100%{transform:none}}
 @keyframes ia-salut-s{0%{transform:none} 19.69%{transform:translateY(-1.8px)} 36.56%{transform:none} 56.25%{transform:none} 100%{transform:none}}
 @media (prefers-reduced-motion:reduce){.drawer svg.ia *{animation:none!important}}
+/* 01/12/2026 : phrase du bandeau du haut qui défile vers la gauche sans arrêt (4 copies, boucle sans saut) */
+.foot.headband .hbtxt{flex:1 1 auto;width:100%}
+.hbdefile{display:block;overflow:hidden;width:100%;-webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+.hbpiste{display:flex;width:max-content;animation:hbdefile 22s linear infinite;will-change:transform}
+.hbmot{flex:0 0 auto;white-space:nowrap;padding-right:5em}
+@keyframes hbdefile{from{transform:translateX(0)}to{transform:translateX(-25%)}}
+@media (prefers-reduced-motion:reduce){
+  .hbdefile{-webkit-mask-image:none;mask-image:none}
+  .hbpiste{animation:none;width:auto}
+  .hbmot{white-space:normal;padding-right:0}
+  .hbmot[aria-hidden]{display:none}
+}

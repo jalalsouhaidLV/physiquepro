@@ -300,7 +300,7 @@ function liensUtilesEleve(){
   return `<div class="it ithead">${iconMenu("links", 9)}<span class="lbl">Liens utiles pour toi</span></div>${L.map(l => `<a class="it sublink" href="${esc(l.url)}" target="_blank" rel="noopener" title="${esc(l.c.nom)}"><span class="lbl">${esc(l.nom)}</span></a>`).join("")}`;
 }
 const nbTxt = n => (n || 0) + " élève" + ((n || 0) > 1 ? "s" : "");
-const pageHead = () => `<div class="foot headband"><div class="hbtxt"><span><b>PhysiquePro</b> · site de M. ${esc(nomProfSans())}${R().prof.titre ? " · " + esc(R().prof.titre) : ""}</span>${S.prof ? compteurVisites() : ""}</div></div>`;
+const pageHead = () => { const ph = `<b>PhysiquePro</b> · site de M. ${esc(nomProfSans())}${R().prof.titre ? " · " + esc(R().prof.titre) : ""}`; return `<div class="foot headband"><div class="hbtxt"><span class="hbdefile"><span class="hbpiste"><span class="hbmot">${ph}</span>${`<span class="hbmot" aria-hidden="true">${ph}</span>`.repeat(3)}</span></span>${S.prof ? compteurVisites() : ""}</div></div>`; };
 const pageFoot = () => `<div class="foot"><span><b>PhysiquePro</b> · site de M. ${esc(nomProfSans())}${R().prof.titre ? " · " + esc(R().prof.titre) : ""} · <a class="footdon" href="#/donnees">Tes données</a></span>${logos}</div>`;
 const bientot = txt => `<div class="emptystate"><b>Bientôt disponible</b><span>${txt}</span></div>`;
 const avatarP = (nom, cls2 = "") => `<div class="avatar ${cls2}" style="background:var(--surface-2);color:var(--ink)">${initials(nom)}</div>`;
@@ -392,7 +392,7 @@ function classTabs(c, tab){
   if (S.prof) T.push(["corriger", "À corriger"]);
   return `<div class="tabsbar" style="--c:var(${C(c.couleur).c})"><div class="tabs" role="tablist">${T.map(([k, l]) => `<a role="tab" aria-selected="${tab === k}" href="#/classe/${esc(c.id)}/${k}">${l}</a>`).join("")}</div>
     <div class="tabicons">
-      ${teamsVisible(c) ? `<a class="ib" href="${esc(c.teams_url)}" target="_blank" rel="noopener" title="Visio Teams de la classe" aria-label="Visio Teams de la classe">${icon("video")}</a>` : ""}
+      ${teamsVisible(c) ? `<a class="ib${S.prof ? "" : " teams"}" href="${esc(c.teams_url)}" target="_blank" rel="noopener" title="Visio Teams de la classe" aria-label="Visio Teams de la classe">${icon("video")}</a>` : ""}
       <a class="ib" href="#/agenda/${esc(c.id)}" title="Agenda du cours" aria-label="Agenda du cours">${icon("cal")}</a>
       ${S.prof && c.dossier_onedrive ? `<a class="ib" href="${esc(c.dossier_onedrive)}" target="_blank" rel="noopener" title="Dossier OneDrive du cours" aria-label="Dossier OneDrive du cours">${icon("folder")}</a>` : ""}
       ${S.prof ? `<button class="ib vueel" data-act="vueeleve" data-c="${esc(c.id)}" title="Afficher en tant qu'élève" aria-label="Afficher en tant qu'élève">${icon("eye")}</button>` : ""}
