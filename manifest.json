@@ -79,8 +79,6 @@
             "image/*",
             "application/pdf",
             ".pdf",
-            ".doc",
-            ".docx",
             ".odt",
             ".ppt",
             ".pptx",

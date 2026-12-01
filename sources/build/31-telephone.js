@@ -59,7 +59,7 @@ async function gererBrouillonDevoir(did){
     if (route().v !== "devoir" || route().a !== String(d.id)) { BR.vu = null; return; }
     if (b && renduDe(d, moi())) { await idbDel(k); BR.sig = sigTravail(); BR.pret = true; return; }
     if (b && !S.files.length && !S.reponse && !S.lien) {
-      S.files = (b.files || []).map(x => x instanceof File ? x : new File([x.blob || x], x.name || "fichier", { type: x.type || "" }));
+      S.files = sansWord((b.files || []).map(x => x instanceof File ? x : new File([x.blob || x], x.name || "fichier", { type: x.type || "" })));
       S.reponse = b.reponse || ""; S.lien = b.lien || ""; if (S.lien) S.lienOpen = true;
       BR.sig = sigTravail(); BR.pret = true;
       if (S.files.length || S.reponse || S.lien) { render(); toast("Ton travail pas encore envoyé a été retrouvé ✓"); }
@@ -639,11 +639,11 @@ VUES_MODAL.joindretel = () => {
       : `<p class="notice" style="margin:0">Tu n'as aucun devoir à rendre en ce moment.</p>${JT.files.length ? `<button class="btn ghost" data-act="jtgarder">${icon("install")} Enregistrer l'image sur le téléphone</button>` : ""}`) : ""}
     <div style="display:flex;justify-content:flex-end"><button class="btn ghost" data-act="mclose">Annuler</button></div>` };
 };
-document.addEventListener("change", e => { const i = e.target; if (!i.dataset || !i.dataset.jtfile) return; const f = i.files && i.files[0]; i.value = ""; if (f) { JT.files = [f]; render(); } });
+document.addEventListener("change", e => { const i = e.target; if (!i.dataset || !i.dataset.jtfile) return; const f = i.files && i.files[0]; i.value = ""; if (f) { JT.files = sansWord([f]); render(); } });
 ACTIONS_PLUS.joindrevers = async a => {
   const d = S.devoirs.find(x => String(x.id) === a.dataset.id); if (!d) return;
   const k = cleTel("d" + d.id), b = (await idbGet(k)) || { files: [], reponse: "", lien: "" };
-  b.files = [...(b.files || []), ...JT.files]; if (JT.lien && !b.lien) b.lien = JT.lien; b.le = Date.now();
+  b.files = [...(b.files || []), ...sansWord(JT.files, false)]; if (JT.lien && !b.lien) b.lien = JT.lien; b.le = Date.now();
   await idbSet(k, b); JT.files = []; JT.lien = ""; S.modal = null;
   if (typeof fermerLab === "function") fermerLab(); fermerSimuTel(); if (PART.data) { await idbDel("partage"); PART.data = null; }
   go("/devoir/" + d.id); setTimeout(() => toast("Ajouté à ton travail : vérifie, puis touche « Rendre »"), 900);
@@ -733,9 +733,9 @@ function blocTelephoneProfil(){
 /* ---------------------------------------------------------------- D28. « Partager vers PhysiquePro » (Android) */
 const PART = { data: null, lu: false };
 VUES_PRO.partage = function(){
-  if (!PART.lu) { PART.lu = true; idbGet("partage").then(v => { PART.data = v || null; render(); }); return `<div class="page"><div class="loading"><div><div class="spin"></div>Ouverture du partage…</div></div></div>`; }
+  if (!PART.lu) { PART.lu = true; idbGet("partage").then(v => { PART.data = v || null; if (PART.data && !S.prof) PART.data.files = sansWord(PART.data.files); render(); }); return `<div class="page"><div class="loading"><div><div class="spin"></div>Ouverture du partage…</div></div></div>`; }
   const P = PART.data;
-  if (!P || (!(P.files || []).length && !P.lien)) return `<div class="page"><div class="emptystate"><b>Rien à partager.</b><span>Depuis ta galerie, l'appli Word ou un fichier, touche « Partager » puis PhysiquePro : le fichier arrivera ici.</span><a href="#/">Retour à l'accueil</a></div>${pageFoot()}</div>`;
+  if (!P || (!(P.files || []).length && !P.lien)) return `<div class="page"><div class="emptystate"><b>Rien à partager.</b><span>Depuis ta galerie, un PDF ou un autre fichier (pas de Word), touche « Partager » puis PhysiquePro : le fichier arrivera ici.</span><a href="#/">Retour à l'accueil</a></div>${pageFoot()}</div>`;
   if (S.prof) return `<div class="page"><div class="emptystate"><b>Le partage vers PhysiquePro sert aux élèves</b><span>Il ajoute un fichier à un devoir à rendre.</span></div></div>`;
   JT.files = P.files || []; JT.lien = P.lien || "";
   const L = listeDevoirsOuverts();

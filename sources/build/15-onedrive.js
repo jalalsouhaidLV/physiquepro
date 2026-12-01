@@ -204,6 +204,7 @@ async function copieAutoriser(){
   try { await ouvrirCopie(m.r, m.ctx, win); } catch (e) { win.close(); toast("Copie impossible : " + (e.message || e)); }
 }
 async function joindreCopie(id, nom){
+  if (estWord({ name: nom })) { sansWord([{ name: nom }]); return; }
   try {
     toast("Ajout de ta copie…");
     const it = await graph("/me/drive/items/" + encodeURIComponent(id), {}, true, SCOPES_COPIE), url = it["@microsoft.graph.downloadUrl"];

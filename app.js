@@ -767,7 +767,7 @@ function vDevoir(r){
       ${!ouvert(d) ? `<p class="notice" style="margin:0;font-size:.85rem">La date limite est passée : ton travail sera marqué <b>en retard</b>.</p>` : ""}
       <div id="depErr" class="err" hidden></div>${quiRend()}
       <button class="btn" data-act="submit" data-id="${d.id}" ${S.sending ? "disabled" : ""}>${S.sending ? "Envoi en cours…" : (S.files.length || S.lien ? "Rendre" : "Marquer comme terminé")}</button>
-      <p class="muted" style="margin:0;font-size:.78rem">50 Mo maximum par fichier${d.formats ? " · " + esc(d.formats) : ""}</p>`;
+      <p class="muted" style="margin:0;font-size:.78rem">50 Mo maximum par fichier · pas de fichier Word (enregistre-le en PDF)${d.formats ? " · " + esc(d.formats) : ""}</p>`;
   }
   return `<div class="page wide" style="--c:var(${k.c})"><div class="dv dveleve">
     <div class="dvmain" style="display:grid;gap:16px;min-width:0">
@@ -824,6 +824,7 @@ async function rendreDevoir(d){
     if (error) return fail("Envoi impossible : " + error.message);
     S.reponse = ""; S.sending = false; await rafraichir(); render(); confirmationRendu(d, "Réponse envoyée !"); return;
   }
+  if (S.files.some(estWord)) { S.files = sansWord(S.files); return fail("Les fichiers Word ne sont pas acceptés : enregistre ton travail en PDF, puis dépose le PDF."); }
   if (d.mode === "binome" && !S.partenaire) return fail("Choisis ton binôme avant de rendre.");
   if (S.lien && !/^https:\/\//.test(S.lien)) return fail("Le lien doit commencer par https://");
   if (!enLigne()) return fail("Pas de connexion Internet : ton travail reste gardé sur ce téléphone. Réessaie dès que le réseau revient.");
@@ -2626,6 +2627,7 @@ async function copieAutoriser(){
   try { await ouvrirCopie(m.r, m.ctx, win); } catch (e) { win.close(); toast("Copie impossible : " + (e.message || e)); }
 }
 async function joindreCopie(id, nom){
+  if (estWord({ name: nom })) { sansWord([{ name: nom }]); return; }
   try {
     toast("Ajout de ta copie…");
     const it = await graph("/me/drive/items/" + encodeURIComponent(id), {}, true, SCOPES_COPIE), url = it["@microsoft.graph.downloadUrl"];
@@ -6771,7 +6773,7 @@ async function gererBrouillonDevoir(did){
     if (route().v !== "devoir" || route().a !== String(d.id)) { BR.vu = null; return; }
     if (b && renduDe(d, moi())) { await idbDel(k); BR.sig = sigTravail(); BR.pret = true; return; }
     if (b && !S.files.length && !S.reponse && !S.lien) {
-      S.files = (b.files || []).map(x => x instanceof File ? x : new File([x.blob || x], x.name || "fichier", { type: x.type || "" }));
+      S.files = sansWord((b.files || []).map(x => x instanceof File ? x : new File([x.blob || x], x.name || "fichier", { type: x.type || "" })));
       S.reponse = b.reponse || ""; S.lien = b.lien || ""; if (S.lien) S.lienOpen = true;
       BR.sig = sigTravail(); BR.pret = true;
       if (S.files.length || S.reponse || S.lien) { render(); toast("Ton travail pas encore envoyé a été retrouvé ✓"); }
@@ -7351,11 +7353,11 @@ VUES_MODAL.joindretel = () => {
       : `<p class="notice" style="margin:0">Tu n'as aucun devoir à rendre en ce moment.</p>${JT.files.length ? `<button class="btn ghost" data-act="jtgarder">${icon("install")} Enregistrer l'image sur le téléphone</button>` : ""}`) : ""}
     <div style="display:flex;justify-content:flex-end"><button class="btn ghost" data-act="mclose">Annuler</button></div>` };
 };
-document.addEventListener("change", e => { const i = e.target; if (!i.dataset || !i.dataset.jtfile) return; const f = i.files && i.files[0]; i.value = ""; if (f) { JT.files = [f]; render(); } });
+document.addEventListener("change", e => { const i = e.target; if (!i.dataset || !i.dataset.jtfile) return; const f = i.files && i.files[0]; i.value = ""; if (f) { JT.files = sansWord([f]); render(); } });
 ACTIONS_PLUS.joindrevers = async a => {
   const d = S.devoirs.find(x => String(x.id) === a.dataset.id); if (!d) return;
   const k = cleTel("d" + d.id), b = (await idbGet(k)) || { files: [], reponse: "", lien: "" };
-  b.files = [...(b.files || []), ...JT.files]; if (JT.lien && !b.lien) b.lien = JT.lien; b.le = Date.now();
+  b.files = [...(b.files || []), ...sansWord(JT.files, false)]; if (JT.lien && !b.lien) b.lien = JT.lien; b.le = Date.now();
   await idbSet(k, b); JT.files = []; JT.lien = ""; S.modal = null;
   if (typeof fermerLab === "function") fermerLab(); fermerSimuTel(); if (PART.data) { await idbDel("partage"); PART.data = null; }
   go("/devoir/" + d.id); setTimeout(() => toast("Ajouté à ton travail : vérifie, puis touche « Rendre »"), 900);
@@ -7445,9 +7447,9 @@ function blocTelephoneProfil(){
 /* ---------------------------------------------------------------- D28. « Partager vers PhysiquePro » (Android) */
 const PART = { data: null, lu: false };
 VUES_PRO.partage = function(){
-  if (!PART.lu) { PART.lu = true; idbGet("partage").then(v => { PART.data = v || null; render(); }); return `<div class="page"><div class="loading"><div><div class="spin"></div>Ouverture du partage…</div></div></div>`; }
+  if (!PART.lu) { PART.lu = true; idbGet("partage").then(v => { PART.data = v || null; if (PART.data && !S.prof) PART.data.files = sansWord(PART.data.files); render(); }); return `<div class="page"><div class="loading"><div><div class="spin"></div>Ouverture du partage…</div></div></div>`; }
   const P = PART.data;
-  if (!P || (!(P.files || []).length && !P.lien)) return `<div class="page"><div class="emptystate"><b>Rien à partager.</b><span>Depuis ta galerie, l'appli Word ou un fichier, touche « Partager » puis PhysiquePro : le fichier arrivera ici.</span><a href="#/">Retour à l'accueil</a></div>${pageFoot()}</div>`;
+  if (!P || (!(P.files || []).length && !P.lien)) return `<div class="page"><div class="emptystate"><b>Rien à partager.</b><span>Depuis ta galerie, un PDF ou un autre fichier (pas de Word), touche « Partager » puis PhysiquePro : le fichier arrivera ici.</span><a href="#/">Retour à l'accueil</a></div>${pageFoot()}</div>`;
   if (S.prof) return `<div class="page"><div class="emptystate"><b>Le partage vers PhysiquePro sert aux élèves</b><span>Il ajoute un fichier à un devoir à rendre.</span></div></div>`;
   JT.files = P.files || []; JT.lien = P.lien || "";
   const L = listeDevoirsOuverts();
@@ -7782,6 +7784,36 @@ function iconMenu(k, n){
   if (!IA[k]) return icon(k);
   return `<svg class="i ia ia-${k}" viewBox="0 0 24 24" aria-hidden="true" style="--d:${((n || 0) * 0.14).toFixed(2)}s">${IA[k]}</svg>`;
 }
+/* ==========================================================================
+   Pas de fichier Word dans les travaux rendus (règle de Jalal, 01/12/2026)
+   Un élève peut rendre tout format (PDF, photo, vidéo, son, STL…) sauf Word
+   (.doc, .docx, .docm, .dot, .dotx, .dotm). Le fichier est écarté dès qu'il
+   arrive (choix d'un fichier, travail retrouvé sur le téléphone, partage
+   Android) et une dernière vérification a lieu au moment de « Rendre ».
+   La copie Word modifiable (OneDrive, « Copies élèves ») n'est pas touchée :
+   elle n'est jamais envoyée comme rendu, le prof la voit dans son OneDrive.
+   ========================================================================== */
+function estWord(f){
+  if (!f) return false;
+  return /\.(docx?|docm|dotx?|dotm)$/i.test(String(f.name || "").trim())
+    || /msword|wordprocessingml|ms-word/i.test(String(f.type || ""));
+}
+/* garde les fichiers acceptés ; s'il y avait un Word, explique pourquoi il n'a pas été ajouté */
+function sansWord(liste, expliquer = true){
+  const L = [...(liste || [])], w = L.filter(estWord);
+  if (w.length && expliquer) { S.modal = { kind: "pasword", noms: w.map(f => f.name || "fichier") }; setTimeout(() => render(), 0); }
+  return L.filter(f => !estWord(f));
+}
+VUES_MODAL.pasword = m => ({ foot: false, body: `<h2>${icon("devoir")} Pas de fichier Word</h2>
+  <p style="margin:0">${(m.noms || []).map(n => `« <b>${esc(n)}</b> »`).join(", ")} ${(m.noms || []).length > 1 ? "n'ont pas été ajoutés" : "n'a pas été ajouté"} : ton professeur n'accepte pas les fichiers Word.</p>
+  <p style="margin:0"><b>Enregistre ton travail en PDF</b>, puis dépose le PDF.</p>
+  <ul class="paswordaide">
+    <li><b>Sur ordinateur (Word)</b> : Fichier → Enregistrer sous → choisis <b>PDF</b>.</li>
+    <li><b>Sur téléphone (appli Word)</b> : touche les trois points <b>⋯</b> → Exporter (ou Partager) → <b>PDF</b>.</li>
+    <li><b>Word en ligne</b> : Fichier → Exporter → Télécharger au format <b>PDF</b>.</li>
+  </ul>
+  <p class="muted" style="margin:0;font-size:.85rem">Photos, PDF, vidéos, sons et autres fichiers sont acceptés.</p>
+  <div style="display:flex;justify-content:flex-end"><button class="btn" data-act="mclose">J'ai compris</button></div>` });
 /* ---------- rendu ---------- */
 let renderId = 0;
 const chargement = (r) => topbar(r) + `<div class="shell">${drawer(r)}<main class="content">${squelette()}</main></div>`;
@@ -7856,7 +7888,7 @@ async function render(){
       document.title = (dv0 ? dv0.titre + (cd0 ? " · " + cd0.nom : "") + " · " : r.v === "classe" && c0 ? c0.nom + " · " : T[r.v] ? T[r.v] + " · " : "") + "PhysiquePro";  titreAvecCompteur(); }
     { const pg = app.querySelector("main.content > .page"); if (pg && r.v === "accueil" && !dansVueEleve(r) && !pg.querySelector(":scope > .headband")) pg.insertAdjacentHTML("afterbegin", pageHead()); }
     if (r.v === "admin" && typeof sommaireParametres === "function") sommaireParametres();
-    const fi = document.getElementById("fileIn"); if (fi) fi.onchange = () => { S.files.push(...[...fi.files].filter(f => { if (f.size > 50e6) { toast("« " + f.name + " » dépasse 50 Mo : mets-le dans ton OneDrive et ajoute le lien."); return false; } return true; })); fi.value = ""; render(); };
+    const fi = document.getElementById("fileIn"); if (fi) fi.onchange = () => { S.files.push(...sansWord([...fi.files]).filter(f => { if (f.size > 50e6) { toast("« " + f.name + " » dépasse 50 Mo : mets-le dans ton OneDrive et ajoute le lien."); return false; } return true; })); fi.value = ""; render(); };
     const iz = document.getElementById("impZip"); if (iz) iz.onchange = () => { const f = [...iz.files]; iz.value = ""; if (f.length) importerZip(f).catch(er => { S.imp.busy = false; toast("Zip : " + (er.message || er)); render(); }); };
     const af = document.getElementById("anFile"); if (af) af.onchange = () => { uploadFichiers([...af.files], "annonce"); af.value = ""; };
     apresRendu(foc);

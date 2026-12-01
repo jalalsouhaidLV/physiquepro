@@ -48,7 +48,7 @@ function vDevoir(r){
       ${!ouvert(d) ? `<p class="notice" style="margin:0;font-size:.85rem">La date limite est passée : ton travail sera marqué <b>en retard</b>.</p>` : ""}
       <div id="depErr" class="err" hidden></div>${quiRend()}
       <button class="btn" data-act="submit" data-id="${d.id}" ${S.sending ? "disabled" : ""}>${S.sending ? "Envoi en cours…" : (S.files.length || S.lien ? "Rendre" : "Marquer comme terminé")}</button>
-      <p class="muted" style="margin:0;font-size:.78rem">50 Mo maximum par fichier${d.formats ? " · " + esc(d.formats) : ""}</p>`;
+      <p class="muted" style="margin:0;font-size:.78rem">50 Mo maximum par fichier · pas de fichier Word (enregistre-le en PDF)${d.formats ? " · " + esc(d.formats) : ""}</p>`;
   }
   return `<div class="page wide" style="--c:var(${k.c})"><div class="dv dveleve">
     <div class="dvmain" style="display:grid;gap:16px;min-width:0">
@@ -105,6 +105,7 @@ async function rendreDevoir(d){
     if (error) return fail("Envoi impossible : " + error.message);
     S.reponse = ""; S.sending = false; await rafraichir(); render(); confirmationRendu(d, "Réponse envoyée !"); return;
   }
+  if (S.files.some(estWord)) { S.files = sansWord(S.files); return fail("Les fichiers Word ne sont pas acceptés : enregistre ton travail en PDF, puis dépose le PDF."); }
   if (d.mode === "binome" && !S.partenaire) return fail("Choisis ton binôme avant de rendre.");
   if (S.lien && !/^https:\/\//.test(S.lien)) return fail("Le lien doit commencer par https://");
   if (!enLigne()) return fail("Pas de connexion Internet : ton travail reste gardé sur ce téléphone. Réessaie dès que le réseau revient.");
