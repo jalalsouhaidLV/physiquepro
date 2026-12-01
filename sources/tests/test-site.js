@@ -89,6 +89,11 @@ async function testerRole(navigateur, base, role) {
       ["Ma semaine", "Semaine", "Suivi des élèves"].forEach(m => { if (vu.menu.includes(m)) note("menu prof : « " + m + " » est encore affiché"); });
     }
     if (role === "eleve" && !vu.menu.includes("Ma semaine")) note("menu élève : « Ma semaine » a disparu");
+    /* 01/12/2026 : « E-mail à M. SOUHAID » dans le menu élève (Outlook web, prof en destinataire, nouvel onglet), absent côté prof */
+    { const lm = await page.$$eval("nav.drawer a.itmail", l => l.map(a => ({ h: a.getAttribute("href"), t: a.target, x: a.textContent.replace(/\u2060/g, "").trim() })));
+      if (role === "eleve") { if (lm.length !== 1) note("menu élève : « E-mail à M. SOUHAID » absent");
+        else if (!/^https:\/\/outlook\.office\.com\/mail\/deeplink\/compose\?to=jalal\.souhaid%40lycee-verdun\.edu\.lb$/.test(lm[0].h) || lm[0].t !== "_blank" || !/^E-mail à M\.\s?SOUHAID$/.test(lm[0].x)) note("menu élève : lien e-mail incorrect " + JSON.stringify(lm[0])); }
+      else if (lm.length) note("menu " + role + " : « E-mail à M. SOUHAID » ne devrait pas s'afficher"); }
     /* 01/12/2026 : l'élève ne voit plus la carte « N travail à faire » sur l'accueil */
     if (role === "eleve" && /travail à faire|travaux à faire/.test(await page.$eval(".tdb", e => e.innerText).catch(() => ""))) note("accueil élève : la carte « travail à faire » est encore affichée");
     /* 27/11/2026 : côté prof, Paramètres, « Mon téléphone est-il prêt ? » et Corbeille passent dans le menu du prénom, avant « Se déconnecter » */

@@ -15,6 +15,7 @@ const IA = {
   todo: '<path d="M9 6h11M9 12h11M9 18h11"/><path pathLength="1" class="ia-coche" d="M4 6l1 1 2-2"/><path pathLength="1" class="ia-coche" style="--k:.25s" d="M4 12l1 1 2-2"/><path pathLength="1" class="ia-coche" style="--k:.5s" d="M4 18l1 1 2-2"/>',
   urgent: '<g class="ia-alerte"><path d="M12 3l9.5 16.5h-19z"/><path class="ia-clign" d="M12 10v4.5M12 17.2v.1"/></g>',
   rdv: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/><path pathLength="1" class="ia-coche" d="M9.5 15l2 2 3.5-4"/>',
+  mail: '<rect x="3" y="6" width="18" height="13" rx="2"/><path class="ia-lettre" d="M7 9V4h10v5"/><path class="ia-rabat" d="M3.5 7l8.5 6.5L20.5 7"/>',
   archive: '<rect class="ia-couv" x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/>',
   links: '<path class="ia-mail1" d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/><path class="ia-mail2" d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/>',
   cards: '<path class="ia-dos" d="M8 3h11a2 2 0 0 1 2 2v13"/><g class="ia-carte"><rect x="3" y="6" width="13" height="15" rx="2"/><path class="ia-recto" d="M7 11.5h5M7 15h3"/></g>',

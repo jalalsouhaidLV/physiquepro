@@ -2851,6 +2851,15 @@ button.cpt.actifs:hover{box-shadow:0 0 0 2px #e8a200,var(--shadow)}
 .drawer .it:hover .ia .ia-salut,.drawer .it:focus-visible .ia .ia-salut{animation:ia-salut-s 1.60s ease-in-out var(--k,0s) infinite both}
 @keyframes ia-salut{0%{transform:none} 2.25%{transform:translateY(-1.8px)} 4.18%{transform:none} 6.43%{transform:none} 100%{transform:none}}
 @keyframes ia-salut-s{0%{transform:none} 19.69%{transform:translateY(-1.8px)} 36.56%{transform:none} 56.25%{transform:none} 100%{transform:none}}
+/* 01/12/2026 : enveloppe « E-mail à M. SOUHAID » : le rabat s'ouvre et la lettre sort un peu */
+.drawer .ia .ia-lettre{opacity:0;animation:ia-lettre 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-lettre,.drawer .it:focus-visible .ia .ia-lettre{animation:ia-lettre-s 1.80s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-lettre{0%{opacity:0;transform:translateY(4px)} 2.5%{opacity:1;transform:translateY(4px)} 4.5%{opacity:1;transform:none} 6.5%{opacity:1;transform:none} 8.5%{opacity:0;transform:translateY(4px)} 100%{opacity:0;transform:translateY(4px)}}
+@keyframes ia-lettre-s{0%{opacity:0;transform:translateY(4px)} 20%{opacity:1;transform:translateY(4px)} 35%{opacity:1;transform:none} 50%{opacity:1;transform:none} 65%{opacity:0;transform:translateY(4px)} 100%{opacity:0;transform:translateY(4px)}}
+.drawer .ia .ia-rabat{transform-box:fill-box;transform-origin:50% 0%;animation:ia-rabat 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .it:hover .ia .ia-rabat,.drawer .it:focus-visible .ia .ia-rabat{animation:ia-rabat-s 1.80s ease-in-out var(--k,0s) infinite both}
+@keyframes ia-rabat{0%{transform:none} 2.5%{transform:scaleY(-1)} 6.5%{transform:scaleY(-1)} 8.5%{transform:none} 100%{transform:none}}
+@keyframes ia-rabat-s{0%{transform:none} 20%{transform:scaleY(-1)} 50%{transform:scaleY(-1)} 65%{transform:none} 100%{transform:none}}
 @media (prefers-reduced-motion:reduce){.drawer svg.ia *{animation:none!important}}
 /* 01/12/2026 : phrase du bandeau du haut qui défile vers la gauche sans arrêt (4 copies, boucle sans saut) */
 .foot.headband .hbtxt{flex:1 1 auto;width:100%}
