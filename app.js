@@ -3944,7 +3944,7 @@ function blocTableauDeBord(){
   chargerPourTableau();
   const t = now(), dans7 = new Date(+t + 7 * 864e5), aujourdhui = d => sameDay(D(d), t);
   const vis = o => !o.brouillon && cls(o.classe_id) && !cls(o.classe_id).archive;
-  let tuiles = "";
+  let tuiles = "", resteAFaire = 0;
   if (S.prof) {
     const dvs = S.devoirs.filter(vis), acor = dvs.reduce((a, d) => a + aCorriger(d), 0);
     const premier = actives().find(c => dvs.some(d => d.classe_id === c.id && aCorriger(d) > 0));
@@ -3966,8 +3966,10 @@ function blocTableauDeBord(){
     const rep = typeof reponsesNonVues === "function" ? reponsesNonVues() : 0;
     const maResa = S.rdv ? S.rdv.resa.filter(r => r.eleve === S.user.id).map(r => S.rdv.creneaux.find(c => c.id === r.creneau_id)).filter(c => c && D(c.debut) > t).sort((a, b) => D(a.debut) - D(b.debut))[0] : null;
     /* U7 (7e évaluation) : une seule façon de compter, la même que « Ton prochain travail » et la pastille de l'application */
-    const aFaire = typeof travauxAFaire === "function" ? travauxAFaire() : [], cetteSem = aFaire.filter(x => x.lim && x.lim > t && x.lim <= dans7).length;
-    tuiles = tuile("#/todo", "todo", aFaire.length, aFaire.length > 1 ? "travaux à faire" : "travail à faire", aFaire.length ? "info" : "ok", aFaire.length ? (cetteSem === aFaire.length ? (cetteSem > 1 ? "tous cette semaine" : "cette semaine") : cetteSem ? "dont " + cetteSem + " cette semaine" : "rien cette semaine") : "Rien d'urgent")
+    /* 01/12/2026 (choix de Jalal) : la carte « N travail à faire » n'est plus montrée aux élèves ; aFaire sert seulement à ne pas afficher « Tout est à jour » quand il reste du travail */
+    const aFaire = typeof travauxAFaire === "function" ? travauxAFaire() : [];
+    resteAFaire = aFaire.length;
+    tuiles = ""
       + tuile("#/todo", "alerte", manq, manq > 1 ? "travaux manquants" : "travail manquant", manq ? "bad" : "ok", manq ? "à rattraper" : "Aucun retard")
       + tuile("#/todo", "grade", notes, notes > 1 ? "nouvelles notes" : "nouvelle note", notes ? "info" : "", "ces 7 derniers jours")
       + (rep ? tuile("#", "urgent", rep, rep > 1 ? "réponses de " + esc(nomProfCourt()) : "réponse de " + esc(nomProfCourt()), "bad", "Message urgent").replace('href="#"', 'href="#" data-act="urgchoix"') : "")
@@ -3975,7 +3977,7 @@ function blocTableauDeBord(){
   }
   return `<section class="tdb"><div class="tdbhead"><div><h1>${salut()} ${esc(premierPrenom())}</h1><p>${esc(fmtD(t).replace(/^./, m => m.toUpperCase()))}</p></div>
       <button class="tdbsearch" data-act="recherche">${icon("search")}<span>Rechercher un cours, un devoir${S.prof ? ", un élève" : ""}…</span><kbd>Ctrl K</kbd></button></div>
-    ${S.prof ? "" : tuiles ? `<div class="kpis">${tuiles}</div>` : `<div class="kpiok">${icon("check")}<span><b>Tout est à jour</b><small>${S.prof ? "Aucune copie à corriger, aucun message urgent." : "Rien à rendre cette semaine, aucun retard."}</small></span></div>`}</section>`;
+    ${S.prof ? "" : tuiles ? `<div class="kpis">${tuiles}</div>` : resteAFaire ? "" : `<div class="kpiok">${icon("check")}<span><b>Tout est à jour</b><small>${S.prof ? "Aucune copie à corriger, aucun message urgent." : "Rien à rendre cette semaine, aucun retard."}</small></span></div>`}</section>`;
 }
 
 /* ---------- #7 Recherche universelle (Ctrl+K) ---------- */

@@ -89,6 +89,8 @@ async function testerRole(navigateur, base, role) {
       ["Ma semaine", "Semaine", "Suivi des élèves"].forEach(m => { if (vu.menu.includes(m)) note("menu prof : « " + m + " » est encore affiché"); });
     }
     if (role === "eleve" && !vu.menu.includes("Ma semaine")) note("menu élève : « Ma semaine » a disparu");
+    /* 01/12/2026 : l'élève ne voit plus la carte « N travail à faire » sur l'accueil */
+    if (role === "eleve" && /travail à faire|travaux à faire/.test(await page.$eval(".tdb", e => e.innerText).catch(() => ""))) note("accueil élève : la carte « travail à faire » est encore affichée");
     /* 27/11/2026 : côté prof, Paramètres, « Mon téléphone est-il prêt ? » et Corbeille passent dans le menu du prénom, avant « Se déconnecter » */
     if (role === "prof") {
       if (vu.menu.some(m => /^(Paramètres|Corbeille et sauvegardes|Mon téléphone)/.test(m))) note("menu prof : Paramètres / téléphone / Corbeille sont encore dans le menu de gauche");
