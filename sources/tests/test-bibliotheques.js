@@ -9,7 +9,7 @@
      - prof : « Annoter la copie » PDF d'un élève (lecteur pdf.js et son worker), puis « Enregistrer pour l'élève » (jsPDF) ;
      - prof : import d'un .zip de Google Drive (JSZip) ;
      - élève : « Écrire sur la fiche » PDF (pdf.js), puis « Ajouter à mon travail » (jsPDF) ;
-     - élève : « Scanner mon travail papier » (jsPDF) ;
+     - élève : bouton « Scanner mon travail papier » absent (retiré le 01/12/2026) ;
      - avec le service worker : les fichiers passent par lui et y sont gardés.
    ÉCHOUE (code de sortie 1) si un outil ne marche pas, si une erreur sort dans la
    console, si un fichier du site manque, ou si un programme, une feuille de style
@@ -222,16 +222,9 @@ async function testsEleve() {
     const f = await dernierFichier(page), t = await toast(page);
     verif("Fiche (élève) : « Ajouter à mon travail » crée un PDF de 2 pages (jsPDF)", f && f.entete === "%PDF-" && f.type === "application/pdf" && f.pages === 2 && /ajoutée à ton travail/.test(t), f ? f.nom + ", " + f.taille + " octets, " + f.pages + " pages" : t);
   }
-  /* scanner un travail papier : 2 photos, un PDF */
+  /* « Scanner mon travail papier » retiré de l'écran pour rendre (choix de Jalal, 01/12/2026) */
   await page.evaluate(() => { const d = document.querySelector("details.autresrendus"); if (d) d.open = true; });
-  await page.click('[data-act="scanner"]'); await page.waitForSelector("#scanGal", { state: "attached", timeout: 5000 });
-  await page.setInputFiles("#scanGal", [path.join(RACINE, "icon-512.png"), path.join(RACINE, "icon-192.png")]);
-  await page.waitForSelector('[data-act="scanpdf"]', { timeout: 10000 }).catch(() => {});
-  await page.waitForTimeout(500); await capture(page, "eleve-scanner");
-  await page.click('[data-act="scanpdf"]').catch(() => {});
-  await page.waitForFunction(() => /PDF ajouté à ton travail/.test((document.getElementById("toast") || {}).textContent || ""), null, { timeout: 30000 }).catch(() => {});
-  const s = await dernierFichier(page), ts = await toast(page);
-  verif("Scanner (élève) : les 2 photos deviennent un PDF de 2 pages (jsPDF)", s && /^Travail scanné/.test(s.nom) && s.entete === "%PDF-" && s.pages === 2 && /PDF ajouté à ton travail/.test(ts), s ? s.nom + ", " + s.taille + " octets, " + s.pages + " pages" : ts);
+  verif("Scanner (élève) : le bouton « Scanner mon travail papier » n'est plus proposé (choix de Jalal)", !(await page.$('[data-act="scanner"]')), "");
   bilan(page, "Élève");
   await ctx.close();
 }

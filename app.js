@@ -770,7 +770,6 @@ function vDevoir(r){
       ${S.lienOpen ? `<div class="field"><label for="lien">Lien (OneDrive, vidéo…)</label><input id="lien" type="url" placeholder="https://…" value="${esc(S.lien)}"></div>` : ""}
       ${(() => { const aCopie = copiesEleve("devoir", d.id, moi()).length > 0, ouvre = S.autresRendus || S.files.length || S.lienOpen || S.menu === "ajouter";
         const autres = `${(d.ressources || []).map((x, i) => ficheAnnotable(x) ? `<button class="btn tonal ecrirefiche" data-act="ecrirefiche" data-id="${d.id}" data-i="${i}">${icon("pen")} Écrire sur « ${esc(x.label || "la fiche")} »</button>` : "").join("")}
-      <button class="btn tonal" data-act="scanner" data-id="${d.id}">${icon("camera")} Scanner mon travail papier</button>
       <div class="dd"><button class="btn ghost" data-act="menu" data-m="ajouter" style="width:100%">${icon("plus")} Ajouter ou créer</button>${S.menu === "ajouter" ? `<div class="dd-menu" style="left:0;right:auto;width:100%"><a href="#" data-act="pickfile">${icon("upload")} Fichier</a><a href="#" data-act="lienopen">${icon("links")} Lien</a></div>` : ""}</div>`;
         return aCopie ? `<p class="deppdf" style="margin:0"><b>Pour rendre :</b> dépose ta copie enregistrée en PDF (les fichiers Word ne sont pas acceptés).</p>${autres}` : autres; })()}
       <input type="file" id="fileIn" multiple hidden>
