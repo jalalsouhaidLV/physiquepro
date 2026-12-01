@@ -220,6 +220,10 @@ async function modalOk(){
       if (m.action === "supprtheme") { const { error } = await sb.from("themes").delete().eq("id", m.id); if (error) throw error; return done("Thème supprimé", m.classe); }
       if (m.action === "retirer") { const { error } = await sb.from("inscriptions").delete().eq("classe_id", m.classe).in("email", m.emails); if (error) throw error; m.emails.forEach(x => S.pick.delete(x)); return done(m.emails.length > 1 ? "Élèves retirés du cours" : "Élève retiré du cours", m.classe); }
       if (m.action === "rien") { S.modal = null; render(); return; }
+      if (m.action === "nonrendu") { const rd = S.rendus.find(x => x.id === m.id), ch = ((rd && rd.fichiers) || []).map(f => f.chemin).filter(Boolean);
+        const { error } = await sb.from("rendus").delete().eq("id", m.id); if (error) throw error;
+        if (ch.length) { try { await sb.storage.from("rendus").remove(ch); } catch (_) {} }
+        S.rendus = S.rendus.filter(x => x.id !== m.id); S.corrections = S.corrections.filter(x => x.rendu_id !== m.id); S.modal = null; render(); toast("Marqué comme non rendu"); return; }
       if (m.action === "sanscopiex") { const { error } = await sb.from("rendus").delete().eq("id", m.id); if (error) throw error;
         S.rendus = S.rendus.filter(x => x.id !== m.id); S.corrections = S.corrections.filter(x => x.rendu_id !== m.id); S.modal = null; render(); toast("Fiche retirée"); return; }
       if (m.action === "perte") { S.modal = null; S.outilsEdit = false; S.adm = null; render(); return; }

@@ -896,7 +896,8 @@ function vDevoirProf(d, c){
       : rd ? `<p class="muted" style="margin:0;font-size:.85rem">Rendu le ${fmtD(D(rd.rendu_le))} à ${fmtT(D(rd.rendu_le))}${enRetard(d, rd) ? ` <span class="pill bad">en retard</span>` : ""}</p>
         ${isQ ? `<div class="reponse">${linkify(rd.reponse || "")}</div>` : `${(rd.fichiers || []).length || rd.lien ? `<div class="att rcards mini">${(rd.fichiers || []).map((f, fj) => { const fam = familleRes(f.nom), lien = `href="#" data-act="voir" data-d="${d.id}" data-e="${esc(sel)}" data-i="${fj}"`; return `<div class="rcard"><a class="rtxt" ${lien} title="${esc(f.nom)}"><b>${esc(f.nom)}</b><small>${esc(fam ? TYPE_RES[fam][0] : "Fichier")}</small></a><a class="rthumb-l" ${lien} tabindex="-1" aria-hidden="true">${vignetteRes({ label: f.nom, bucket: "rendus" }, fam)}</a></div>`; }).join("")}${rd.lien ? carteRes({ label: rd.lien, url: rd.lien }) : ""}</div>` : `<div class="att"><span class="muted">Marqué comme terminé, sans fichier joint.</span></div>`}`}
         ${(rd.fichiers || []).length ? `<div><button class="btn ghost sm" data-act="voir" data-d="${d.id}" data-e="${esc(sel)}" data-i="0">${icon("expand")} Ouvrir dans la visionneuse</button></div>` : ""}
-        ${blocNotation(d, rd, cr)}`
+        ${blocNotation(d, rd, cr)}
+        <div><button class="btn ghost sm" data-act="nonrendu" data-id="${rd.id}" data-nom="${esc(e.nom)}">${icon("x")} Marquer comme non rendu</button></div>`
       : `<p class="muted" style="margin:0">${ouvert(d) ? "Cet élève n'a pas encore rendu son travail." : "Cet élève n'a rien rendu avant la date limite."}</p>${isQ ? "" : `<div class="sanscopie-aide"><button class="btn tonal" data-act="sanscopie" data-d="${d.id}" data-e="${esc(sel)}">${icon("edit")} Noter sans copie</button><small class="muted">Absent, copie rendue sur papier, membre d'un groupe de TP dont un camarade a déposé la copie : tu peux quand même mettre une note et un commentaire.</small></div>`}`}
       ${copiesEleve("devoir", d.id, sel).length ? `<div class="copierow" style="flex-direction:column;align-items:stretch">${copiesEleve("devoir", d.id, sel).map(x => `<div style="display:flex;gap:8px;align-items:center">${icon("edit")}<span style="flex:1">Copie de l'élève : <b>${esc(x.nom)}</b></span>${telephone() ? `<a href="#" data-act="wordtel" data-copie="${esc(x.id)}" data-devoir="${esc(d.id)}" class="btn sm">Ouvrir</a>` : `<a href="${esc(x.web)}" target="_blank" rel="noopener" class="btn ghost sm">Ouvrir</a>`}</div>`).join("")}</div>` : ""}
       ${vCP(d.id, sel)}`;
@@ -1607,6 +1608,10 @@ async function modalOk(){
       if (m.action === "supprtheme") { const { error } = await sb.from("themes").delete().eq("id", m.id); if (error) throw error; return done("Thème supprimé", m.classe); }
       if (m.action === "retirer") { const { error } = await sb.from("inscriptions").delete().eq("classe_id", m.classe).in("email", m.emails); if (error) throw error; m.emails.forEach(x => S.pick.delete(x)); return done(m.emails.length > 1 ? "Élèves retirés du cours" : "Élève retiré du cours", m.classe); }
       if (m.action === "rien") { S.modal = null; render(); return; }
+      if (m.action === "nonrendu") { const rd = S.rendus.find(x => x.id === m.id), ch = ((rd && rd.fichiers) || []).map(f => f.chemin).filter(Boolean);
+        const { error } = await sb.from("rendus").delete().eq("id", m.id); if (error) throw error;
+        if (ch.length) { try { await sb.storage.from("rendus").remove(ch); } catch (_) {} }
+        S.rendus = S.rendus.filter(x => x.id !== m.id); S.corrections = S.corrections.filter(x => x.rendu_id !== m.id); S.modal = null; render(); toast("Marqué comme non rendu"); return; }
       if (m.action === "sanscopiex") { const { error } = await sb.from("rendus").delete().eq("id", m.id); if (error) throw error;
         S.rendus = S.rendus.filter(x => x.id !== m.id); S.corrections = S.corrections.filter(x => x.rendu_id !== m.id); S.modal = null; render(); toast("Fiche retirée"); return; }
       if (m.action === "perte") { S.modal = null; S.outilsEdit = false; S.adm = null; render(); return; }
@@ -8211,6 +8216,8 @@ document.addEventListener("click", async e => {
       S.rendus.push(data); render(); toast("Tu peux maintenant noter cet élève sans copie.");
       if (a.dataset.focus) { const i = document.querySelector(`input.gin[data-rendu="${data.id}"]`); if (i) i.focus(); }
       return; }
+    case "nonrendu": { const rd = S.rendus.find(x => String(x.id) === a.dataset.id); if (!rd || rd.sans_copie) return;
+      S.modal = { kind: "confirm", action: "nonrendu", id: rd.id, ok: "Marquer non rendu", titre: "Marquer « " + (a.dataset.nom || "cet élève") + " » comme non rendu ?", texte: "L'élève devra rendre à nouveau (par exemple en PDF). Les fichiers de ce rendu, sa note et le commentaire seront effacés. Sa copie Word OneDrive est gardée." }; render(); return; }
     case "sanscopiex": { const rd = S.rendus.find(x => String(x.id) === a.dataset.id); if (!rd || !rd.sans_copie) return;
       S.modal = { kind: "confirm", action: "sanscopiex", id: rd.id, ok: "Retirer", titre: "Retirer cette fiche sans copie ?", texte: "La note et le commentaire de cet élève pour ce devoir seront effacés (ils restent récupérables dans la corbeille)." }; render(); return; }
     case "unsubmit": { const rd = S.rendus.find(x => String(x.id) === a.dataset.id); if (rd && rd.reponse) S.reponse = rd.reponse; const { error } = await sb.from("rendus").delete().eq("id", a.dataset.id);

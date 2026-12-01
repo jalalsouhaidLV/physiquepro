@@ -249,6 +249,24 @@ async function testerRole(navigateur, base, role) {
         const h = await page.evaluate(() => { const a = document.querySelector("#noteComApercu a"); return a ? a.getAttribute("href") : null; });
         if (h !== "https://drive.google.com/file/d/abc/view") note("devoir : l'aperçu du commentaire ne rend pas le lien cliquable (" + h + ")"); }
     }
+    /* « Marquer comme non rendu » (01/12/2026) : sur un élève qui a rendu */
+    let vuNR = false;
+    for (const n of [1, 2, 3, 4]) {
+      await page.evaluate(k => { location.hash = "#/devoir/" + k; }, n); await page.waitForTimeout(700);
+      const nb = (await page.$$('button.st[data-act="sel"][data-n*="@"]')).length;
+      for (let j = 0; j < nb; j++) {
+        const s2 = (await page.$$('button.st[data-act="sel"][data-n*="@"]'))[j]; if (!s2) break;
+        await s2.click(); await page.waitForTimeout(400);
+        const nr = await page.$('[data-act="nonrendu"]'); if (!nr) continue;
+        vuNR = true; await nr.click(); await page.waitForTimeout(300);
+        if (!/non rendu/.test(await page.evaluate(() => (document.querySelector(".modal") || {}).innerText || ""))) note("non rendu : la confirmation ne s'affiche pas");
+        await page.click('.modal [data-act="mok"]'); await page.waitForTimeout(700);
+        if (await page.$('[data-act="nonrendu"]')) note("non rendu : le rendu est toujours affiché après confirmation");
+        break;
+      }
+      if (vuNR) break;
+    }
+    if (!vuNR) note("non rendu : bouton « Marquer comme non rendu » introuvable");
     await page.evaluate(() => { location.hash = "#/classe/tle/notes"; }); await page.waitForTimeout(800);
     if (!await page.$('.gradebook [data-act="sanscopie"]')) note("tableau des notes : pas de bouton « Noter » pour un élève sans dépôt");
   }

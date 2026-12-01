@@ -303,6 +303,8 @@ document.addEventListener("click", async e => {
       S.rendus.push(data); render(); toast("Tu peux maintenant noter cet élève sans copie.");
       if (a.dataset.focus) { const i = document.querySelector(`input.gin[data-rendu="${data.id}"]`); if (i) i.focus(); }
       return; }
+    case "nonrendu": { const rd = S.rendus.find(x => String(x.id) === a.dataset.id); if (!rd || rd.sans_copie) return;
+      S.modal = { kind: "confirm", action: "nonrendu", id: rd.id, ok: "Marquer non rendu", titre: "Marquer « " + (a.dataset.nom || "cet élève") + " » comme non rendu ?", texte: "L'élève devra rendre à nouveau (par exemple en PDF). Les fichiers de ce rendu, sa note et le commentaire seront effacés. Sa copie Word OneDrive est gardée." }; render(); return; }
     case "sanscopiex": { const rd = S.rendus.find(x => String(x.id) === a.dataset.id); if (!rd || !rd.sans_copie) return;
       S.modal = { kind: "confirm", action: "sanscopiex", id: rd.id, ok: "Retirer", titre: "Retirer cette fiche sans copie ?", texte: "La note et le commentaire de cet élève pour ce devoir seront effacés (ils restent récupérables dans la corbeille)." }; render(); return; }
     case "unsubmit": { const rd = S.rendus.find(x => String(x.id) === a.dataset.id); if (rd && rd.reponse) S.reponse = rd.reponse; const { error } = await sb.from("rendus").delete().eq("id", a.dataset.id);
