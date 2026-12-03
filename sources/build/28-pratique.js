@@ -86,9 +86,13 @@ function etapesChapitre(g, c){
   const tid = String(g.t.id), E = [[], [], []]; g.items.forEach(it => E[etapeDe(it)].push(it));
   const pr = blocPratique(tid), fc = (typeof FC !== "undefined" && FC.cours && FC.cours[c.id] && FC.cours[c.id].l) ? FC.cours[c.id].l.filter(x => String(x.theme_id) === tid).length : 0;
   if (!g.items.length && !pr && !fc) return `<p class="empty">${S.prof ? "Aucun élément. Utilise « Créer » pour ajouter un devoir, un questionnaire ou une documentation." : "Rien pour l'instant."}</p>`;
+  const rev = fc ? `<div class="pratique"><span class="prlbl">${icon("cards")} Révisions</span><span class="prchip"><button data-act="prreviser" data-c="${esc(c.id)}">${icon("cards")}${fc} carte${fc > 1 ? "s" : ""} à réviser</button></span></div>` : "";
+  /* 03/12/2026 (demande de Jalal) : dès que le prof a rangé un thème (Monter, Descendre, glisser), son ordre est suivi tel quel,
+     sans regrouper documents / devoirs / questionnaires ; sinon un devoir ne pouvait jamais passer au-dessus d'un document */
+  if (g.items.some(it => (it.s || it.d || it.q).position != null)) return `<div class="etape">${g.items.map(workItem).join("")}${pr}${rev}</div>`;
   const T = [["1", "Comprendre", "Cours et documents"], ["2", "S'entraîner", "Simulations, outils et exercices"], ["3", "Vérifier", "Questions, questionnaires et révisions"]];
   return T.map(([n, titre, sous], i) => {
-    const extra = i === 1 ? pr : i === 2 && fc ? `<div class="pratique"><span class="prlbl">${icon("cards")} Révisions</span><span class="prchip"><button data-act="prreviser" data-c="${esc(c.id)}">${icon("cards")}${fc} carte${fc > 1 ? "s" : ""} à réviser</button></span></div>` : "";
+    const extra = i === 1 ? pr : i === 2 ? rev : "";
     if (!E[i].length && !extra) return "";
     /* 24/11/2026 (demande de Jalal) : plus de bandeaux « 1 Comprendre » ni « 2 S'entraîner » ; seul « Vérifier » garde son titre, sans numéro */
     const tete = i === 2 ? `<div class="etapeh"><b>${titre}</b><small>${sous}</small></div>` : "";
