@@ -39,5 +39,5 @@ document.addEventListener("click", e => {
   const a = e.target.closest && e.target.closest("[data-saut]"); if (!a) return;
   e.preventDefault();
   const m = document.querySelector("main.content"); if (!m) return;
-  m.setAttribute("tabindex", "-1"); m.focus(); m.scrollIntoView({ block: "start" });
+  m.setAttribute("tabindex", "-1"); m.focus({ preventScroll: true }); m.scrollIntoView({ block: "start", behavior: doux() });
 });

@@ -2874,3 +2874,25 @@ button.cpt.actifs:hover{box-shadow:0 0 0 2px #e8a200,var(--shadow)}
   .hbmot[aria-hidden]{display:none}
 }
 .paswordaide{margin:0;padding-left:20px;display:grid;gap:6px;font-size:.92rem;line-height:1.4}
+
+/* ===== Effets d'animation (09/12/2026, 39-effets.js) : cartes 3D, halo, apparition douce, Retour en haut ===== */
+/* 1 + 2 : ordinateur avec souris seulement (classe fx-souris posée par 39-effets.js) */
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  .fx-souris :is(.ccard,.post,.work).fx-on{background-image:radial-gradient(300px circle at var(--mx,50%) var(--my,50%),color-mix(in srgb,var(--accent) 11%,transparent),transparent 70%)}
+  .fx-souris .ccard{transition:transform .25s var(--ease),box-shadow .2s,opacity .35s var(--ease),translate .35s var(--ease)}
+  .fx-souris .ccard.fx-on:not(:has(.dd-menu)){transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .08s linear,box-shadow .2s,opacity .35s var(--ease),translate .35s var(--ease);box-shadow:var(--shadow-2)}
+}
+/* 3 : apparition douce des blocs situés plus bas que l'écran */
+.rv{opacity:0;translate:0 14px}
+.rv.vu{opacity:1;translate:0 0;transition:opacity .35s var(--ease),translate .35s var(--ease)}
+@media (prefers-reduced-motion:reduce){.rv{opacity:1;translate:none}}
+html.a11y-calme .rv{opacity:1;translate:none}
+@media print{.rv{opacity:1!important;translate:none!important}.pp-haut{display:none!important}}
+/* 5 : bouton Retour en haut */
+.pp-haut{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:16px;z-index:38;width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--accent);box-shadow:var(--shadow-2);display:grid;place-items:center;cursor:pointer;padding:0;animation:hautIn .2s var(--ease)}
+.pp-haut[hidden]{display:none}
+.pp-haut .i,.pp-haut svg{width:22px;height:22px}
+.pp-haut:hover{background:var(--accent-soft)}
+.pp-haut:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@keyframes hautIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.pp-haut{animation:none}}

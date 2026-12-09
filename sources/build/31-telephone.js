@@ -492,7 +492,7 @@ document.addEventListener("click", e => {
   if (v === "conc") { S.concSortie = null; unParEcran(); return; }
   const p = v[0] === "=" ? Number(v.slice(1)) : POSQ(id) + Number(v);
   ecrireLS(cleTel("qp" + id), Math.max(0, Math.min(N - 1, p))); unParEcran(); vibrer(8);
-  document.querySelector("main.content .page > section.card")?.scrollIntoView({ block: "start" }); window.scrollBy(0, -8);
+  { const c = document.querySelector("main.content .page > section.card"); if (c) window.scrollTo({ top: Math.max(0, c.getBoundingClientRect().top + window.scrollY - 8), behavior: doux() }); }
 });
 document.addEventListener("change", e => { if (e.target.closest && e.target.closest("section.uneq")) setTimeout(majPuces, 0); });
 document.addEventListener("input", e => { if (e.target.closest && e.target.closest("section.uneq")) setTimeout(majPuces, 0); });
