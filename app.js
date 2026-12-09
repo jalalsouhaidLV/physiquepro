@@ -404,7 +404,7 @@ function lienAppliTeams(url){
   const m = TEAMS_RE.exec(String(url || "").trim()); if (!m) return null;
   const u = navigator.userAgent || "";
   if (/Android/i.test(u)) return "intent://teams.microsoft.com" + m[1] + "#Intent;scheme=https;package=com.microsoft.teams;S.browser_fallback_url=" + encodeURIComponent(m[0]) + ";end";
-  return /^\/meet\//i.test(m[1]) ? "msteams:/" + m[1] : "msteams:" + m[1];
+  return "msteams:" + m[1]; /* comme la page de lancement de Microsoft : msteams:/meet/… et msteams:/l/… */
 }
 function ouvrirTeams(url){
   const appli = lienAppliTeams(url);
