@@ -227,6 +227,42 @@ async function testerRole(navigateur, base, role) {
     if (!/sans copie déposée/.test(t)) note("devoir sans copie : l'élève ne voit pas l'explication");
     if (await page.$('[data-act="unsubmit"]')) note("devoir sans copie : l'élève peut annuler la fiche du prof");
     if (!await page.$('.retour a[href^="https://drive.google.com"]')) note("devoir sans copie : le lien du commentaire n'est pas cliquable");
+    /* annulation d'un envoi (audit du 09/12/2026, point 3) : la base refuse avec un message (correction commencée, script 54),
+       refuse en silence (règle : note publiée, dépôt fermé), ou accepte. Les fichiers ne sont retirés du stockage que dans le dernier cas. */
+    {
+      const essaiAnnul = async (refus) => page.evaluate(async (refus) => {
+        const T = window.__ppTest, S = T.etat(), rafraichir = T.rafraichir;
+        const DB = window.__PP_BOUCHON.DB, moi = S.user.id, chemin = "1/" + moi + "/1700000000000-travail.pdf";
+        DB.rendus = DB.rendus.filter(r => r.id !== 901);
+        DB.rendus.push({ id: 901, devoir_id: 1, auteur: moi, auteur_email: S.user.email, binome_email: null, fichiers: [{ chemin, nom: "travail.pdf", taille: 1000 }], lien: null, rendu_le: new Date().toISOString(), reponse: null, sans_copie: false });
+        S.nonAnnulable = null; window.__PP_REFUS_RETRAIT = refus ? { rendus: refus } : null;
+        location.hash = "#/accueil"; await new Promise(r => setTimeout(r, 300));
+        await rafraichir(); location.hash = "#/devoir/1"; await new Promise(r => setTimeout(r, 700));
+        const b = document.querySelector('[data-act="unsubmit"][data-id="901"]'); if (!b) { window.__PP_REFUS_RETRAIT = null; return { bouton: false }; }
+        const n0 = window.__PP_APPELS.length; b.click(); await new Promise(r => setTimeout(r, 900));
+        const res = { bouton: true, toast: (t => t && !t.hidden ? t.textContent.replace(/[  ]/g, " ") : "")(document.getElementById("toast")), reste: DB.rendus.some(r => r.id === 901),
+          retraits: window.__PP_APPELS.slice(n0).filter(x => x.bucket === "rendus" && x.op === "remove").map(x => (x.chemins || []).join(",")),
+          boutonApres: !!document.querySelector('[data-act="unsubmit"][data-id="901"]'), page: document.querySelector(".yourwork") ? document.querySelector(".yourwork").innerText.replace(/[  ]/g, " ") : "" };
+        window.__PP_REFUS_RETRAIT = null; return res;
+      }, refus);
+      const verrou = "Ton professeur a commencé à corriger ce travail : tu ne peux plus annuler ni modifier ton envoi.";
+      let v3 = await essaiAnnul(verrou);
+      if (!v3.bouton) note("annulation d'un envoi : le bouton « Annuler l'envoi » n'apparaît pas sur un travail rendu et pas encore noté");
+      else {
+        if (v3.toast.trim() !== verrou) note("annulation refusée (correction commencée) : message affiché « " + v3.toast.slice(0, 120) + " »");
+        if (!v3.reste || v3.retraits.length) note("annulation refusée (correction commencée) : le travail ou ses fichiers ont été retirés quand même");
+        if (v3.boutonApres || !/commencé à corriger/.test(v3.page)) note("annulation refusée (correction commencée) : le bouton reste, ou la phrase d'explication manque");
+        v3 = await essaiAnnul("regle");
+        if (!v3.bouton) note("annulation refusée en silence par la base : le bouton « Annuler l'envoi » n'apparaît pas");
+        else if (!/Annulation impossible : ton professeur a déjà noté ce travail, ou le dépôt est fermé\./.test(v3.toast)) note("annulation refusée en silence par la base : message affiché « " + v3.toast.slice(0, 120) + " »");
+        if (v3.bouton && (!v3.reste || v3.retraits.length)) note("annulation refusée en silence par la base : les fichiers du travail ont été retirés du stockage alors que le travail reste rendu");
+        v3 = await essaiAnnul(null);
+        if (!v3.bouton) note("annulation acceptée : le bouton « Annuler l'envoi » n'apparaît pas");
+        else if (!/Envoi annulé/.test(v3.toast) || v3.reste) note("annulation acceptée : le travail n'est pas retiré, ou le message « Envoi annulé » manque");
+        if (v3.bouton && (v3.retraits.length !== 1 || !/1700000000000-travail\.pdf$/.test(v3.retraits[0]))) note("annulation acceptée : le fichier du travail n'est pas retiré du stockage (" + v3.retraits.join(" | ") + ")");
+      }
+      await page.evaluate(async () => { const T = window.__ppTest, DB = window.__PP_BOUCHON.DB; DB.rendus = DB.rendus.filter(r => r.id !== 901); T.etat().nonAnnulable = null; await T.rafraichir(); });
+    }
     /* pas de fichier Word dans un rendu (règle de Jalal, 01/12/2026) */
     let vuWord = false;
     for (const n of [1, 2, 3]) {

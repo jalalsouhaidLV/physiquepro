@@ -24,7 +24,10 @@
      - window.__PP_AVANT_INSERTION = (table, ligne, DB) => { … }   appelé juste avant chaque écriture
        (une autre page du prof écrit la même ligne au même instant) ;
      - window.__PP_REPONSE_PERDUE = { copies: 2 }   les 2 prochaines écritures dans « copies » sont faites,
-       mais la réponse se perd (coupure de réseau).
+       mais la réponse se perd (coupure de réseau) ;
+     - window.__PP_REFUS_RETRAIT = { rendus: "regle" }   la base refuse de retirer les lignes de « rendus » comme le fait
+       une règle de sécurité (aucune erreur, 0 ligne retirée) ; { rendus: "un message" } : refus avec ce message
+       d'erreur, comme le fait un verrou de la base (script 54).
    ===================================================================== */
 (function () {
   "use strict";
@@ -301,7 +304,9 @@
         const L = this.lignes(); L.forEach(r => Object.assign(r, copie(this.charge)));
         res = ok(this.renvoyer ? L : null);
       } else if (this.op === "delete") {
-        const L = this.lignes(); DB[this.t] = DB[this.t].filter(r => !L.includes(r));
+        const refus = window.__PP_REFUS_RETRAIT && window.__PP_REFUS_RETRAIT[this.t];
+        if (refus && refus !== "regle") return ko(refus, "P0001");
+        const L = refus ? [] : this.lignes(); DB[this.t] = DB[this.t].filter(r => !L.includes(r));
         res = ok(this.renvoyer ? L : null);
       }
       if (this.un) {

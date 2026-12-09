@@ -307,9 +307,20 @@ document.addEventListener("click", async e => {
       S.modal = { kind: "confirm", action: "nonrendu", id: rd.id, ok: "Marquer non rendu", titre: "Marquer « " + (a.dataset.nom || "cet élève") + " » comme non rendu ?", texte: "L'élève devra rendre à nouveau (par exemple en PDF). Les fichiers de ce rendu, sa note et le commentaire seront effacés. Sa copie Word OneDrive est gardée." }; render(); return; }
     case "sanscopiex": { const rd = S.rendus.find(x => String(x.id) === a.dataset.id); if (!rd || !rd.sans_copie) return;
       S.modal = { kind: "confirm", action: "sanscopiex", id: rd.id, ok: "Retirer", titre: "Retirer cette fiche sans copie ?", texte: "La note et le commentaire de cet élève pour ce devoir seront effacés (ils restent récupérables dans la corbeille)." }; render(); return; }
-    case "unsubmit": { const rd = S.rendus.find(x => String(x.id) === a.dataset.id); if (rd && rd.reponse) S.reponse = rd.reponse; const { error } = await sb.from("rendus").delete().eq("id", a.dataset.id);
-      if (error) { toast("Annulation impossible : " + error.message); return; }
-      const f = (rd.fichiers || []).map(x => x.chemin).filter(Boolean); if (f.length) await sb.storage.from("rendus").remove(f);
+    case "unsubmit": { const rd = S.rendus.find(x => String(x.id) === a.dataset.id);
+      /* .select("id") : la base dit quelles lignes elle a vraiment retirées. Un refus silencieux (règle de sécurité : note déjà publiée, dépôt fermé)
+         ne doit jamais passer pour une annulation réussie : avant, les fichiers du travail étaient alors retirés du stockage alors que le travail restait rendu.
+         Le script 54 (audit du 09/12/2026, point 3) fait aussi refuser la base, avec un message, dès que le professeur a commencé à corriger :
+         ce message est alors montré tel quel à l'élève. Le site marche de la même façon avant et après ce script. */
+      const { data: retires, error } = await sb.from("rendus").delete().eq("id", a.dataset.id).select("id");
+      if (error) { const clair = /commencé à corriger|n'accepte plus/i.test(error.message || "");
+        if (/commencé à corriger/i.test(error.message || "")) (S.nonAnnulable = S.nonAnnulable || {})[a.dataset.id] = true;
+        if (!estErreurReseau(error)) { await rafraichir(); render(); }
+        toast(clair ? error.message : "Annulation impossible : " + (estErreurReseau(error) ? "le réseau a coupé. Réessaie dans un instant." : error.message)); return; }
+      if (!retires || !retires.length) { await rafraichir(); render();
+        toast(S.rendus.some(x => String(x.id) === a.dataset.id) ? "Annulation impossible : ton professeur a déjà noté ce travail, ou le dépôt est fermé." : "Cet envoi était déjà annulé."); return; }
+      if (rd && rd.reponse) S.reponse = rd.reponse;
+      const f = ((rd && rd.fichiers) || []).map(x => x.chemin).filter(Boolean); if (f.length) await sb.storage.from("rendus").remove(f);
       await rafraichir(); render(); toast("Envoi annulé : tu peux modifier ton travail et le rendre à nouveau."); return; }
     case "cpsend": { const inp = document.getElementById("cpIn"), t = inp.value.trim(); if (!t) return;
       const { error } = await sb.from("commentaires_prives").insert({ devoir_id: Number(a.dataset.d), eleve_email: a.dataset.e, auteur_nom: S.nom, texte: t });

@@ -30,7 +30,7 @@ function vDevoir(r){
       ${rd.binome_email ? `<p style="margin:0;font-size:.85rem">Rendu en binôme avec <b>${esc(nomDe(c.id, rd.auteur_email === moi() ? rd.binome_email : rd.auteur_email))}</b></p>` : ""}
       <p class="muted" style="margin:0;font-size:.8rem">Rendu le ${fmtShort(D(rd.rendu_le))} à ${fmtT(D(rd.rendu_le))}</p>
       ${e.t === "Noté" ? `<div class="grade">${fmtNote(e.note)}<small>/${d.points}</small></div>` : ""}${retourProf(e, d)}
-      ${e.t !== "Noté" && open && rd.auteur === S.user.id ? `<button class="btn ghost" data-act="unsubmit" data-id="${rd.id}">Annuler l'envoi</button>` : ""}`;
+      ${e.t !== "Noté" && open && rd.auteur === S.user.id ? (nonAnnulable(rd) || `<button class="btn ghost" data-act="unsubmit" data-id="${rd.id}">Annuler l'envoi</button>`) : ""}`;
   } else if (!open) {
     work = `<p style="margin:0" class="muted">${d.accepte === false ? "Ton professeur n'accepte plus de devoirs pour ce travail : le dépôt est verrouillé." : "La date limite est passée : le dépôt est fermé."} Écris un commentaire privé à ton professeur si besoin.</p>`;
   } else {
@@ -64,11 +64,16 @@ function vDevoir(r){
       ${vCP(d.id, moi())}${actionsTelDevoir(d, "devoir")}
     </aside></div>${pageFoot()}</div>`;
 }
+/* la base vient de refuser l'annulation parce que le professeur a commencé à corriger (script 54) : l'élève ne voit pas la note en brouillon,
+   le site ne le sait donc qu'après ce refus ; la phrase remplace alors le bouton jusqu'à la fermeture de la page */
+function nonAnnulable(rd){
+  return S.nonAnnulable && S.nonAnnulable[rd.id] ? `<p class="muted" style="margin:0;font-size:.8rem">Ton professeur a commencé à corriger ce travail : tu ne peux plus annuler ni modifier ton envoi.</p>` : "";
+}
 function travailQuestion(d, c, e, rd, open, Q){
   if (rd) return `<div class="reponse">${linkify(rd.reponse || "")}</div>
     <p class="muted" style="margin:0;font-size:.8rem">Envoyée le ${fmtShort(D(rd.rendu_le))} à ${fmtT(D(rd.rendu_le))}</p>
     ${e.t === "Noté" ? `<div class="grade">${fmtNote(e.note)}<small>/${d.points}</small></div>` : ""}${retourProf(e, d)}
-    ${e.t !== "Noté" && open && Q.modifier !== false ? `<button class="btn ghost" data-act="unsubmit" data-id="${rd.id}">Modifier ma réponse</button>` : ""}`;
+    ${e.t !== "Noté" && open && Q.modifier !== false ? (nonAnnulable(rd) || `<button class="btn ghost" data-act="unsubmit" data-id="${rd.id}">Modifier ma réponse</button>`) : ""}`;
   if (!open) return `<p style="margin:0" class="muted">${d.accepte === false ? "Ton professeur n'accepte plus de réponses pour cette question." : "La date limite est passée : tu ne peux plus répondre."}</p>`;
   const champ = Q.format === "choix" ? `<div class="qopts" style="padding:0">${(Q.options || []).map(o => `<label class="opt"><input type="radio" name="repQ" data-act="repchoix" value="${esc(o)}" ${S.reponse === o ? "checked" : ""}> ${esc(o)}</label>`).join("")}</div>`
     : `<textarea id="repQ" rows="4" placeholder="Ta réponse" aria-label="Ta réponse">${esc(S.reponse || "")}</textarea>`;

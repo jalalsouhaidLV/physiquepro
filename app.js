@@ -849,7 +849,7 @@ function vDevoir(r){
       ${rd.binome_email ? `<p style="margin:0;font-size:.85rem">Rendu en binôme avec <b>${esc(nomDe(c.id, rd.auteur_email === moi() ? rd.binome_email : rd.auteur_email))}</b></p>` : ""}
       <p class="muted" style="margin:0;font-size:.8rem">Rendu le ${fmtShort(D(rd.rendu_le))} à ${fmtT(D(rd.rendu_le))}</p>
       ${e.t === "Noté" ? `<div class="grade">${fmtNote(e.note)}<small>/${d.points}</small></div>` : ""}${retourProf(e, d)}
-      ${e.t !== "Noté" && open && rd.auteur === S.user.id ? `<button class="btn ghost" data-act="unsubmit" data-id="${rd.id}">Annuler l'envoi</button>` : ""}`;
+      ${e.t !== "Noté" && open && rd.auteur === S.user.id ? (nonAnnulable(rd) || `<button class="btn ghost" data-act="unsubmit" data-id="${rd.id}">Annuler l'envoi</button>`) : ""}`;
   } else if (!open) {
     work = `<p style="margin:0" class="muted">${d.accepte === false ? "Ton professeur n'accepte plus de devoirs pour ce travail : le dépôt est verrouillé." : "La date limite est passée : le dépôt est fermé."} Écris un commentaire privé à ton professeur si besoin.</p>`;
   } else {
@@ -883,11 +883,16 @@ function vDevoir(r){
       ${vCP(d.id, moi())}${actionsTelDevoir(d, "devoir")}
     </aside></div>${pageFoot()}</div>`;
 }
+/* la base vient de refuser l'annulation parce que le professeur a commencé à corriger (script 54) : l'élève ne voit pas la note en brouillon,
+   le site ne le sait donc qu'après ce refus ; la phrase remplace alors le bouton jusqu'à la fermeture de la page */
+function nonAnnulable(rd){
+  return S.nonAnnulable && S.nonAnnulable[rd.id] ? `<p class="muted" style="margin:0;font-size:.8rem">Ton professeur a commencé à corriger ce travail : tu ne peux plus annuler ni modifier ton envoi.</p>` : "";
+}
 function travailQuestion(d, c, e, rd, open, Q){
   if (rd) return `<div class="reponse">${linkify(rd.reponse || "")}</div>
     <p class="muted" style="margin:0;font-size:.8rem">Envoyée le ${fmtShort(D(rd.rendu_le))} à ${fmtT(D(rd.rendu_le))}</p>
     ${e.t === "Noté" ? `<div class="grade">${fmtNote(e.note)}<small>/${d.points}</small></div>` : ""}${retourProf(e, d)}
-    ${e.t !== "Noté" && open && Q.modifier !== false ? `<button class="btn ghost" data-act="unsubmit" data-id="${rd.id}">Modifier ma réponse</button>` : ""}`;
+    ${e.t !== "Noté" && open && Q.modifier !== false ? (nonAnnulable(rd) || `<button class="btn ghost" data-act="unsubmit" data-id="${rd.id}">Modifier ma réponse</button>`) : ""}`;
   if (!open) return `<p style="margin:0" class="muted">${d.accepte === false ? "Ton professeur n'accepte plus de réponses pour cette question." : "La date limite est passée : tu ne peux plus répondre."}</p>`;
   const champ = Q.format === "choix" ? `<div class="qopts" style="padding:0">${(Q.options || []).map(o => `<label class="opt"><input type="radio" name="repQ" data-act="repchoix" value="${esc(o)}" ${S.reponse === o ? "checked" : ""}> ${esc(o)}</label>`).join("")}</div>`
     : `<textarea id="repQ" rows="4" placeholder="Ta réponse" aria-label="Ta réponse">${esc(S.reponse || "")}</textarea>`;
@@ -3594,7 +3599,7 @@ function notifier(titre, texte, ouvrir){
   }
 }
 /* accès réservé au test automatique (test-site.js définit __PP_ROLE ; jamais présent sur le site publié) */
-if (window.__PP_ROLE) window.__ppTest = { etat: () => S, notifier: (...a) => notifier(...a), bips: () => nbBips };
+if (window.__PP_ROLE) window.__ppTest = { etat: () => S, notifier: (...a) => notifier(...a), bips: () => nbBips, rafraichir: () => rafraichir() };
 /* compare avec ce qui a déjà été signalé sur cet appareil ; la première fois, on mémorise sans sonner */
 function signalerNouveautes(){
   let vus = null; try { vus = JSON.parse(localStorage.getItem(cleNotif()) || "null"); } catch (_) {}
@@ -8916,9 +8921,20 @@ document.addEventListener("click", async e => {
       S.modal = { kind: "confirm", action: "nonrendu", id: rd.id, ok: "Marquer non rendu", titre: "Marquer « " + (a.dataset.nom || "cet élève") + " » comme non rendu ?", texte: "L'élève devra rendre à nouveau (par exemple en PDF). Les fichiers de ce rendu, sa note et le commentaire seront effacés. Sa copie Word OneDrive est gardée." }; render(); return; }
     case "sanscopiex": { const rd = S.rendus.find(x => String(x.id) === a.dataset.id); if (!rd || !rd.sans_copie) return;
       S.modal = { kind: "confirm", action: "sanscopiex", id: rd.id, ok: "Retirer", titre: "Retirer cette fiche sans copie ?", texte: "La note et le commentaire de cet élève pour ce devoir seront effacés (ils restent récupérables dans la corbeille)." }; render(); return; }
-    case "unsubmit": { const rd = S.rendus.find(x => String(x.id) === a.dataset.id); if (rd && rd.reponse) S.reponse = rd.reponse; const { error } = await sb.from("rendus").delete().eq("id", a.dataset.id);
-      if (error) { toast("Annulation impossible : " + error.message); return; }
-      const f = (rd.fichiers || []).map(x => x.chemin).filter(Boolean); if (f.length) await sb.storage.from("rendus").remove(f);
+    case "unsubmit": { const rd = S.rendus.find(x => String(x.id) === a.dataset.id);
+      /* .select("id") : la base dit quelles lignes elle a vraiment retirées. Un refus silencieux (règle de sécurité : note déjà publiée, dépôt fermé)
+         ne doit jamais passer pour une annulation réussie : avant, les fichiers du travail étaient alors retirés du stockage alors que le travail restait rendu.
+         Le script 54 (audit du 09/12/2026, point 3) fait aussi refuser la base, avec un message, dès que le professeur a commencé à corriger :
+         ce message est alors montré tel quel à l'élève. Le site marche de la même façon avant et après ce script. */
+      const { data: retires, error } = await sb.from("rendus").delete().eq("id", a.dataset.id).select("id");
+      if (error) { const clair = /commencé à corriger|n'accepte plus/i.test(error.message || "");
+        if (/commencé à corriger/i.test(error.message || "")) (S.nonAnnulable = S.nonAnnulable || {})[a.dataset.id] = true;
+        if (!estErreurReseau(error)) { await rafraichir(); render(); }
+        toast(clair ? error.message : "Annulation impossible : " + (estErreurReseau(error) ? "le réseau a coupé. Réessaie dans un instant." : error.message)); return; }
+      if (!retires || !retires.length) { await rafraichir(); render();
+        toast(S.rendus.some(x => String(x.id) === a.dataset.id) ? "Annulation impossible : ton professeur a déjà noté ce travail, ou le dépôt est fermé." : "Cet envoi était déjà annulé."); return; }
+      if (rd && rd.reponse) S.reponse = rd.reponse;
+      const f = ((rd && rd.fichiers) || []).map(x => x.chemin).filter(Boolean); if (f.length) await sb.storage.from("rendus").remove(f);
       await rafraichir(); render(); toast("Envoi annulé : tu peux modifier ton travail et le rendre à nouveau."); return; }
     case "cpsend": { const inp = document.getElementById("cpIn"), t = inp.value.trim(); if (!t) return;
       const { error } = await sb.from("commentaires_prives").insert({ devoir_id: Number(a.dataset.d), eleve_email: a.dataset.e, auteur_nom: S.nom, texte: t });
