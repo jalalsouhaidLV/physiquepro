@@ -17,11 +17,9 @@ const CHAT_MAX_ELEVE = 10 * 1024 * 1024, CHAT_MAX_PROF = 50 * 1024 * 1024;
 const chatOralMax = () => S.prof ? 300 : 120;
 const cleConv = (cid, conv) => cid + "|" + (conv || "classe");
 
-/* heure de Beyrouth : fermé aux élèves de 21 h à 7 h (la base vérifie aussi, pp_chat_nuit) */
-function chatNuit(){
-  let h; try { h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Beirut", hour: "2-digit", hour12: false }).format(new Date())); } catch (_) { h = new Date().getHours(); }
-  return h >= 21 || h < 7;
-}
+/* Discussion ouverte 24 h sur 24, 7 jours sur 7 (09/12/2026, demande de Jalal, script 53) :
+   plus de fermeture de nuit pour les élèves. La base répond aussi toujours « non » (pp_chat_nuit). */
+function chatNuit(){ return false; }
 /* conversation demandée par l'adresse : « classe », l'id de l'élève (privé) ou « eleves » (liste, prof) */
 function chatConv(r){
   if (!r.t || r.t === "classe") return "classe";

@@ -6,7 +6,7 @@
      - élève : chat de la classe (messages du prof et des élèves), envoi d'un message,
        conversation privée avec le prof (message oral, fichier effacé après 60 jours),
        jamais la conversation privée d'un autre élève ;
-     - élève la nuit (22 h à Beyrouth) : saisie fermée, lecture possible ;
+     - élève la nuit (22 h à Beyrouth) : la discussion reste ouverte (24 h sur 24 depuis le script 53) ;
      - prof : liste des élèves, conversation privée, effacement d'un message en 2 gestes ;
      - prof sur petit téléphone : l'onglet « Discussion » reste entier quand sa pastille grossit après l'affichage,
        et la barre des onglets ne revient pas toute seule pendant qu'on la fait défiler.
@@ -88,11 +88,11 @@ const capture = async (page, nom) => { if (CAPTURES) { fs.mkdirSync(DOSSIER, { r
       verifier(visible, "élève : la zone de saisie est cachée par la barre du bas sur iPhone");
       await ctx.close(); }
 
-    /* ---------- élève la nuit ---------- */
+    /* ---------- élève la nuit : ouvert 24 h sur 24 (script 53) ---------- */
     { const { ctx, page } = await ouvrir(nav, base, "eleve", { tel: true, heure: nuit });
       await aller(page, "#/chat/tle");
-      verifier(!(await page.$("#chatTxt")), "élève la nuit : la saisie est encore ouverte");
-      verifier(/fermée de 21 h à 7 h/.test(await page.innerText(".chatboite")), "élève la nuit : message « fermée de 21 h à 7 h » absent");
+      verifier(await page.$("#chatTxt"), "élève la nuit : la saisie est fermée (le chat doit être ouvert 24 h sur 24)");
+      verifier(!/fermée de 21 h/.test(await page.innerText(".chatboite")), "élève la nuit : message « fermée de 21 h à 7 h » encore affiché");
       verifier(/TP de jeudi/.test(await page.innerText("#chatListe")), "élève la nuit : il ne peut plus lire");
       await capture(page, "eleve-nuit-iphone");
       await ctx.close(); }
