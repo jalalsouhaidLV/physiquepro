@@ -1,0 +1,334 @@
+/* ---------- Discussion en direct dans chaque cours (étape 51, 09/12/2026) ----------
+   Choix de Jalal : chat de la classe où le prof et les élèves inscrits écrivent (tout le monde lit tout) ;
+   conversation privée seulement prof ↔ un élève (jamais entre deux élèves, la base le refuse) ;
+   fermé aux élèves de 21 h à 7 h (heure de Beyrouth) ; texte, message oral (2 min), fichier, photo, lien ;
+   10 Mo par fichier d'élève ; fichiers effacés après 60 jours, textes après 1 an (fonction pp-chat).
+   Notifications push envoyées par le SERVEUR (pp-chat) : messages privés et messages du prof à la classe.
+   Règle « une seule alerte » : la page ne sonne jamais, elle met seulement à jour les pastilles.
+   Adresses : #/chat/<cours> (classe), #/chat/<cours>/prive (élève), #/chat/<cours>/eleves et #/chat/<cours>/<id élève> (prof). */
+IC.chat = '<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M8 9.5h8M8 12.5h5"/>';
+IC.mic = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>';
+IC.camera = '<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>';
+IC.clip = '<path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>';
+IC.lock = '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>';
+
+const CHAT = { msgs: {}, charge: {}, enCours: {}, nonlus: [], url: {}, canal: null, envoi: false, rec: null, aSuppr: null, plus: {} };
+const CHAT_MAX_ELEVE = 10 * 1024 * 1024, CHAT_MAX_PROF = 50 * 1024 * 1024;
+const chatOralMax = () => S.prof ? 300 : 120;
+const cleConv = (cid, conv) => cid + "|" + (conv || "classe");
+
+/* heure de Beyrouth : fermé aux élèves de 21 h à 7 h (la base vérifie aussi, pp_chat_nuit) */
+function chatNuit(){
+  let h; try { h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Beirut", hour: "2-digit", hour12: false }).format(new Date())); } catch (_) { h = new Date().getHours(); }
+  return h >= 21 || h < 7;
+}
+/* conversation demandée par l'adresse : « classe », l'id de l'élève (privé) ou « eleves » (liste, prof) */
+function chatConv(r){
+  if (!r.t || r.t === "classe") return "classe";
+  if (r.t === "prive") return S.prof ? "classe" : S.user.id;
+  if (r.t === "eleves") return S.prof ? "eleves" : S.user.id;
+  return S.prof ? r.t : S.user.id;
+}
+const nonLus = (cid, conv) => CHAT.nonlus.filter(x => x.classe_id === cid && (conv == null || x.conv === conv)).reduce((s, x) => s + Number(x.n || 0), 0);
+const nonLusPrives = cid => CHAT.nonlus.filter(x => x.classe_id === cid && x.conv !== "classe").reduce((s, x) => s + Number(x.n || 0), 0);
+const pastilleChat = n => n ? `<span class="chatn" aria-label="${n} non lu${n > 1 ? "s" : ""}">${n > 99 ? "99+" : n}</span>` : "";
+
+/* ---------- données ---------- */
+async function chargerNonLus(){
+  if (!S.user) return;
+  try { const { data, error } = await sb.rpc("pp_chat_non_lus"); if (!error && Array.isArray(data)) CHAT.nonlus = data; } catch (_) {}
+  majPastillesChat();
+}
+async function chargerConv(cid, conv){
+  const k = cleConv(cid, conv); if (CHAT.enCours[k]) return; CHAT.enCours[k] = true;
+  try {
+    let q = sb.from("chat_messages").select("*").eq("classe_id", cid);
+    q = conv === "classe" ? q.is("eleve", null) : q.eq("eleve", conv);
+    const { data, error } = await q.order("cree_le", { ascending: false }).limit(CHAT.plus[k] || 150);
+    if (error) throw error;
+    CHAT.msgs[k] = (data || []).reverse(); CHAT.charge[k] = true;
+    await urlsChat(CHAT.msgs[k]);
+  } catch (e) { CHAT.msgs[k] = CHAT.msgs[k] || []; CHAT.charge[k] = true; CHAT.erreur = (e && e.message) || String(e); }
+  finally { CHAT.enCours[k] = false; }
+}
+async function urlsChat(L){
+  const p = L.map(m => m.fichier_chemin).filter(c => c && !CHAT.url[c]); if (!p.length) return;
+  try { const { data } = await sb.storage.from("chat").createSignedUrls(p, 6 * 3600); (data || []).forEach(x => { if (x.signedUrl) CHAT.url[x.path] = x.signedUrl; }); } catch (_) {}
+}
+async function marquerVu(cid, conv){
+  const avant = nonLus(cid, conv);
+  CHAT.nonlus.forEach(x => { if (x.classe_id === cid && x.conv === conv) x.n = 0; });
+  majPastillesChat();
+  if (!avant && CHAT.vuFait === cleConv(cid, conv)) return; CHAT.vuFait = cleConv(cid, conv);
+  try { await sb.from("chat_vus").upsert({ user_id: S.user.id, classe_id: cid, conv, vu_le: new Date().toISOString() }); } catch (_) {}
+}
+
+/* ---------- en direct (Supabase Realtime : chacun ne reçoit que ce que les règles RLS lui laissent lire) ---------- */
+function brancherDirect(){
+  if (CHAT.canal || !S.user || !sb.channel) return;
+  try {
+    CHAT.canal = sb.channel("pp-chat-" + S.user.id)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, p => recuDirect(p.new))
+      .on("postgres_changes", { event: "DELETE", schema: "public", table: "chat_messages" }, p => retireDirect(p.old))
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_messages" }, p => recuDirect(p.new, true))
+      .subscribe(st => { if (st === "SUBSCRIBED" && CHAT.coupe) { CHAT.coupe = false; rafraichirChat(); } if (st === "CHANNEL_ERROR" || st === "TIMED_OUT" || st === "CLOSED") CHAT.coupe = true; });
+  } catch (_) { CHAT.canal = null; }
+}
+/* retour sur l'onglet ou réseau revenu : on recharge ce qui a pu manquer */
+function rafraichirChat(){ CHAT.charge = {}; chargerNonLus(); const r = route(); if (r.v === "chat" && r.a) { const conv = chatConv(r); if (conv !== "eleves") chargerConv(r.a, conv).then(majListeChat); } }
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.user && CHAT.canal) rafraichirChat(); });
+async function recuDirect(m, maj){
+  if (!m || !m.classe_id) return;
+  const conv = m.eleve || "classe", k = cleConv(m.classe_id, conv);
+  if (CHAT.msgs[k]) { const L = CHAT.msgs[k], i = L.findIndex(x => x.id === m.id); if (i >= 0) L[i] = m; else if (!maj) L.push(m); await urlsChat([m]); }
+  if (maj) { majListeChat(); return; }
+  const r = route(), ici = r.v === "chat" && r.a === m.classe_id && chatConv(r) === conv && document.visibilityState === "visible";
+  if (m.auteur !== S.user.id) {
+    if (ici) marquerVu(m.classe_id, conv);
+    else { const x = CHAT.nonlus.find(y => y.classe_id === m.classe_id && y.conv === conv); if (x) x.n = Number(x.n || 0) + 1; else CHAT.nonlus.push({ classe_id: m.classe_id, conv, n: 1, dernier: m.cree_le }); }
+  }
+  if (r.v === "chat" && r.a === m.classe_id && chatConv(r) === "eleves") { render(); return; }
+  if (ici) majListeChat(true);
+  majPastillesChat();
+}
+function retireDirect(o){
+  if (!o || o.id == null) return;
+  Object.values(CHAT.msgs).forEach(L => { const i = L.findIndex(x => x.id === o.id); if (i >= 0) L.splice(i, 1); });
+  majListeChat();
+}
+/* pastilles : mises à jour sans redessiner la page (on ne coupe pas l'élève qui écrit) */
+function majPastillesChat(){
+  document.querySelectorAll("[data-chatbadge]").forEach(el => {
+    const [cid, conv] = el.dataset.chatbadge.split("|"), n = conv === "prives" ? nonLusPrives(cid) : conv ? nonLus(cid, conv) : nonLus(cid);
+    const b = el.querySelector(".chatn"); if (!n) { if (b) b.remove(); } else if (b) b.textContent = n > 99 ? "99+" : n; else el.insertAdjacentHTML("beforeend", pastilleChat(n));
+  });
+}
+function majListeChat(enBas){
+  const box = document.getElementById("chatListe"); if (!box) return;
+  const r = route(), conv = chatConv(r); if (r.v !== "chat" || !r.a || conv === "eleves") return;
+  const bas = enBas || box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+  box.innerHTML = listeChat(r.a, conv);
+  if (bas) box.scrollTop = box.scrollHeight;
+  collerEnBas(box);
+}
+/* les photos arrivent après le texte : on reste collé en bas tant que l'élève n'est pas remonté lire */
+function collerEnBas(box){
+  if (!box.dataset.suivi) { box.dataset.suivi = "1"; box.addEventListener("scroll", () => { box.dataset.haut = box.scrollHeight - box.scrollTop - box.clientHeight > 120 ? "1" : ""; }, { passive: true }); }
+  box.querySelectorAll("img").forEach(im => { if (!im.complete) im.addEventListener("load", () => { if (!box.dataset.haut) box.scrollTop = box.scrollHeight; }, { once: true }); });
+}
+
+/* ---------- affichage ---------- */
+const chatTaille = o => o >= 1048576 ? (o / 1048576).toFixed(1).replace(".", ",") + " Mo" : Math.max(1, Math.round(o / 1024)) + " ko";
+const dureeTxt = s => Math.floor(s / 60) + ":" + String(Math.round(s % 60)).padStart(2, "0");
+function contenuFichier(m){
+  if (m.fichier_efface) return `<p class="chatefface">${icon("clip")} Fichier retiré automatiquement après 60 jours</p>`;
+  if (!m.fichier_chemin) return "";
+  const u = CHAT.url[m.fichier_chemin];
+  if (m.oral_secondes != null) return u ? `<audio class="chataudio" controls preload="metadata" src="${esc(u)}"></audio><small class="muted">${icon("mic")} Message oral · ${dureeTxt(m.oral_secondes)}</small>` : `<p class="muted">${icon("mic")} Message oral…</p>`;
+  if (/^image\//.test(m.fichier_type || "")) return u ? `<a class="chatimg" href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(m.fichier_nom || "Photo")}" loading="lazy"></a>` : `<p class="muted">${icon("camera")} Photo…</p>`;
+  return `<a class="chatfichier" ${u ? `href="${esc(u)}" target="_blank" rel="noopener" download="${esc(m.fichier_nom || "fichier")}"` : ""}>${icon("file")}<span><b>${esc(m.fichier_nom || "Fichier")}</b><small class="muted">${m.fichier_taille != null ? chatTaille(m.fichier_taille) : ""}</small></span></a>`;
+}
+function bulle(m, prec){
+  const moiAuteur = m.auteur === S.user.id, d = D(m.cree_le), jour = !prec || !sameDay(D(prec.cree_le), d);
+  const suite = prec && !jour && prec.auteur === m.auteur && d - D(prec.cree_le) < 5 * 60e3;
+  const nom = m.de_prof ? (S.prof && moiAuteur ? "Toi" : nomProfCourt() + " · professeur") : moiAuteur ? "Toi" : (m.auteur_nom || "Élève");
+  const supp = S.prof ? (CHAT.aSuppr === m.id
+      ? `<span class="chatsupp"><button class="btn danger sm" data-act="chatsupprok" data-id="${m.id}">Effacer pour tous</button><button class="btn ghost sm" data-act="chatsuppr" data-id="">Annuler</button></span>`
+      : `<button class="ib sm chattrash" data-act="chatsuppr" data-id="${m.id}" title="Effacer ce message" aria-label="Effacer ce message">${icon("trash")}</button>`) : "";
+  return (jour ? `<div class="chatjour"><span>${sameDay(d, now()) ? "Aujourd'hui" : fmtD(d).replace(/^./, x => x.toUpperCase())}</span></div>` : "")
+    + `<div class="chatmsg${moiAuteur ? " moi" : ""}${m.de_prof ? " prof" : ""}${suite ? " suite" : ""}" data-id="${m.id}">
+      ${suite ? "" : `<small class="chatqui">${esc(nom)}</small>`}
+      <div class="chatbulle">${m.texte ? `<p>${linkify(m.texte)}</p>` : ""}${contenuFichier(m)}<small class="chatheure">${fmtT(d)}</small></div>${supp}</div>`;
+}
+function listeChat(cid, conv){
+  const k = cleConv(cid, conv), L = CHAT.msgs[k] || [];
+  if (!CHAT.charge[k]) return `<div class="chatvide">Chargement des messages…</div>`;
+  if (!L.length) return `<div class="chatvide">${icon("chat")}<b>Aucun message pour l'instant.</b><span>${conv === "classe" ? "Ce que tu écris ici, toute la classe et ton professeur le lisent." : S.prof ? "Seuls toi et cet élève voyez cette conversation." : "Seuls toi et ton professeur voyez cette conversation."}</span></div>`;
+  return (L.length >= (CHAT.plus[k] || 150) ? `<div class="chatjour"><button class="btn ghost sm" data-act="chatplus">Voir les messages plus anciens</button></div>` : "")
+    + L.map((m, i) => bulle(m, L[i - 1])).join("");
+}
+function saisieChat(cid, conv, c){
+  if (!S.prof && c && c.archive) return `<div class="chatferme">${icon("archive")} Ce cours est archivé : tu peux relire les messages.</div>`;
+  if (!S.prof && chatNuit()) return `<div class="chatferme">${icon("lock")} La discussion est fermée de 21 h à 7 h. Tu peux relire les messages ; tu pourras écrire à partir de 7 h.</div>`;
+  const rec = CHAT.rec;
+  if (rec) return `<div class="chatsaisie chatrec" role="group" aria-label="Enregistrement d'un message oral"><span class="chatpoint" aria-hidden="true"></span><b id="chatRecT">${dureeTxt(rec.s || 0)}</b><span class="muted">/ ${dureeTxt(chatOralMax())}</span>
+      <span style="flex:1"></span><button class="btn ghost" data-act="chatoralstop" data-annuler="1">Annuler</button><button class="btn" data-act="chatoralstop">${icon("send")} Envoyer</button></div>`;
+  return `<div class="chatsaisie">
+    <input type="file" id="chatFile" hidden><input type="file" id="chatPhoto" accept="image/*" capture="environment" hidden>
+    <button class="ib" data-act="chatfich" title="Joindre un fichier" aria-label="Joindre un fichier">${icon("clip")}</button>
+    <button class="ib" data-act="chatphoto" title="Prendre ou joindre une photo" aria-label="Prendre ou joindre une photo">${icon("camera")}</button>
+    <textarea id="chatTxt" rows="1" maxlength="4000" placeholder="Écris ici…" aria-label="Ton message"></textarea>
+    <button class="ib chatmic" data-act="chatoral" title="Message oral (${chatOralMax() / 60} min au maximum)" aria-label="Enregistrer un message oral">${icon("mic")}</button>
+    <button class="btn chatenv" data-act="chatenv" aria-label="Envoyer" ${CHAT.envoi ? "disabled" : ""}>${icon("send")}<span class="tl"> Envoyer</span></button></div>
+    ${CHAT.envoiTxt ? `<p class="muted chatprog">${esc(CHAT.envoiTxt)}</p>` : ""}`;
+}
+function ongletsChat(c, conv){
+  const cid = c.id, prive = conv !== "classe";
+  const b2 = S.prof ? `<a role="tab" aria-selected="${prive}" href="#/chat/${esc(cid)}/eleves" data-chatbadge="${esc(cid)}|prives">${icon("lock")} Messages privés${pastilleChat(nonLusPrives(cid))}</a>`
+    : `<a role="tab" aria-selected="${prive}" href="#/chat/${esc(cid)}/prive" data-chatbadge="${esc(cid)}|${esc(S.user.id)}">${icon("lock")} Privé avec ${esc(nomProfCourt())}${pastilleChat(nonLus(cid, S.user.id))}</a>`;
+  return `<div class="chatonglets" role="tablist"><a role="tab" aria-selected="${!prive}" href="#/chat/${esc(cid)}" data-chatbadge="${esc(cid)}|classe">${icon("people")} Toute la classe${pastilleChat(nonLus(cid, "classe"))}</a>${b2}</div>`;
+}
+/* prof : liste des élèves inscrits qui ont un compte (le prof n'y est jamais) */
+function listeElevesChat(c){
+  const ins = inscritsDe(c.id), dern = {};
+  CHAT.nonlus.forEach(x => { if (x.classe_id === c.id && x.conv !== "classe") dern[x.conv] = x; });
+  const L = ins.map(e => ({ e, uid: uidEleve(e.email) })).filter(x => x.uid && (S.comptes || []).some(p => p.id === x.uid && p.role !== "prof"));
+  L.sort((a, b) => String((dern[b.uid] || {}).dernier || "").localeCompare(String((dern[a.uid] || {}).dernier || "")) || String(a.e.nom).localeCompare(String(b.e.nom), "fr"));
+  const sans = ins.length - L.length;
+  return `<div class="chateleves">${L.map(({ e, uid }) => { const d = dern[uid];
+      return `<a class="chateleve" href="#/chat/${esc(c.id)}/${esc(uid)}" data-chatbadge="${esc(c.id)}|${esc(uid)}">${avatarP(e.nom, "sm")}<span><b>${esc(e.nom)}</b><small class="muted">${d && d.dernier ? "Dernier message : " + fmtQuand(D(d.dernier)) : "Aucun message"}</small></span>${pastilleChat(d ? Number(d.n || 0) : 0)}</a>`; }).join("")
+    || `<div class="chatvide"><b>Aucun élève avec un compte dans ce cours.</b></div>`}
+    ${sans > 0 ? `<p class="muted" style="font-size:.85rem;margin:8px 4px">${sans} élève${sans > 1 ? "s ne se sont" : " ne s'est"} jamais connecté${sans > 1 ? "s" : ""} : la conversation privée sera possible après sa première connexion.</p>` : ""}</div>`;
+}
+/* page */
+VUES_PRO.chat = function(r){
+  if (!r.a) return vChatAccueil();
+  const c = cls(r.a);
+  if (!c) return `<div class="page"><div class="emptystate"><b>Cours introuvable.</b><a class="btn ghost" href="#/">Accueil</a></div></div>`;
+  const conv = chatConv(r);
+  let corps;
+  if (conv === "eleves") corps = listeElevesChat(c);
+  else {
+    const k = cleConv(c.id, conv);
+    if (!CHAT.charge[k]) chargerConv(c.id, conv).then(() => { if (route().v === "chat") { majListeChat(true); marquerVu(c.id, conv); } });
+    else setTimeout(() => marquerVu(c.id, conv), 0);
+    let titre = "";
+    if (conv !== "classe" && S.prof) { const em = (S.profils || {})[conv], e = inscritsDe(c.id).find(x => x.email === em);
+      titre = `<div class="chatavec"><a class="linkbtn" href="#/chat/${esc(c.id)}/eleves">${icon("left")} Élèves</a><b>${esc(e ? e.nom : nomDepuisEmail(em))}</b><small class="muted">Conversation privée : seuls toi et cet élève la voyez.</small></div>`; }
+    else if (conv !== "classe") titre = `<div class="chatavec"><small class="muted">${icon("lock")} Conversation privée : seuls toi et ${esc(nomProfCourt())} la voyez.</small></div>`;
+    else titre = `<div class="chatavec"><small class="muted">${icon("people")} ${S.prof ? "Tous les élèves inscrits lisent ce chat." : "Toute la classe et " + esc(nomProfCourt()) + " lisent ce chat. Reste poli et bienveillant."}</small></div>`;
+    corps = `<div class="chatboite">${titre}<div class="chatliste" id="chatListe" aria-live="polite">${listeChat(c.id, conv)}</div>${saisieChat(c.id, conv, c)}</div>`;
+  }
+  return `<div class="page chatpage">${classTabs(c, "chat")}${ongletsChat(c, conv)}${corps}</div>`;
+};
+/* #/chat : tous les cours, avec les messages non lus */
+function vChatAccueil(){
+  return `<div class="page"><div class="homehead"><h1 style="font-size:1.6rem">${icon("chat")} Discussions</h1></div>
+    <div class="chateleves">${actives().map(c => { const n = nonLus(c.id);
+      return `<a class="chateleve" href="#/chat/${esc(c.id)}" data-chatbadge="${esc(c.id)}|" style="--c:var(${C(c.couleur).c})"><span class="chatcarre"></span><span><b>${esc(c.nom)}</b></span>${pastilleChat(n)}</a>`; }).join("") || `<div class="chatvide"><b>Aucun cours.</b></div>`}</div></div>`;
+}
+
+/* ---------- envoi ---------- */
+async function envoyerChat({ texte = "", fichier = null, oral = null } = {}){
+  const r = route(), cid = r.a, conv = chatConv(r); if (r.v !== "chat" || !cid || conv === "eleves" || CHAT.envoi) return;
+  if (!S.prof && chatNuit()) { toast("La discussion est fermée de 21 h à 7 h."); render(); return; }
+  texte = String(texte || "").trim(); if (!texte && !fichier) return;
+  const max = S.prof ? CHAT_MAX_PROF : CHAT_MAX_ELEVE;
+  if (fichier && fichier.size > max) { toast("« " + fichier.name + " » dépasse " + (max / 1048576) + " Mo. Mets-le dans ton OneDrive et envoie le lien."); return; }
+  CHAT.envoi = true; CHAT.envoiTxt = fichier ? "Envoi de « " + fichier.name + " »…" : ""; majSaisie();
+  let chemin = null;
+  try {
+    if (fichier) {
+      const sur = String(fichier.name || "fichier").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w.-]+/g, "_").slice(-80) || "fichier";
+      chemin = `${cid}/${conv}/${S.user.id}/${Date.now()}-${sur}`;
+      const { error } = await sb.storage.from("chat").upload(chemin, fichier, { contentType: fichier.type || "application/octet-stream", upsert: false });
+      if (error) throw error;
+    }
+    const ligne = { classe_id: cid, eleve: conv === "classe" ? null : conv, auteur: S.user.id, texte,
+      fichier_chemin: chemin, fichier_nom: fichier ? String(fichier.name).slice(0, 200) : null, fichier_type: fichier ? (fichier.type || "").slice(0, 120) || null : null,
+      fichier_taille: fichier ? fichier.size : null, oral_secondes: oral };
+    const { data, error } = await sb.from("chat_messages").insert(ligne).select().single();
+    if (error) throw error;
+    const k = cleConv(cid, conv); CHAT.msgs[k] = CHAT.msgs[k] || [];
+    if (!CHAT.msgs[k].some(x => x.id === data.id)) CHAT.msgs[k].push(data);
+    if (chemin && fichier) { try { CHAT.url[chemin] = URL.createObjectURL(fichier); } catch (_) {} }
+    const t = document.getElementById("chatTxt"); if (t && texte) { t.value = ""; t.style.height = ""; }
+    try { sessionStorage.removeItem("pp_chat_brouillon_" + k); } catch (_) {}
+  } catch (e) {
+    if (chemin) { try { await sb.storage.from("chat").remove([chemin]); } catch (_) {} }
+    const m = String((e && e.message) || e || "");
+    toast(/fermée/i.test(m) ? "La discussion est fermée de 21 h à 7 h." : /row-level|policy|inscrit/i.test(m) ? "Envoi refusé : tu n'es pas inscrit à ce cours." : /Failed to fetch|NetworkError|network/i.test(m) ? "Le réseau a coupé : ton message n'est pas parti. Réessaie." : "Envoi impossible : " + m);
+  } finally { CHAT.envoi = false; CHAT.envoiTxt = ""; majSaisie(); majListeChat(true); }
+}
+function majSaisie(){
+  const r = route(); if (r.v !== "chat" || !r.a) return;
+  const box = document.querySelector(".chatboite"); if (!box) return;
+  const t = document.getElementById("chatTxt"), val = t ? t.value : "", foc = document.activeElement === t;
+  box.querySelectorAll(".chatsaisie, .chatferme, .chatprog").forEach(x => x.remove());
+  box.insertAdjacentHTML("beforeend", saisieChat(r.a, chatConv(r), cls(r.a)));
+  const t2 = document.getElementById("chatTxt"); if (t2) { t2.value = val; if (foc) t2.focus(); }
+  brancherSaisie();
+}
+/* grande photo de téléphone : réduite avant l'envoi (moins d'attente et moins de place) */
+async function reduirePhoto(f){
+  if (!/^image\/(jpeg|png|webp|heic|heif)/i.test(f.type) || f.size < 2.5 * 1048576) return f;
+  try {
+    const bmp = await createImageBitmap(f), k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement("canvas"); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+    const b = await new Promise(res => cv.toBlob(res, "image/jpeg", 0.85));
+    return b && b.size < f.size ? new File([b], f.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : f;
+  } catch (_) { return f; }
+}
+function brancherSaisie(){
+  const t = document.getElementById("chatTxt");
+  if (t && !t.dataset.branche) {
+    t.dataset.branche = "1";
+    const r = route(), k = cleConv(r.a, chatConv(r));
+    try { const b = sessionStorage.getItem("pp_chat_brouillon_" + k); if (b && !t.value) t.value = b; } catch (_) {}
+    const ajuste = () => { t.style.height = ""; t.style.height = Math.min(t.scrollHeight, 160) + "px"; }; ajuste();
+    t.addEventListener("input", () => { ajuste(); try { sessionStorage.setItem("pp_chat_brouillon_" + k, t.value); } catch (_) {} });
+    /* ordinateur : Entrée envoie, Maj+Entrée va à la ligne ; téléphone : Entrée va à la ligne (bouton Envoyer) */
+    t.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); envoyerChat({ texte: t.value }); } });
+  }
+  for (const id of ["chatFile", "chatPhoto"]) { const f = document.getElementById(id); if (f && !f.onchange) f.onchange = async () => { const x = f.files[0]; f.value = ""; if (!x) return;
+    envoyerChat({ texte: ((document.getElementById("chatTxt") || {}).value || ""), fichier: /^image\//.test(x.type) ? await reduirePhoto(x) : x }); }; }
+}
+APRES_RENDU.push(() => {
+  if (!S.user) return;
+  if (!CHAT.demarre) { CHAT.demarre = true; brancherDirect(); chargerNonLus(); }
+  const r = route();
+  if (r.v === "chat" && r.a) { brancherSaisie(); ajusterHauteurChat(); const box = document.getElementById("chatListe"); if (box && !box.dataset.bas) { box.dataset.bas = "1"; box.scrollTop = box.scrollHeight; collerEnBas(box); } }
+  majPastillesChat();
+});
+
+/* la boîte de discussion occupe l'écran restant (au-dessus de la barre du bas sur téléphone) : la zone de saisie reste visible */
+function ajusterHauteurChat(){
+  const b = document.querySelector(".chatboite"); if (!b) return;
+  const nav = [...document.querySelectorAll("nav")].find(n => { const st = getComputedStyle(n); return st.position === "fixed" && n.getBoundingClientRect().top > innerHeight / 2 && n.offsetHeight > 0; });
+  const bas = nav ? innerHeight - nav.getBoundingClientRect().top : 0, h = (window.visualViewport ? visualViewport.height : innerHeight) - b.getBoundingClientRect().top - bas - 10 + scrollY;
+  b.style.height = Math.max(240, Math.round(h)) + "px";
+}
+window.addEventListener("resize", () => { if (route().v === "chat") ajusterHauteurChat(); });
+if (window.visualViewport) visualViewport.addEventListener("resize", () => { if (route().v === "chat") ajusterHauteurChat(); });
+
+/* ---------- message oral ---------- */
+async function debutOral(){
+  if (!navigator.mediaDevices || !window.MediaRecorder) { toast("Ce navigateur ne permet pas d'enregistrer un message oral."); return; }
+  let flux; try { flux = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (_) { toast("Micro refusé : autorise le micro pour ce site dans les réglages du navigateur."); return; }
+  const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg"].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+  const mr = new MediaRecorder(flux, type ? { mimeType: type } : undefined), morceaux = [];
+  const rec = CHAT.rec = { mr, flux, morceaux, debut: Date.now(), s: 0, annule: false };
+  mr.ondataavailable = e => { if (e.data && e.data.size) morceaux.push(e.data); };
+  mr.onstop = () => {
+    flux.getTracks().forEach(t => t.stop()); clearInterval(rec.t); CHAT.rec = null;
+    const s = Math.max(1, Math.round((Date.now() - rec.debut) / 1000));
+    if (rec.annule || !morceaux.length) { majSaisie(); return; }
+    const mime = (mr.mimeType || type || "audio/webm").split(";")[0], ext = /mp4/.test(mime) ? "m4a" : /ogg/.test(mime) ? "ogg" : "webm";
+    const f = new File(morceaux, "message-oral-" + new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-") + "." + ext, { type: mime });
+    majSaisie(); envoyerChat({ fichier: f, oral: Math.min(s, chatOralMax()) });
+  };
+  mr.start(1000);
+  rec.t = setInterval(() => { rec.s = Math.round((Date.now() - rec.debut) / 1000); const el = document.getElementById("chatRecT"); if (el) el.textContent = dureeTxt(rec.s); if (rec.s >= chatOralMax()) { toast("Durée maximale atteinte : le message part."); finOral(false); } }, 500);
+  majSaisie();
+}
+function finOral(annuler){ const rec = CHAT.rec; if (!rec) return; rec.annule = !!annuler; try { rec.mr.stop(); } catch (_) { CHAT.rec = null; majSaisie(); } }
+window.addEventListener("hashchange", () => { if (CHAT.rec) finOral(true); CHAT.aSuppr = null; });
+
+/* ---------- actions ---------- */
+ACTIONS_PLUS.chatenv = (a, e) => { e.preventDefault(); envoyerChat({ texte: (document.getElementById("chatTxt") || {}).value || "" }); };
+ACTIONS_PLUS.chatfich = (a, e) => { e.preventDefault(); const f = document.getElementById("chatFile"); if (f) f.click(); };
+ACTIONS_PLUS.chatphoto = (a, e) => { e.preventDefault(); const f = document.getElementById("chatPhoto"); if (f) f.click(); };
+ACTIONS_PLUS.chatoral = (a, e) => { e.preventDefault(); if (!CHAT.rec) debutOral(); };
+ACTIONS_PLUS.chatoralstop = (a, e) => { e.preventDefault(); finOral(a.dataset.annuler === "1"); };
+ACTIONS_PLUS.chatplus = (a, e) => { e.preventDefault(); const r = route(), k = cleConv(r.a, chatConv(r)); CHAT.plus[k] = (CHAT.plus[k] || 150) + 300; CHAT.charge[k] = false; chargerConv(r.a, chatConv(r)).then(() => majListeChat()); };
+ACTIONS_PLUS.chatsuppr = (a, e) => { e.preventDefault(); if (!S.prof) return; CHAT.aSuppr = a.dataset.id ? Number(a.dataset.id) : null; majListeChat(); };
+ACTIONS_PLUS.chatsupprok = async (a, e) => {
+  e.preventDefault(); if (!S.prof) return; const id = Number(a.dataset.id); CHAT.aSuppr = null;
+  const m = Object.values(CHAT.msgs).flat().find(x => x.id === id);
+  const { error } = await sb.from("chat_messages").delete().eq("id", id);
+  if (error) { toast("Effacement impossible : " + error.message); majListeChat(); return; }
+  if (m && m.fichier_chemin) { try { await sb.storage.from("chat").remove([m.fichier_chemin]); } catch (_) {} }
+  retireDirect({ id }); toast("Message effacé pour tout le monde");
+};

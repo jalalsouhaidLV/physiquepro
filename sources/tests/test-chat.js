@@ -1,0 +1,113 @@
+/* =====================================================================
+   PhysiquePro · test de la Discussion en direct (étape 51, 09/12/2026)
+   ---------------------------------------------------------------------
+   Faux Supabase (données fictives). Vérifie, sur téléphone et ordinateur :
+     - l'onglet « Discussion » dans le cours ;
+     - élève : chat de la classe (messages du prof et des élèves), envoi d'un message,
+       conversation privée avec le prof (message oral, fichier effacé après 60 jours),
+       jamais la conversation privée d'un autre élève ;
+     - élève la nuit (22 h à Beyrouth) : saisie fermée, lecture possible ;
+     - prof : liste des élèves, conversation privée, effacement d'un message en 2 gestes.
+   Lancer depuis la racine du dépôt : node sources/tests/test-chat.js [--captures]
+   ===================================================================== */
+"use strict";
+const path = require("path"), fs = require("fs");
+const { demarrer } = require("./serveur");
+const { chromium, devices } = require("playwright");
+const CAPTURES = process.argv.includes("--captures"), DOSSIER = path.join(__dirname, "captures");
+let ok = 0; const erreurs = [];
+const verifier = (cond, quoi) => { if (cond) ok++; else erreurs.push(quoi); };
+
+async function ouvrir(nav, base, role, opts = {}) {
+  const ctx = await nav.newContext({ serviceWorkers: "block", locale: "fr-FR", ...(opts.tel ? devices["iPhone 13"] : { viewport: { width: 1280, height: 860 } }) });
+  await ctx.addInitScript(r => { window.__PP_ROLE = r; }, role);
+  const page = await ctx.newPage();
+  if (opts.heure) await page.clock.setFixedTime(new Date(opts.heure));
+  await page.route("**/*", r => { const u = new URL(r.request().url()); if (["127.0.0.1", "localhost"].includes(u.hostname) || /^(data|blob):/.test(u.protocol)) return r.continue(); if (/supabase\.(co|in)$/.test(u.hostname)) { erreurs.push("requête vers Supabase : " + u.href); return r.abort(); } return r.fulfill({ status: 200, body: "" }); });
+  page.on("pageerror", e => erreurs.push(role + " : erreur JavaScript " + e.message));
+  page.on("console", m => { if (m.type() === "error") erreurs.push(role + " : console " + m.text()); });
+  await page.goto(base + "/#/accueil"); await page.waitForSelector("#app > :not(.loading)");
+  return { ctx, page };
+}
+const aller = async (page, h) => { await page.evaluate(x => { location.hash = x; }, h); await page.waitForTimeout(800); };
+const capture = async (page, nom) => { if (CAPTURES) { fs.mkdirSync(DOSSIER, { recursive: true }); await page.screenshot({ path: path.join(DOSSIER, "chat-" + nom + ".png") }); } };
+
+(async () => {
+  const serveur = await demarrer(0), base = "http://127.0.0.1:" + serveur.address().port;
+  const nav = await chromium.launch();
+  const jour = "2026-12-09T12:00:00Z", nuit = "2026-12-09T20:30:00Z";   // 14 h et 22 h 30 à Beyrouth
+  try {
+    /* ---------- élève sur téléphone, de jour ---------- */
+    { const { ctx, page } = await ouvrir(nav, base, "eleve", { tel: true, heure: jour });
+      await aller(page, "#/classe/tle");
+      verifier(await page.$('a[role=tab][href="#/chat/tle"]'), "élève : pas d'onglet Discussion dans le cours");
+      await aller(page, "#/chat/tle");
+      const t = await page.innerText("#chatListe");
+      verifier(/TP de jeudi/.test(t), "élève : message du prof absent du chat de la classe");
+      verifier(/Merci monsieur/.test(t), "élève : message d'un autre élève absent du chat de la classe");
+      verifier(await page.$("#chatListe .chatimg img"), "élève : la photo n'est pas affichée");
+      verifier(!/absent demain/.test(t), "élève : un message privé apparaît dans le chat de la classe");
+      verifier(await page.$("#chatTxt"), "élève : pas de zone de saisie de jour");
+      verifier(await page.$('[data-act="chatoral"]') && await page.$('[data-act="chatfich"]') && await page.$('[data-act="chatphoto"]'), "élève : boutons oral / fichier / photo absents");
+      await capture(page, "eleve-classe-iphone");
+      await page.fill("#chatTxt", "Bonjour, message envoyé par le test https://example.org/x");
+      await page.click('[data-act="chatenv"]'); await page.waitForTimeout(500);
+      const t2 = await page.innerText("#chatListe");
+      verifier(/message envoyé par le test/.test(t2), "élève : le message envoyé n'apparaît pas");
+      verifier(await page.$('#chatListe .chatmsg.moi a[href="https://example.org/x"]'), "élève : le lien envoyé n'est pas cliquable");
+      verifier((await page.inputValue("#chatTxt")) === "", "élève : la zone de saisie n'est pas vidée après l'envoi");
+      const envoye = await page.evaluate(() => window.__PP_BOUCHON.DB.chat_messages.find(m => /envoyé par le test/.test(m.texte)));
+      verifier(envoye && envoye.eleve === null && envoye.classe_id === "tle", "élève : le message n'est pas rangé dans le chat de la classe");
+      await aller(page, "#/chat/tle/prive");
+      const t3 = await page.innerText("#chatListe");
+      verifier(/absent demain/.test(t3), "élève : sa conversation privée n'apparaît pas");
+      verifier(await page.$("#chatListe audio"), "élève : le message oral du prof n'a pas de lecteur");
+      verifier(/retiré automatiquement après 60 jours/.test(t3), "élève : fichier effacé après 60 jours non signalé");
+      verifier(!/autre élève/.test(t3), "élève : il voit la conversation privée d'un autre élève");
+      verifier(!(await page.$(".chattrash")), "élève : il a un bouton pour effacer");
+      await capture(page, "eleve-prive-iphone");
+      /* aucune largeur qui dépasse sur téléphone */
+      const deborde = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+      verifier(!deborde, "élève : la page déborde en largeur sur iPhone");
+      const visible = await page.evaluate(() => { const z = document.querySelector(".chatsaisie").getBoundingClientRect(), n = document.querySelector(".navbas"); return z.bottom <= (n ? n.getBoundingClientRect().top : innerHeight) + 1; });
+      verifier(visible, "élève : la zone de saisie est cachée par la barre du bas sur iPhone");
+      await ctx.close(); }
+
+    /* ---------- élève la nuit ---------- */
+    { const { ctx, page } = await ouvrir(nav, base, "eleve", { tel: true, heure: nuit });
+      await aller(page, "#/chat/tle");
+      verifier(!(await page.$("#chatTxt")), "élève la nuit : la saisie est encore ouverte");
+      verifier(/fermée de 21 h à 7 h/.test(await page.innerText(".chatboite")), "élève la nuit : message « fermée de 21 h à 7 h » absent");
+      verifier(/TP de jeudi/.test(await page.innerText("#chatListe")), "élève la nuit : il ne peut plus lire");
+      await capture(page, "eleve-nuit-iphone");
+      await ctx.close(); }
+
+    /* ---------- prof sur ordinateur, la nuit (le prof écrit à toute heure) ---------- */
+    { const { ctx, page } = await ouvrir(nav, base, "prof", { heure: nuit });
+      await aller(page, "#/chat/tle");
+      verifier(await page.$("#chatTxt"), "prof la nuit : pas de zone de saisie");
+      verifier(await page.$(".chattrash"), "prof : pas de bouton pour effacer");
+      await capture(page, "prof-classe");
+      await aller(page, "#/chat/tle/eleves");
+      const l = await page.innerText(".chateleves");
+      verifier(/Élève Test/.test(l) && /Binôme Test/.test(l), "prof : liste des élèves incomplète");
+      verifier(!/Professeur Test/.test(l), "prof : le prof apparaît dans la liste des élèves");
+      await capture(page, "prof-eleves");
+      await page.click('a.chateleve[href="#/chat/tle/00000000-0000-4000-8000-000000000002"]'); await page.waitForTimeout(800);
+      verifier(/absent demain/.test(await page.innerText("#chatListe")), "prof : conversation privée de l'élève vide");
+      verifier(!/autre élève/.test(await page.innerText("#chatListe")), "prof : la conversation d'un autre élève est mélangée");
+      await page.fill("#chatTxt", "Réponse privée du prof (test)"); await page.click('[data-act="chatenv"]'); await page.waitForTimeout(500);
+      const env = await page.evaluate(() => window.__PP_BOUCHON.DB.chat_messages.find(m => /Réponse privée du prof/.test(m.texte)));
+      verifier(env && env.eleve === "00000000-0000-4000-8000-000000000002", "prof : le message privé n'est pas rangé chez le bon élève");
+      await page.hover("#chatListe .chatmsg[data-id='4']"); await page.click("#chatListe .chatmsg[data-id='4'] .chattrash"); await page.waitForTimeout(200);
+      verifier(await page.$('[data-act="chatsupprok"]'), "prof : pas de confirmation avant d'effacer");
+      await page.click('[data-act="chatsupprok"]'); await page.waitForTimeout(400);
+      verifier(!/absent demain/.test(await page.innerText("#chatListe")), "prof : le message effacé reste affiché");
+      verifier(!(await page.evaluate(() => window.__PP_BOUCHON.DB.chat_messages.some(m => m.id === 4))), "prof : le message n'est pas effacé dans la base");
+      await capture(page, "prof-prive");
+      await ctx.close(); }
+  } catch (e) { erreurs.push("le test s'est arrêté : " + (e.stack || e.message || e)); }
+  await nav.close(); serveur.close();
+  console.log(ok + " vérifications réussies" + (erreurs.length ? ", " + erreurs.length + " échec(s) :\n - " + erreurs.join("\n - ") : ", aucune erreur."));
+  process.exit(erreurs.length ? 1 : 0);
+})();

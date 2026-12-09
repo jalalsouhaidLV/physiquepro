@@ -8,7 +8,9 @@ function classTabs(c, tab){
   const T = []; if (fluxVisible(c)) T.push(["flux", "Flux"]);
   T.push(["travaux", "Travaux<span class=\"tl\"> et devoirs</span>"], ["personnes", "Personnes"]); T.push(["notes", S.prof ? "Notes" : "<span class=\"tl\">Mes notes</span><span class=\"tc\">Notes</span>"]);
   if (S.prof) T.push(["corriger", "À corriger"]);
-  return `<div class="tabsbar" style="--c:var(${C(c.couleur).c})"><div class="tabs" role="tablist">${T.map(([k, l]) => `<a role="tab" aria-selected="${tab === k}" href="#/classe/${esc(c.id)}/${k}">${l}</a>`).join("")}</div>
+  /* Discussion en direct (étape 51) : sa propre adresse #/chat/<cours>, pastille des messages non lus */
+  if (typeof VUES_PRO !== "undefined" && VUES_PRO.chat) T.push(["chat", `<span class="tl">💬 Discussion</span><span class="tc">💬 Chat</span>${typeof pastilleChat === "function" ? pastilleChat(nonLus(c.id)) : ""}`, "#/chat/" + esc(c.id)]);
+  return `<div class="tabsbar" style="--c:var(${C(c.couleur).c})"><div class="tabs" role="tablist">${T.map(([k, l, h]) => `<a role="tab" aria-selected="${tab === k}" href="${h || `#/classe/${esc(c.id)}/${k}`}"${k === "chat" ? ` data-chatbadge="${esc(c.id)}|"` : ""}>${l}</a>`).join("")}</div>
     <div class="tabicons">
       ${teamsVisible(c) ? `<a class="ib${S.prof ? "" : " teams"}" href="${esc(c.teams_url)}" target="_blank" rel="noopener" title="Visio Teams de la classe" aria-label="Visio Teams de la classe">${icon("video")}</a>` : ""}
       <a class="ib" href="#/agenda/${esc(c.id)}" title="Agenda du cours" aria-label="Agenda du cours">${icon("cal")}</a>

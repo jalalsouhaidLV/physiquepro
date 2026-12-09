@@ -95,6 +95,16 @@
     notes_perso: [],
     corbeille: [],
     sauvegardes: [],
+    chat_messages: [
+      { id: 1, classe_id: "tle", eleve: null, auteur: PROF.id, auteur_nom: PROF.nom, de_prof: true, texte: "Bonjour à tous : le TP de jeudi a lieu en salle B12 (message de test).", fichier_chemin: null, fichier_nom: null, fichier_type: null, fichier_taille: null, oral_secondes: null, fichier_efface: false, cree_le: jour(-0.2) },
+      { id: 2, classe_id: "tle", eleve: null, auteur: ELEVE2.id, auteur_nom: ELEVE2.nom, de_prof: false, texte: "Merci monsieur ! https://example.org/tp", fichier_chemin: null, fichier_nom: null, fichier_type: null, fichier_taille: null, oral_secondes: null, fichier_efface: false, cree_le: jour(-0.1) },
+      { id: 3, classe_id: "tle", eleve: null, auteur: ELEVE2.id, auteur_nom: ELEVE2.nom, de_prof: false, texte: "", fichier_chemin: "tle/classe/" + ELEVE2.id + "/1-schema.png", fichier_nom: "schema.png", fichier_type: "image/png", fichier_taille: 120000, oral_secondes: null, fichier_efface: false, cree_le: jour(-0.09) },
+      { id: 4, classe_id: "tle", eleve: ELEVE.id, auteur: ELEVE.id, auteur_nom: ELEVE.nom, de_prof: false, texte: "Bonjour, je serai absent demain (privé, test).", fichier_chemin: null, fichier_nom: null, fichier_type: null, fichier_taille: null, oral_secondes: null, fichier_efface: false, cree_le: jour(-0.05) },
+      { id: 5, classe_id: "tle", eleve: ELEVE.id, auteur: PROF.id, auteur_nom: PROF.nom, de_prof: true, texte: "", fichier_chemin: "tle/" + ELEVE.id + "/" + PROF.id + "/2-oral.webm", fichier_nom: "message-oral.webm", fichier_type: "audio/webm", fichier_taille: 30000, oral_secondes: 14, fichier_efface: false, cree_le: jour(-0.04) },
+      { id: 6, classe_id: "tle", eleve: ELEVE.id, auteur: PROF.id, auteur_nom: PROF.nom, de_prof: true, texte: "", fichier_chemin: null, fichier_nom: "ancien.pdf", fichier_type: "application/pdf", fichier_taille: 30000, oral_secondes: null, fichier_efface: true, cree_le: jour(-70) },
+      { id: 7, classe_id: "tle", eleve: ELEVE2.id, auteur: ELEVE2.id, auteur_nom: ELEVE2.nom, de_prof: false, texte: "Message privé de l'autre élève (test).", fichier_chemin: "tle/" + ELEVE2.id + "/" + ELEVE2.id + "/3-copie.pdf", fichier_nom: "copie.pdf", fichier_type: "application/pdf", fichier_taille: 250000, oral_secondes: null, fichier_efface: false, cree_le: jour(-0.03) }
+    ],
+    chat_vus: [],
     flashcards: [{ id: 1, classe_id: "tle", theme_id: 1, recto: "Célérité", verso: "Vitesse de propagation de l'onde", ordre: 1, cree_le: jour(-3) }]
   };
   /* option des tests « textes longs » (window.__PP_LONG) : titres, noms et cours très longs, pour vérifier que rien ne déborde */
@@ -112,12 +122,16 @@
   if (role === "eleve") {
     DB.profiles = DB.profiles.filter(p => p.id === ELEVE.id);
     DB.messages_urgents = DB.messages_urgents.filter(m => m.eleve === ELEVE.id);
+    DB.chat_messages = DB.chat_messages.filter(m => m.eleve == null || m.eleve === ELEVE.id);
     DB.annonces = DB.annonces.filter(a => new Date(a.publie_le) <= new Date());
     DB.quiz_solutions = []; DB.corbeille = []; DB.sauvegardes = []; DB.demandes_materiel = [];
   }
 
   /* ---------- fonctions SQL simulées (RPC) ---------- */
   const RPC = {
+    pp_chat_non_lus: () => { const g = {}; DB.chat_messages.forEach(m => { const k = m.classe_id + "|" + (m.eleve || "classe"); const v = (DB.chat_vus.find(x => x.classe_id === m.classe_id && x.conv === (m.eleve || "classe")) || {}).vu_le || "";
+      g[k] = g[k] || { classe_id: m.classe_id, conv: m.eleve || "classe", n: 0, dernier: m.cree_le }; if (m.auteur !== (MOI && MOI.id) && m.cree_le > v) g[k].n++; if (m.cree_le > g[k].dernier) g[k].dernier = m.cree_le; }); return Object.values(g); },
+    pp_chat_nuit: () => false,
     pp_accueil_public: () => ({ classes: DB.classes.map(c => ({ id: c.id, nom: c.nom, section: c.section, couleur: c.couleur, symbole: c.symbole, ordre: c.ordre, description: c.description, illustration: c.illustration })), reglages: {} }),
     pp_presence: () => false,
     pp_presence2: () => ({ kick: false }),
@@ -316,7 +330,7 @@
       },
       functions: { invoke: async (nom, o) => { APPELS.push({ fonction: nom }); const b = (o && o.body) || {}; return ok(b.action === "cle" ? { cle: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" } : { envoyes: 0, eleves: 0, appareils: 0 }); } },
       storage: { from: stockage },
-      channel: () => { inconnu("channel"); const c = { on: () => c, subscribe: () => c, unsubscribe: () => Promise.resolve("ok") }; return c; },
+      channel: () => { APPELS.push({ canal: "realtime" }); const c = { on: () => c, subscribe: () => c, unsubscribe: () => Promise.resolve("ok") }; return c; },
       removeChannel: () => Promise.resolve("ok")
     })
   };

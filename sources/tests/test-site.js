@@ -32,11 +32,11 @@ const PAGES = {
   visiteur: ["/accueil", "/outils", "/simulations", "/physique", "/donnees"],
   eleve: ["/accueil", "/classe/tle", "/classe/tle/flux", "/classe/tle/travaux", "/classe/tle/personnes", "/classe/tle/notes", "/classe/snt",
     "/devoir/1", "/devoir/2", "/devoir/3", "/devoir/4", "/quiz/1", "/todo", "/agenda", "/semaine", "/revisions", "/outils", "/simulations", "/physique",
-    "/rendezvous", "/admin/profil", "/donnees"],
+    "/rendezvous", "/admin/profil", "/donnees", "/chat/tle", "/chat/tle/prive", "/chat"],
   prof: ["/accueil", "/classe/tle", "/classe/tle/flux", "/classe/tle/travaux", "/classe/tle/personnes", "/classe/tle/notes", "/classe/tle/corriger",
     "/classe/tle/parametres", "/classe/snt", "/devoir/1", "/devoir/2", "/devoir/4", "/quiz/1", "/todo", "/agenda", "/semaine", "/revisions", "/programmes",
     "/corbeille", "/suivi", "/urgences", "/rendezvous", "/outils", "/simulations", "/physique",
-    "/admin/profil", "/admin/site", "/admin/cours", "/admin/eleves", "/admin/fichiers", "/admin/import", "/admin/sauvegarde", "/donnees"]
+    "/admin/profil", "/admin/site", "/admin/cours", "/admin/eleves", "/admin/fichiers", "/admin/import", "/admin/sauvegarde", "/donnees", "/chat/tle", "/chat/tle/eleves", "/chat/tle/00000000-0000-4000-8000-000000000002", "/chat"]
 };
 /* ce que la page doit montrer pour être considérée comme chargée */
 const PRET = "#app > :not(.loading)";

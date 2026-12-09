@@ -2896,3 +2896,67 @@ html.a11y-calme .rv{opacity:1;translate:none}
 .pp-haut:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 @keyframes hautIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.pp-haut{animation:none}}
+
+/* ---------- Discussion en direct (étape 51, 09/12/2026) ---------- */
+.chatn{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:5px;border-radius:9px;background:var(--bad);color:#fff;font-size:.68rem;font-weight:700;line-height:1;vertical-align:middle}
+.chatonglets{display:flex;gap:6px;margin:12px 0 8px;flex-wrap:wrap}
+.chatonglets a{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);text-decoration:none;font-weight:500;font-size:.92rem;min-height:40px}
+.chatonglets a svg{width:18px;height:18px}
+.chatonglets a[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chatboite{display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:16px;overflow:hidden;height:calc(100dvh - 250px);min-height:240px}
+.chatavec{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:8px 14px;border-bottom:1px solid var(--line);font-size:.85rem}
+.chatavec svg{width:15px;height:15px;vertical-align:-3px}
+.chatliste{flex:1;overflow-y:auto;padding:10px 12px 14px;display:flex;flex-direction:column;gap:2px;overscroll-behavior:contain;background:var(--bg)}
+.chatjour{text-align:center;margin:10px 0 6px}
+.chatjour span{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--surface-2);color:var(--muted);font-size:.75rem}
+.chatmsg{display:flex;flex-direction:column;align-items:flex-start;max-width:min(82%,560px);margin-top:8px;position:relative}
+.chatmsg.suite{margin-top:2px}
+.chatmsg.moi{align-self:flex-end;align-items:flex-end}
+.chatqui{font-size:.75rem;color:var(--muted);margin:0 8px 2px;font-weight:500}
+.chatmsg.prof .chatqui{color:var(--accent);font-weight:700}
+.chatbulle{background:var(--surface);border:1px solid var(--line);border-radius:16px 16px 16px 4px;padding:7px 11px 4px;overflow-wrap:anywhere;min-width:64px}
+.chatmsg.moi .chatbulle{background:var(--accent-soft);border-color:transparent;border-radius:16px 16px 4px 16px}
+.chatmsg.prof:not(.moi) .chatbulle{border-color:var(--accent);border-width:1.5px}
+.chatbulle p{margin:0 0 2px;line-height:1.4}
+.chatheure{display:block;text-align:right;font-size:.68rem;color:var(--muted);margin-top:2px}
+.chatimg img{display:block;max-width:100%;max-height:300px;border-radius:10px;margin:2px 0}
+.chataudio{display:block;width:240px;max-width:100%;height:40px;margin:2px 0}
+.chatfichier{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);text-decoration:none;margin:2px 0;max-width:280px}
+.chatfichier svg{width:22px;height:22px;flex:none;color:var(--accent)}
+.chatfichier span{display:flex;flex-direction:column;min-width:0}
+.chatfichier b{font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chatefface{font-size:.82rem;color:var(--muted);font-style:italic;margin:2px 0}
+.chattrash{position:absolute;top:14px;opacity:0;transition:opacity .15s}
+.chatmsg:not(.moi) .chattrash{right:-40px}.chatmsg.moi .chattrash{left:-40px}
+.chatmsg:hover .chattrash,.chattrash:focus-visible{opacity:1}
+@media (pointer:coarse){.chattrash{opacity:.6}}
+.chatsupp{display:flex;gap:6px;margin-top:4px}
+.chatvide{margin:auto;text-align:center;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:6px;padding:24px;max-width:340px}
+.chatvide svg{width:40px;height:40px;opacity:.6}
+.chatsaisie{display:flex;align-items:flex-end;gap:4px;padding:8px;border-top:1px solid var(--line);background:var(--surface)}
+.chatsaisie textarea{flex:1;min-width:0;resize:none;border:1px solid var(--line);border-radius:20px;padding:9px 14px;font:inherit;font-size:16px;line-height:1.35;max-height:160px;background:var(--bg);color:var(--ink)}
+.chatsaisie .ib{flex:none;width:42px;height:42px}
+.chatenv{flex:none;min-height:42px;border-radius:21px}
+.chatrec{align-items:center;gap:10px;padding:12px}
+.chatpoint{width:12px;height:12px;border-radius:50%;background:var(--bad);animation:urgpulse 1.2s ease-in-out infinite}
+.chatprog{margin:0;padding:0 14px 8px;font-size:.8rem;background:var(--surface)}
+.chatferme{padding:12px 14px;border-top:1px solid var(--line);background:var(--warn-bg);color:var(--ink);font-size:.9rem}
+.chatferme svg{width:16px;height:16px;vertical-align:-3px}
+.chateleves{display:flex;flex-direction:column;gap:6px}
+.chateleve{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);text-decoration:none;min-height:56px}
+.chateleve:hover{background:var(--hover)}
+.chateleve>span:not(.chatn):not(.chatcarre){flex:1;display:flex;flex-direction:column;min-width:0}
+.chatcarre{width:14px;height:14px;border-radius:4px;background:var(--c);flex:none}
+@media (max-width:640px){
+  .chatboite{height:calc(100dvh - 215px);border-radius:12px}
+  .chatonglets{margin:8px 0 6px}
+  .chatonglets a{min-height:36px;padding:6px 8px}
+  .chatavec{padding:6px 10px;font-size:.78rem}
+  .chatsaisie{gap:2px;padding:6px}
+  .chatsaisie textarea{padding:8px 12px}
+  .chatmsg{max-width:88%}
+  .chatonglets a{flex:1;justify-content:center;padding:8px 10px;font-size:.86rem}
+  .chatenv .tl{display:none}
+  .chatsaisie .ib{width:38px;height:38px}
+}
+@media (prefers-reduced-motion:reduce){.chatpoint{animation:none}}
