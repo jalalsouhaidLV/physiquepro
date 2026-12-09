@@ -245,7 +245,14 @@ function admFichiers(){
   const A = analyseFichiers(), quota = 1e9, pc = Math.min(100, Math.round(A.total / quota * 100));
   const nomC = id => (cls(id) || {}).nom || (id === "?" ? "Devoirs supprimés" : id === "prof" ? "Fichiers privés du professeur (calendrier…)" : id);
   const gros = F.fichiers.filter(x => x.bucket === "documents").sort((a, b) => b.taille - a.taille).slice(0, 12);
-  return `<div class="travhead"><span class="spacer"></span><button class="btn ghost sm" data-act="admfichiers">${icon("restore")} Actualiser</button></div>
+  /* fichiers cités dans un travail rendu mais mis de côté par le site (verifierFichiersRendu, 01-core.js) : la carte n'apparaît que s'il y en a */
+  const ecartes = S.rendus.flatMap(r => (r.fichiers || []).filter(f => f && f.refuse).map(f => ({ r, f }))), ne = ecartes.length;
+  const carteEcartes = ne ? `<section class="edcard fecartes-adm"><h2>${icon("alerte")} Fichiers mis de côté</h2>
+      <p style="margin:0">${ne > 1 ? ne + " fichiers cités dans des travaux rendus ne sont pas rangés" : "Un fichier cité dans un travail rendu n'est pas rangé"} dans le dossier de l'élève pour le devoir, ou ${ne > 1 ? "portent" : "porte"} une adresse OneDrive qui n'est pas chez Microsoft. Le site ne s'en sert pas : il ne ${ne > 1 ? "les ouvre" : "l'ouvre"} pas, ne ${ne > 1 ? "les" : "le"} copie pas dans OneDrive et ne retire rien du stockage à cause ${ne > 1 ? "d'eux" : "de lui"}.</p>
+      <ul class="files">${ecartes.slice(0, 30).map(({ r, f }) => { const d = S.devoirs.find(x => x.id === r.devoir_id);
+        return `<li><a href="#/devoir/${esc(r.devoir_id)}">${icon("devoir")} ${esc(d ? d.titre : "Devoir " + r.devoir_id)}</a><span class="muted" style="font-size:.8rem;overflow-wrap:anywhere">${esc(nomDe(d && d.classe_id, r.auteur_email))} · « ${esc(f.nom)} »${f.cite ? " · adresse citée : " + esc(f.cite) : ""}</span></li>`; }).join("")}</ul>
+      ${ne > 30 ? `<p class="muted" style="margin:0;font-size:.82rem">… et ${ne - 30} autre${ne - 30 > 1 ? "s" : ""}.</p>` : ""}</section>` : "";
+  return `<div class="travhead"><span class="spacer"></span><button class="btn ghost sm" data-act="admfichiers">${icon("restore")} Actualiser</button></div>${carteEcartes}
     <section class="edcard"><h2>${icon("nuage")} Espace utilisé</h2>
       <div class="jauge"><i style="width:${pc}%"></i></div>
       <p style="margin:0"><b>${taille(A.total)}</b> sur 1 Go (offre gratuite Supabase) · ${F.fichiers.length} fichier${F.fichiers.length > 1 ? "s" : ""}</p>

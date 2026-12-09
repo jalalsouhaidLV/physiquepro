@@ -207,6 +207,33 @@ async function lireFonction(nom, cle, f){
   return s && !s.error && Array.isArray(s.data) && s.data.length < PAQUET ? { data: s.data, error: null } : r;
 }
 
+/* ---------- fichiers des travaux rendus : seulement ceux qui sont à leur place ----------
+   Audit du 09/12/2026, point 5, côté site. Un fichier cité dans un travail rendu n'est utilisé par le site que s'il est
+   rangé dans le dossier de l'auteur du travail, pour ce devoir (« devoir/auteur/nom »), ou s'il est dans OneDrive avec une
+   adresse Microsoft. Toute autre entrée (dossier d'un camarade, adresse inventée, entrée mal formée) est mise de côté :
+   le site ne l'ouvre pas, ne la copie pas dans OneDrive et ne retire rien du stockage à cause d'elle. Le script 55 fait
+   refuser ces entrées par la base ; ce contrôle couvre aussi les travaux déjà rendus, avant comme après ce script. */
+const OD_ADRESSE_SURE = /^https:\/\/([a-z0-9-]+\.)*(sharepoint\.com|onedrive\.live\.com|1drv\.ms)(\/|$)/i;
+function fichierRenduSur(rd, f){
+  if (!rd || !f || typeof f !== "object" || Array.isArray(f) || f.refuse) return false;
+  if (f.nom != null && typeof f.nom !== "string") return false;
+  if (f.od != null && !(typeof f.od === "object" && typeof f.od.id === "string" && f.od.id && typeof f.od.web === "string" && OD_ADRESSE_SURE.test(f.od.web))) return false;
+  if (f.chemin != null) {
+    /* le nom qui suit le dossier ne contient ni « / » ni « \ » : le navigateur lit « \ » comme « / » dans une adresse et
+       efface les « .. », ce qui ferait sortir du dossier sans en avoir l'air */
+    const dossier = rd.devoir_id + "/" + rd.auteur + "/", nom = typeof f.chemin === "string" && f.chemin.startsWith(dossier) ? f.chemin.slice(dossier.length) : "";
+    if (!nom || /[\/\\]/.test(nom) || /^(\.|%2e)+$/i.test(nom)) return false;
+  }
+  return f.od != null || f.chemin != null;
+}
+function verifierFichiersRendu(rd){
+  if (!rd) return rd;
+  const texte = (x, n) => typeof x === "string" ? x.slice(0, n) : "";
+  rd.fichiers = (Array.isArray(rd.fichiers) ? rd.fichiers : []).slice(0, 100).map(f => fichierRenduSur(rd, f) ? f
+    : { nom: texte(f && f.nom, 200) || "Fichier", refuse: true, cite: texte(f && (f.refuse ? f.cite : f.chemin || (f.od && f.od.web)), 300) });
+  return rd;
+}
+
 /* ---------- chargement des données ---------- */
 async function chargerTout(){
   const reqs = [
@@ -222,6 +249,7 @@ async function chargerTout(){
   appliquerReglages(reg && !reg.error && reg.data ? reg.data.data : null);
   for (const r of res) if (r.error) throw r.error;
   [S.classes, S.devoirs, S.rendus, S.corrections, S.quiz, S.resultats] = res.slice(0, 6).map(r => r.data);
+  S.rendus.forEach(verifierFichiersRendu);
   /* copiesKo : la liste des copies n'a pas pu être lue (elle est alors vide dans la page, ce qui ne veut pas dire « aucune copie ») */
   try { const cp = await lireTable("copies"); S.copiesKo = !!cp.error; S.copies = cp.error ? [] : cp.data; } catch (_) { S.copies = []; S.copiesKo = true; }
   await chargerUrgents();
@@ -832,6 +860,10 @@ function vCP(did, email){
     <div class="comform"><input id="cpIn" placeholder="${S.prof ? "Écrire à l'élève…" : "Ton message…"}" aria-label="Commentaire privé">${boutonPhotoCP(did, email)}<button class="ib" data-act="cpsend" data-d="${did}" data-e="${esc(email)}" aria-label="Envoyer">${icon("send")}</button></div></div>`;
 }
 
+/* fichiers d'un travail mis de côté par verifierFichiersRendu (01-core.js, audit du 09/12/2026, point 5) : une phrase, jamais de lien */
+const fichiersEcartes = rd => { const n = ((rd && rd.fichiers) || []).filter(f => f && f.refuse).length;
+  return n ? `<p class="muted fecartes" style="margin:0;font-size:.85rem">${icon("alerte")} ${n > 1 ? n + " fichiers de ce travail sont mis de côté : ils ne sont pas rangés" : "Un fichier de ce travail est mis de côté : il n'est pas rangé"} dans ${S.prof ? "le dossier de l'élève" : rd.auteur === S.user.id ? "ton dossier" : "le dossier de ton binôme"} pour ce devoir.</p>` : ""; };
+
 /* ---------- devoir côté élève ---------- */
 function vDevoir(r){
   const d = S.devoirs.find(x => String(x.id) === r.a);
@@ -845,7 +877,7 @@ function vDevoir(r){
     work = `<div class="att"><span class="muted">${e.t === "Noté" ? "Ton professeur t'a noté sans copie déposée sur le site (absence ou copie rendue sur papier)." : "Ton professeur va te noter sans copie déposée sur le site (absence ou copie rendue sur papier)."}</span></div>
       ${e.t === "Noté" && e.note != null && d.points != null ? `<div class="grade">${fmtNote(e.note)}<small>/${d.points}</small></div>` : ""}${retourProf(e, d)}`;
   } else if (rd) {
-    work = `${ressources([...(rd.fichiers || []).map(f => f.od ? { label: f.nom, url: f.od.web } : { label: f.nom, path: f.chemin, bucket: "rendus" }), ...(rd.lien ? [{ label: rd.lien, url: rd.lien }] : [])], {}, "mini")}
+    work = `${ressources([...(rd.fichiers || []).filter(f => !f.refuse).map(f => f.od ? { label: f.nom, url: f.od.web } : { label: f.nom, path: f.chemin, bucket: "rendus" }), ...(rd.lien ? [{ label: rd.lien, url: rd.lien }] : [])], {}, "mini")}${fichiersEcartes(rd)}
       ${rd.binome_email ? `<p style="margin:0;font-size:.85rem">Rendu en binôme avec <b>${esc(nomDe(c.id, rd.auteur_email === moi() ? rd.binome_email : rd.auteur_email))}</b></p>` : ""}
       <p class="muted" style="margin:0;font-size:.8rem">Rendu le ${fmtShort(D(rd.rendu_le))} à ${fmtT(D(rd.rendu_le))}</p>
       ${e.t === "Noté" ? `<div class="grade">${fmtNote(e.note)}<small>/${d.points}</small></div>` : ""}${retourProf(e, d)}
@@ -988,8 +1020,9 @@ function vDevoirProf(d, c){
       ${rd && rd.sans_copie ? `<div class="att sanscopie"><span class="muted">${icon("edit")} Noté sans copie déposée (absence, copie sur papier, membre d'un groupe de TP…). La note et le commentaire s'affichent pour cet élève comme pour les autres, une fois rendus.</span><button class="btn ghost sm" data-act="sanscopiex" data-id="${rd.id}">${icon("x")} Retirer cette fiche</button></div>
         ${blocNotation(d, rd, cr)}`
       : rd ? `<p class="muted" style="margin:0;font-size:.85rem">Rendu le ${fmtD(D(rd.rendu_le))} à ${fmtT(D(rd.rendu_le))}${enRetard(d, rd) ? ` <span class="pill bad">en retard</span>` : ""}</p>
-        ${isQ ? `<div class="reponse">${linkify(rd.reponse || "")}</div>` : `${(rd.fichiers || []).length || rd.lien ? `<div class="att rcards mini">${(rd.fichiers || []).map((f, fj) => { const fam = familleRes(f.nom), lien = `href="#" data-act="voir" data-d="${d.id}" data-e="${esc(sel)}" data-i="${fj}"`; return `<div class="rcard"><a class="rtxt" ${lien} title="${esc(f.nom)}"><b>${esc(f.nom)}</b><small>${esc(fam ? TYPE_RES[fam][0] : "Fichier")}</small></a><a class="rthumb-l" ${lien} tabindex="-1" aria-hidden="true">${vignetteRes({ label: f.nom, bucket: "rendus" }, fam)}</a></div>`; }).join("")}${rd.lien ? carteRes({ label: rd.lien, url: rd.lien }) : ""}</div>` : `<div class="att"><span class="muted">Marqué comme terminé, sans fichier joint.</span></div>`}`}
-        ${(rd.fichiers || []).length ? `<div><button class="btn ghost sm" data-act="voir" data-d="${d.id}" data-e="${esc(sel)}" data-i="0">${icon("expand")} Ouvrir dans la visionneuse</button></div>` : ""}
+        ${isQ ? `<div class="reponse">${linkify(rd.reponse || "")}</div>` : `${(rd.fichiers || []).length || rd.lien ? `<div class="att rcards mini">${(rd.fichiers || []).map((f, fj) => { if (f.refuse) return `<div class="rcard ecarte"><span class="rtxt" title="${esc(f.cite || f.nom)}"><b>${esc(f.nom)}</b><small>Fichier mis de côté</small></span></div>`;
+          const fam = familleRes(f.nom), lien = `href="#" data-act="voir" data-d="${d.id}" data-e="${esc(sel)}" data-i="${fj}"`; return `<div class="rcard"><a class="rtxt" ${lien} title="${esc(f.nom)}"><b>${esc(f.nom)}</b><small>${esc(fam ? TYPE_RES[fam][0] : "Fichier")}</small></a><a class="rthumb-l" ${lien} tabindex="-1" aria-hidden="true">${vignetteRes({ label: f.nom, bucket: "rendus" }, fam)}</a></div>`; }).join("")}${rd.lien ? carteRes({ label: rd.lien, url: rd.lien }) : ""}</div>` : `<div class="att"><span class="muted">Marqué comme terminé, sans fichier joint.</span></div>`}`}
+        ${fichiersEcartes(rd)}${(rd.fichiers || []).some(f => !f.refuse) ? `<div><button class="btn ghost sm" data-act="voir" data-d="${d.id}" data-e="${esc(sel)}" data-i="${(rd.fichiers || []).findIndex(f => !f.refuse)}">${icon("expand")} Ouvrir dans la visionneuse</button></div>` : ""}
         ${blocNotation(d, rd, cr)}
         <div><button class="btn ghost sm" data-act="nonrendu" data-id="${rd.id}" data-nom="${esc(e.nom)}">${icon("x")} Marquer comme non rendu</button></div>`
       : `<p class="muted" style="margin:0">${ouvert(d) ? "Cet élève n'a pas encore rendu son travail." : "Cet élève n'a rien rendu avant la date limite."}</p>${isQ ? "" : `<div class="sanscopie-aide"><button class="btn tonal" data-act="sanscopie" data-d="${d.id}" data-e="${esc(sel)}">${icon("edit")} Noter sans copie</button><small class="muted">Absent, copie rendue sur papier, membre d'un groupe de TP dont un camarade a déposé la copie : tu peux quand même mettre une note et un commentaire.</small></div>`}`}
@@ -1687,7 +1720,7 @@ async function modalOk(){
       if (val("mConfirm").trim() !== m.nom) return stop("Le nom saisi ne correspond pas.");
       const docs = await sb.storage.from("documents").list(m.id, { limit: 1000 });
       if (docs.data && docs.data.length) await sb.storage.from("documents").remove(docs.data.map(f => m.id + "/" + f.name));
-      const rendusFichiers = S.rendus.filter(r => (S.devoirs.find(d => d.id === r.devoir_id) || {}).classe_id === m.id).flatMap(r => (r.fichiers || []).map(f => f.chemin)).filter(Boolean);
+      const rendusFichiers = S.rendus.filter(r => (S.devoirs.find(d => d.id === r.devoir_id) || {}).classe_id === m.id).flatMap(r => (r.fichiers || []).filter(f => fichierRenduSur(r, f)).map(f => f.chemin)).filter(Boolean);
       if (rendusFichiers.length) await sb.storage.from("rendus").remove(rendusFichiers);
       const nomCours = (cls(m.id) || {}).nom || m.nom;
       const { error } = await sb.from("classes").delete().eq("id", m.id); if (error) throw error;
@@ -1700,13 +1733,13 @@ async function modalOk(){
         const rec = m.k === "devoir" ? S.devoirs.find(d => String(d.id) === m.id) : m.k === "support" ? ((S.cache[m.classe] || {supports:[]}).supports.find(x => String(x.id) === m.id)) : null;
         const { error } = await sb.from(table).delete().eq("id", m.id); if (error) throw error;
         const paths = ((rec && rec.ressources) || []).filter(x => x.path).map(x => x.path); if (paths.length) await sb.storage.from("documents").remove(paths);
-        if (m.k === "devoir") { const f = S.rendus.filter(r => String(r.devoir_id) === m.id).flatMap(r => (r.fichiers || []).map(x => x.chemin)).filter(Boolean); if (f.length) await sb.storage.from("rendus").remove(f); }
+        if (m.k === "devoir") { const f = S.rendus.filter(r => String(r.devoir_id) === m.id).flatMap(r => (r.fichiers || []).filter(x => fichierRenduSur(r, x)).map(x => x.chemin)).filter(Boolean); if (f.length) await sb.storage.from("rendus").remove(f); }
         return done("Élément supprimé", m.classe);
       }
       if (m.action === "supprtheme") { const { error } = await sb.from("themes").delete().eq("id", m.id); if (error) throw error; return done("Thème supprimé", m.classe); }
       if (m.action === "retirer") { const { error } = await sb.from("inscriptions").delete().eq("classe_id", m.classe).in("email", m.emails); if (error) throw error; m.emails.forEach(x => S.pick.delete(x)); return done(m.emails.length > 1 ? "Élèves retirés du cours" : "Élève retiré du cours", m.classe); }
       if (m.action === "rien") { S.modal = null; render(); return; }
-      if (m.action === "nonrendu") { const rd = S.rendus.find(x => x.id === m.id), ch = ((rd && rd.fichiers) || []).map(f => f.chemin).filter(Boolean);
+      if (m.action === "nonrendu") { const rd = S.rendus.find(x => x.id === m.id), ch = ((rd && rd.fichiers) || []).filter(f => fichierRenduSur(rd, f)).map(f => f.chemin).filter(Boolean);
         const { error } = await sb.from("rendus").delete().eq("id", m.id); if (error) throw error;
         if (ch.length) { try { await sb.storage.from("rendus").remove(ch); } catch (_) {} }
         S.rendus = S.rendus.filter(x => x.id !== m.id); S.corrections = S.corrections.filter(x => x.rendu_id !== m.id); S.modal = null; render(); toast("Marqué comme non rendu"); return; }
@@ -1974,7 +2007,14 @@ function admFichiers(){
   const A = analyseFichiers(), quota = 1e9, pc = Math.min(100, Math.round(A.total / quota * 100));
   const nomC = id => (cls(id) || {}).nom || (id === "?" ? "Devoirs supprimés" : id === "prof" ? "Fichiers privés du professeur (calendrier…)" : id);
   const gros = F.fichiers.filter(x => x.bucket === "documents").sort((a, b) => b.taille - a.taille).slice(0, 12);
-  return `<div class="travhead"><span class="spacer"></span><button class="btn ghost sm" data-act="admfichiers">${icon("restore")} Actualiser</button></div>
+  /* fichiers cités dans un travail rendu mais mis de côté par le site (verifierFichiersRendu, 01-core.js) : la carte n'apparaît que s'il y en a */
+  const ecartes = S.rendus.flatMap(r => (r.fichiers || []).filter(f => f && f.refuse).map(f => ({ r, f }))), ne = ecartes.length;
+  const carteEcartes = ne ? `<section class="edcard fecartes-adm"><h2>${icon("alerte")} Fichiers mis de côté</h2>
+      <p style="margin:0">${ne > 1 ? ne + " fichiers cités dans des travaux rendus ne sont pas rangés" : "Un fichier cité dans un travail rendu n'est pas rangé"} dans le dossier de l'élève pour le devoir, ou ${ne > 1 ? "portent" : "porte"} une adresse OneDrive qui n'est pas chez Microsoft. Le site ne s'en sert pas : il ne ${ne > 1 ? "les ouvre" : "l'ouvre"} pas, ne ${ne > 1 ? "les" : "le"} copie pas dans OneDrive et ne retire rien du stockage à cause ${ne > 1 ? "d'eux" : "de lui"}.</p>
+      <ul class="files">${ecartes.slice(0, 30).map(({ r, f }) => { const d = S.devoirs.find(x => x.id === r.devoir_id);
+        return `<li><a href="#/devoir/${esc(r.devoir_id)}">${icon("devoir")} ${esc(d ? d.titre : "Devoir " + r.devoir_id)}</a><span class="muted" style="font-size:.8rem;overflow-wrap:anywhere">${esc(nomDe(d && d.classe_id, r.auteur_email))} · « ${esc(f.nom)} »${f.cite ? " · adresse citée : " + esc(f.cite) : ""}</span></li>`; }).join("")}</ul>
+      ${ne > 30 ? `<p class="muted" style="margin:0;font-size:.82rem">… et ${ne - 30} autre${ne - 30 > 1 ? "s" : ""}.</p>` : ""}</section>` : "";
+  return `<div class="travhead"><span class="spacer"></span><button class="btn ghost sm" data-act="admfichiers">${icon("restore")} Actualiser</button></div>${carteEcartes}
     <section class="edcard"><h2>${icon("nuage")} Espace utilisé</h2>
       <div class="jauge"><i style="width:${pc}%"></i></div>
       <p style="margin:0"><b>${taille(A.total)}</b> sur 1 Go (offre gratuite Supabase) · ${F.fichiers.length} fichier${F.fichiers.length > 1 ? "s" : ""}</p>
@@ -2449,6 +2489,7 @@ const TYPES = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpe
 async function urlRendu(f){
   if (typeof f === "string") f = { chemin: f };
   S.vurl = S.vurl || {}; const k = cleF(f);
+  if (f.refuse) return null;          /* fichier mis de côté (01-core.js, verifierFichiersRendu) : jamais ouvert, aucun appel à OneDrive */
   if (S.vurl[k]) return S.vurl[k];
   if (f.chemin) { const { data } = await sb.storage.from("rendus").createSignedUrl(f.chemin, 3600); return S.vurl[k] = data ? data.signedUrl : null; }
   try {
@@ -2469,6 +2510,7 @@ async function preparerViewer(){
   await chargerCP(d.id, V.email);
 }
 function apercuFichier(f){
+  if (f.refuse) return `<div class="vempty"><b>${esc(f.nom)}</b><span>Fichier mis de côté : il n'est pas rangé dans le dossier de cet élève pour ce devoir. Le site ne l'ouvre pas.</span>${f.cite ? `<small style="overflow-wrap:anywhere;opacity:.85">Adresse citée dans le travail : ${esc(f.cite)}</small>` : ""}</div>`;
   const u = S.vurl && S.vurl[cleF(f)], x = extDe(f.nom);
   if (!u) return `<div class="vempty">Fichier introuvable.${f.od ? `<a class="btn" href="${esc(f.od.web)}" target="_blank" rel="noopener">Ouvrir dans OneDrive</a>` : ""}</div>`;
   if (f.od && ["doc", "docx", "ppt", "pptx", "xls", "xlsx"].includes(x)) return `<iframe class="vframe" src="${esc(u)}" title="${esc(f.nom)}"></iframe>`;
@@ -2660,7 +2702,7 @@ async function syncRendus(d, silencieux){
   try { const l = await graph("/me/drive/root:/" + cheminOD([OD_RACINE, ...parts]) + ":/children?$select=name&$top=999", {}, !silencieux); (l.value || []).forEach(x => deja.add(x.name)); } catch (_) {}
   let n = 0;
   for (const r of rendus) for (const f of r.fichiers) {
-    if (!f.chemin) continue;
+    if (!f.chemin || !fichierRenduSur(r, f)) continue;      /* jamais un fichier rangé hors du dossier de l'auteur (01-core.js) */
     const nom = nomOD(nomDe(d.classe_id, r.auteur_email) + " - " + f.nom);
     if (deja.has(nom)) continue;
     const { data } = await sb.storage.from("rendus").createSignedUrl(f.chemin, 600); if (!data) continue;
@@ -3007,7 +3049,9 @@ setInterval(async () => {
 let transfertEnCours = false;
 async function transfererRendus(silencieux){
   if (!S.prof || !odActif() || transfertEnCours) return;
-  const aFaire = S.rendus.filter(r => (r.fichiers || []).some(f => f.chemin));
+  /* seulement les fichiers rangés dans le dossier de l'auteur du travail (fichierRenduSur, 01-core.js) : sans ce contrôle, un
+     travail qui citerait le fichier d'un camarade le ferait copier sous un autre nom, partager, puis retirer du stockage */
+  const aFaire = S.rendus.filter(r => (r.fichiers || []).some(f => f.chemin && fichierRenduSur(r, f)));
   if (!aFaire.length) return;
   transfertEnCours = true; let n = 0;
   try {
@@ -3018,7 +3062,7 @@ async function transfererRendus(silencieux){
       const parts = [...dossierTravail(d.classe_id, d.theme_id, d.titre), "Travaux rendus"], fichiers = [], aSupprimer = [];
       let change = false;
       for (const f of r.fichiers || []) {
-        if (!f.chemin) { fichiers.push(f); continue; }
+        if (!f.chemin || !fichierRenduSur(r, f)) { fichiers.push(f); continue; }
         try {
           const { data } = await sb.storage.from("rendus").createSignedUrl(f.chemin, 600); if (!data) throw new Error("introuvable");
           const blob = await (await fetch(data.signedUrl)).blob();
@@ -3599,7 +3643,7 @@ function notifier(titre, texte, ouvrir){
   }
 }
 /* accès réservé au test automatique (test-site.js définit __PP_ROLE ; jamais présent sur le site publié) */
-if (window.__PP_ROLE) window.__ppTest = { etat: () => S, notifier: (...a) => notifier(...a), bips: () => nbBips, rafraichir: () => rafraichir() };
+if (window.__PP_ROLE) window.__ppTest = { etat: () => S, notifier: (...a) => notifier(...a), bips: () => nbBips, rafraichir: () => rafraichir(), verifierFichiers: rd => verifierFichiersRendu(rd), transferer: () => transfererRendus(true) };
 /* compare avec ce qui a déjà été signalé sur cet appareil ; la première fois, on mémorise sans sonner */
 function signalerNouveautes(){
   let vus = null; try { vus = JSON.parse(localStorage.getItem(cleNotif()) || "null"); } catch (_) {}
@@ -3701,7 +3745,7 @@ async function retirerDeCorrection(rdId, champ, i){
   const { error } = await sb.from("corrections").update({ [champ]: liste }).eq("rendu_id", rdId); if (error) return toast("Action impossible : " + error.message);
   await rafraichir(); render();
 }
-const peutAnnoter = f => f && ["png", "jpg", "jpeg", "gif", "webp", "bmp", "pdf"].includes(extDe(f.nom));
+const peutAnnoter = f => f && !f.refuse && ["png", "jpg", "jpeg", "gif", "webp", "bmp", "pdf"].includes(extDe(f.nom));
 /* éditeur d'annotation (fenêtre plein écran, hors du rendu de la page pour garder le dessin) */
 const AN = { pages: [], outil: "stylo", couleur: "#d93025", hist: [] };
 async function ouvrirAnnotation(){
@@ -7669,6 +7713,7 @@ async function demarrerHorsLigne(session){
   if (!sn) { app.innerHTML = `<div class="loading"><div class="notice" style="display:grid;gap:10px;justify-items:center">${icon("wifi")}<b>Pas de connexion Internet</b><span>Active le Wi-Fi ou les données mobiles, puis touche « Réessayer ».</span><button class="btn" data-act="recharger">Réessayer</button></div></div>`; return true; }
   S.user = session.user; S.profil = sn.profil; S.prof = sn.profil.role === "prof"; S.nom = sn.nom;
   [S.classes, S.devoirs, S.rendus, S.corrections, S.quiz, S.resultats] = [sn.classes, sn.devoirs, sn.rendus, sn.corrections, sn.quiz, sn.resultats];
+  (S.rendus || []).forEach(verifierFichiersRendu);
   S.copies = sn.copies || []; S.cache = sn.cache || {}; appliquerReglages(sn.R); S.horsLigne = sn.le;
   if (S.prof) { S.nbEleves = {}; S.profils = {}; }
   render(); return true;

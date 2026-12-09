@@ -67,7 +67,7 @@ async function retirerDeCorrection(rdId, champ, i){
   const { error } = await sb.from("corrections").update({ [champ]: liste }).eq("rendu_id", rdId); if (error) return toast("Action impossible : " + error.message);
   await rafraichir(); render();
 }
-const peutAnnoter = f => f && ["png", "jpg", "jpeg", "gif", "webp", "bmp", "pdf"].includes(extDe(f.nom));
+const peutAnnoter = f => f && !f.refuse && ["png", "jpg", "jpeg", "gif", "webp", "bmp", "pdf"].includes(extDe(f.nom));
 /* éditeur d'annotation (fenêtre plein écran, hors du rendu de la page pour garder le dessin) */
 const AN = { pages: [], outil: "stylo", couleur: "#d93025", hist: [] };
 async function ouvrirAnnotation(){

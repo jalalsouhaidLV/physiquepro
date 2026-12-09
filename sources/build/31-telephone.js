@@ -687,6 +687,7 @@ async function demarrerHorsLigne(session){
   if (!sn) { app.innerHTML = `<div class="loading"><div class="notice" style="display:grid;gap:10px;justify-items:center">${icon("wifi")}<b>Pas de connexion Internet</b><span>Active le Wi-Fi ou les données mobiles, puis touche « Réessayer ».</span><button class="btn" data-act="recharger">Réessayer</button></div></div>`; return true; }
   S.user = session.user; S.profil = sn.profil; S.prof = sn.profil.role === "prof"; S.nom = sn.nom;
   [S.classes, S.devoirs, S.rendus, S.corrections, S.quiz, S.resultats] = [sn.classes, sn.devoirs, sn.rendus, sn.corrections, sn.quiz, sn.resultats];
+  (S.rendus || []).forEach(verifierFichiersRendu);
   S.copies = sn.copies || []; S.cache = sn.cache || {}; appliquerReglages(sn.R); S.horsLigne = sn.le;
   if (S.prof) { S.nbEleves = {}; S.profils = {}; }
   render(); return true;

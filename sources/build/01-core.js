@@ -207,6 +207,33 @@ async function lireFonction(nom, cle, f){
   return s && !s.error && Array.isArray(s.data) && s.data.length < PAQUET ? { data: s.data, error: null } : r;
 }
 
+/* ---------- fichiers des travaux rendus : seulement ceux qui sont à leur place ----------
+   Audit du 09/12/2026, point 5, côté site. Un fichier cité dans un travail rendu n'est utilisé par le site que s'il est
+   rangé dans le dossier de l'auteur du travail, pour ce devoir (« devoir/auteur/nom »), ou s'il est dans OneDrive avec une
+   adresse Microsoft. Toute autre entrée (dossier d'un camarade, adresse inventée, entrée mal formée) est mise de côté :
+   le site ne l'ouvre pas, ne la copie pas dans OneDrive et ne retire rien du stockage à cause d'elle. Le script 55 fait
+   refuser ces entrées par la base ; ce contrôle couvre aussi les travaux déjà rendus, avant comme après ce script. */
+const OD_ADRESSE_SURE = /^https:\/\/([a-z0-9-]+\.)*(sharepoint\.com|onedrive\.live\.com|1drv\.ms)(\/|$)/i;
+function fichierRenduSur(rd, f){
+  if (!rd || !f || typeof f !== "object" || Array.isArray(f) || f.refuse) return false;
+  if (f.nom != null && typeof f.nom !== "string") return false;
+  if (f.od != null && !(typeof f.od === "object" && typeof f.od.id === "string" && f.od.id && typeof f.od.web === "string" && OD_ADRESSE_SURE.test(f.od.web))) return false;
+  if (f.chemin != null) {
+    /* le nom qui suit le dossier ne contient ni « / » ni « \ » : le navigateur lit « \ » comme « / » dans une adresse et
+       efface les « .. », ce qui ferait sortir du dossier sans en avoir l'air */
+    const dossier = rd.devoir_id + "/" + rd.auteur + "/", nom = typeof f.chemin === "string" && f.chemin.startsWith(dossier) ? f.chemin.slice(dossier.length) : "";
+    if (!nom || /[\/\\]/.test(nom) || /^(\.|%2e)+$/i.test(nom)) return false;
+  }
+  return f.od != null || f.chemin != null;
+}
+function verifierFichiersRendu(rd){
+  if (!rd) return rd;
+  const texte = (x, n) => typeof x === "string" ? x.slice(0, n) : "";
+  rd.fichiers = (Array.isArray(rd.fichiers) ? rd.fichiers : []).slice(0, 100).map(f => fichierRenduSur(rd, f) ? f
+    : { nom: texte(f && f.nom, 200) || "Fichier", refuse: true, cite: texte(f && (f.refuse ? f.cite : f.chemin || (f.od && f.od.web)), 300) });
+  return rd;
+}
+
 /* ---------- chargement des données ---------- */
 async function chargerTout(){
   const reqs = [
@@ -222,6 +249,7 @@ async function chargerTout(){
   appliquerReglages(reg && !reg.error && reg.data ? reg.data.data : null);
   for (const r of res) if (r.error) throw r.error;
   [S.classes, S.devoirs, S.rendus, S.corrections, S.quiz, S.resultats] = res.slice(0, 6).map(r => r.data);
+  S.rendus.forEach(verifierFichiersRendu);
   /* copiesKo : la liste des copies n'a pas pu être lue (elle est alors vide dans la page, ce qui ne veut pas dire « aucune copie ») */
   try { const cp = await lireTable("copies"); S.copiesKo = !!cp.error; S.copies = cp.error ? [] : cp.data; } catch (_) { S.copies = []; S.copiesKo = true; }
   await chargerUrgents();

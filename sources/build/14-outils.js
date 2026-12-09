@@ -15,6 +15,7 @@ const TYPES = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpe
 async function urlRendu(f){
   if (typeof f === "string") f = { chemin: f };
   S.vurl = S.vurl || {}; const k = cleF(f);
+  if (f.refuse) return null;          /* fichier mis de côté (01-core.js, verifierFichiersRendu) : jamais ouvert, aucun appel à OneDrive */
   if (S.vurl[k]) return S.vurl[k];
   if (f.chemin) { const { data } = await sb.storage.from("rendus").createSignedUrl(f.chemin, 3600); return S.vurl[k] = data ? data.signedUrl : null; }
   try {
@@ -35,6 +36,7 @@ async function preparerViewer(){
   await chargerCP(d.id, V.email);
 }
 function apercuFichier(f){
+  if (f.refuse) return `<div class="vempty"><b>${esc(f.nom)}</b><span>Fichier mis de côté : il n'est pas rangé dans le dossier de cet élève pour ce devoir. Le site ne l'ouvre pas.</span>${f.cite ? `<small style="overflow-wrap:anywhere;opacity:.85">Adresse citée dans le travail : ${esc(f.cite)}</small>` : ""}</div>`;
   const u = S.vurl && S.vurl[cleF(f)], x = extDe(f.nom);
   if (!u) return `<div class="vempty">Fichier introuvable.${f.od ? `<a class="btn" href="${esc(f.od.web)}" target="_blank" rel="noopener">Ouvrir dans OneDrive</a>` : ""}</div>`;
   if (f.od && ["doc", "docx", "ppt", "pptx", "xls", "xlsx"].includes(x)) return `<iframe class="vframe" src="${esc(u)}" title="${esc(f.nom)}"></iframe>`;

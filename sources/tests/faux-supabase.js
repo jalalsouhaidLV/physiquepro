@@ -361,8 +361,9 @@
       download: () => a("download", new Blob(["Fichier fictif"], { type: "text/plain" })),
       /* une image fictive (vraie image du site) pour les fichiers .png/.jpg : sert à l'annotation par l'élève ;
          un vrai PDF de 2 pages (sources/tests/fiche-test.pdf) pour un fichier nommé « …fiche-test.pdf » : sert à test-bibliotheques.js */
-      createSignedUrls: (L) => a("createSignedUrls", (L || []).map(p => ({ path: p, signedUrl: urlFictive(p) }))),
-      createSignedUrl: (p) => a("createSignedUrl", { signedUrl: urlFictive(p) }),
+      /* « chemins » : les fichiers demandés, pour vérifier qu'un fichier mis de côté n'est jamais ouvert (test-fichiers-rendus.js) */
+      createSignedUrls: (L) => { APPELS.push({ bucket, op: "createSignedUrls", chemins: (L || []).slice() }); return Promise.resolve(ok((L || []).map(p => ({ path: p, signedUrl: urlFictive(p) })))); },
+      createSignedUrl: (p) => { APPELS.push({ bucket, op: "createSignedUrl", chemins: [p] }); return Promise.resolve(ok({ signedUrl: urlFictive(p) })); },
       getPublicUrl: () => ({ data: { publicUrl: FICHIER_TEST } })
     };
   };

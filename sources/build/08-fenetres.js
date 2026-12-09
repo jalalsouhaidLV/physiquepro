@@ -205,7 +205,7 @@ async function modalOk(){
       if (val("mConfirm").trim() !== m.nom) return stop("Le nom saisi ne correspond pas.");
       const docs = await sb.storage.from("documents").list(m.id, { limit: 1000 });
       if (docs.data && docs.data.length) await sb.storage.from("documents").remove(docs.data.map(f => m.id + "/" + f.name));
-      const rendusFichiers = S.rendus.filter(r => (S.devoirs.find(d => d.id === r.devoir_id) || {}).classe_id === m.id).flatMap(r => (r.fichiers || []).map(f => f.chemin)).filter(Boolean);
+      const rendusFichiers = S.rendus.filter(r => (S.devoirs.find(d => d.id === r.devoir_id) || {}).classe_id === m.id).flatMap(r => (r.fichiers || []).filter(f => fichierRenduSur(r, f)).map(f => f.chemin)).filter(Boolean);
       if (rendusFichiers.length) await sb.storage.from("rendus").remove(rendusFichiers);
       const nomCours = (cls(m.id) || {}).nom || m.nom;
       const { error } = await sb.from("classes").delete().eq("id", m.id); if (error) throw error;
@@ -218,13 +218,13 @@ async function modalOk(){
         const rec = m.k === "devoir" ? S.devoirs.find(d => String(d.id) === m.id) : m.k === "support" ? ((S.cache[m.classe] || {supports:[]}).supports.find(x => String(x.id) === m.id)) : null;
         const { error } = await sb.from(table).delete().eq("id", m.id); if (error) throw error;
         const paths = ((rec && rec.ressources) || []).filter(x => x.path).map(x => x.path); if (paths.length) await sb.storage.from("documents").remove(paths);
-        if (m.k === "devoir") { const f = S.rendus.filter(r => String(r.devoir_id) === m.id).flatMap(r => (r.fichiers || []).map(x => x.chemin)).filter(Boolean); if (f.length) await sb.storage.from("rendus").remove(f); }
+        if (m.k === "devoir") { const f = S.rendus.filter(r => String(r.devoir_id) === m.id).flatMap(r => (r.fichiers || []).filter(x => fichierRenduSur(r, x)).map(x => x.chemin)).filter(Boolean); if (f.length) await sb.storage.from("rendus").remove(f); }
         return done("Élément supprimé", m.classe);
       }
       if (m.action === "supprtheme") { const { error } = await sb.from("themes").delete().eq("id", m.id); if (error) throw error; return done("Thème supprimé", m.classe); }
       if (m.action === "retirer") { const { error } = await sb.from("inscriptions").delete().eq("classe_id", m.classe).in("email", m.emails); if (error) throw error; m.emails.forEach(x => S.pick.delete(x)); return done(m.emails.length > 1 ? "Élèves retirés du cours" : "Élève retiré du cours", m.classe); }
       if (m.action === "rien") { S.modal = null; render(); return; }
-      if (m.action === "nonrendu") { const rd = S.rendus.find(x => x.id === m.id), ch = ((rd && rd.fichiers) || []).map(f => f.chemin).filter(Boolean);
+      if (m.action === "nonrendu") { const rd = S.rendus.find(x => x.id === m.id), ch = ((rd && rd.fichiers) || []).filter(f => fichierRenduSur(rd, f)).map(f => f.chemin).filter(Boolean);
         const { error } = await sb.from("rendus").delete().eq("id", m.id); if (error) throw error;
         if (ch.length) { try { await sb.storage.from("rendus").remove(ch); } catch (_) {} }
         S.rendus = S.rendus.filter(x => x.id !== m.id); S.corrections = S.corrections.filter(x => x.rendu_id !== m.id); S.modal = null; render(); toast("Marqué comme non rendu"); return; }

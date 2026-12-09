@@ -202,7 +202,7 @@ function notifier(titre, texte, ouvrir){
   }
 }
 /* accès réservé au test automatique (test-site.js définit __PP_ROLE ; jamais présent sur le site publié) */
-if (window.__PP_ROLE) window.__ppTest = { etat: () => S, notifier: (...a) => notifier(...a), bips: () => nbBips, rafraichir: () => rafraichir() };
+if (window.__PP_ROLE) window.__ppTest = { etat: () => S, notifier: (...a) => notifier(...a), bips: () => nbBips, rafraichir: () => rafraichir(), verifierFichiers: rd => verifierFichiersRendu(rd), transferer: () => transfererRendus(true) };
 /* compare avec ce qui a déjà été signalé sur cet appareil ; la première fois, on mémorise sans sonner */
 function signalerNouveautes(){
   let vus = null; try { vus = JSON.parse(localStorage.getItem(cleNotif()) || "null"); } catch (_) {}

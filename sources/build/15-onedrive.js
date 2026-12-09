@@ -104,7 +104,7 @@ async function syncRendus(d, silencieux){
   try { const l = await graph("/me/drive/root:/" + cheminOD([OD_RACINE, ...parts]) + ":/children?$select=name&$top=999", {}, !silencieux); (l.value || []).forEach(x => deja.add(x.name)); } catch (_) {}
   let n = 0;
   for (const r of rendus) for (const f of r.fichiers) {
-    if (!f.chemin) continue;
+    if (!f.chemin || !fichierRenduSur(r, f)) continue;      /* jamais un fichier rangé hors du dossier de l'auteur (01-core.js) */
     const nom = nomOD(nomDe(d.classe_id, r.auteur_email) + " - " + f.nom);
     if (deja.has(nom)) continue;
     const { data } = await sb.storage.from("rendus").createSignedUrl(f.chemin, 600); if (!data) continue;
@@ -451,7 +451,9 @@ setInterval(async () => {
 let transfertEnCours = false;
 async function transfererRendus(silencieux){
   if (!S.prof || !odActif() || transfertEnCours) return;
-  const aFaire = S.rendus.filter(r => (r.fichiers || []).some(f => f.chemin));
+  /* seulement les fichiers rangés dans le dossier de l'auteur du travail (fichierRenduSur, 01-core.js) : sans ce contrôle, un
+     travail qui citerait le fichier d'un camarade le ferait copier sous un autre nom, partager, puis retirer du stockage */
+  const aFaire = S.rendus.filter(r => (r.fichiers || []).some(f => f.chemin && fichierRenduSur(r, f)));
   if (!aFaire.length) return;
   transfertEnCours = true; let n = 0;
   try {
@@ -462,7 +464,7 @@ async function transfererRendus(silencieux){
       const parts = [...dossierTravail(d.classe_id, d.theme_id, d.titre), "Travaux rendus"], fichiers = [], aSupprimer = [];
       let change = false;
       for (const f of r.fichiers || []) {
-        if (!f.chemin) { fichiers.push(f); continue; }
+        if (!f.chemin || !fichierRenduSur(r, f)) { fichiers.push(f); continue; }
         try {
           const { data } = await sb.storage.from("rendus").createSignedUrl(f.chemin, 600); if (!data) throw new Error("introuvable");
           const blob = await (await fetch(data.signedUrl)).blob();

@@ -701,6 +701,10 @@ sup,sub{line-height:0;font-size:.75em}
 .att.rcards .rtxt b{font-weight:400;font-size:1rem;color:var(--ink);text-decoration:underline;text-underline-offset:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .att.rcards .rtxt:hover b{color:var(--accent)}
 .att.rcards .rtxt small{color:#5F6368;font-size:.875rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* fichier d'un travail rendu mis de côté (audit du 09/12/2026, point 5) : une carte sans lien */
+.att.rcards .rcard.ecarte{border-style:dashed;background:#F8F9FA}
+.att.rcards .rcard.ecarte:hover{box-shadow:none}
+.att.rcards .rcard.ecarte .rtxt b{text-decoration:none;color:#5F6368}
 .att.rcards .rthumb-l,.att.rcards a.rthumb{display:block;flex:none;width:120px;padding:0;border:0;border-left:1px solid #DADCE0;border-radius:0;background:none}
 .att.rcards .rthumb{display:grid;place-items:center;width:120px;height:100%;background:#F8F9FA;overflow:hidden;position:relative}
 .att.rcards .rthumb.img{background:#fff}
