@@ -109,8 +109,8 @@ async function testerRole(navigateur, base, role) {
   /* 09/12/2026 : un lien de visio Teams ouvre l'application Teams (msteams:) et propose « Rejoindre dans le navigateur » si rien ne s'ouvre */
   if (role === "eleve") {
     await page.evaluate(() => { location.hash = "#/classe/tle"; }); await page.waitForTimeout(700);
-    await page.evaluate(() => { const x = document.createElement("a"); x.id = "essaiTeams"; x.href = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_essai%40thread.v2/0"; x.target = "_blank"; x.textContent = "Teams"; document.body.prepend(x); });
-    const appli = new Promise(ok => { const f = r => { if (/^msteams:\/l\/meetup-join\//.test(r.url())) { page.off("request", f); ok(true); } }; page.on("request", f); setTimeout(() => ok(false), 3000); });
+    await page.evaluate(() => { const x = document.createElement("a"); x.id = "essaiTeams"; x.href = "https://teams.microsoft.com/meet/3516200000000000?p=essai"; x.target = "_blank"; x.textContent = "Teams"; document.body.prepend(x); });
+    const appli = new Promise(ok => { const f = r => { if (/^msteams:\/\/meet\/3516200000000000\?p=essai$/.test(r.url())) { page.off("request", f); ok(true); } }; page.on("request", f); setTimeout(() => ok(false), 3000); });
     await page.click("#essaiTeams").catch(() => {});
     if (!(await appli)) note("visio Teams : le lien n'essaie pas d'ouvrir l'application Teams (msteams:)");
     await page.waitForTimeout(400);

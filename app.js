@@ -396,15 +396,15 @@ function fluxVisible(c){ return S.prof || c.flux_mode !== "masque"; }
 function peutPublier(c){ return S.prof || c.flux_mode === "eleves"; }
 function peutCommenter(c){ return S.prof || c.flux_mode === "prof" || c.flux_mode === "eleves"; }
 function teamsVisible(c){ return c.teams_url && (S.prof || c.teams_visible); }
-/* visio Teams : ouvrir l'application Teams si elle est installée (téléphone, tablette, ordinateur), sinon le navigateur.
+/* visio Teams (liens …/l/meetup-join/… et …/meet/<numéro>?p=…) : ouvrir l'application Teams si elle est installée (téléphone, tablette, ordinateur), sinon le navigateur.
    Android : lien « intent » (Chrome ouvre l'appli, ou la page web si l'appli manque).
    iPhone, iPad, ordinateur : lien msteams: + petite fenêtre « Rien ne s'ouvre ? » pour rejoindre dans le navigateur. */
-const TEAMS_RE = /^https:\/\/teams\.microsoft\.com(\/l\/[^#\s]*)$/i;
+const TEAMS_RE = /^https:\/\/teams\.microsoft\.com(\/(?:l|meet)\/[^#\s]*)$/i;
 function lienAppliTeams(url){
   const m = TEAMS_RE.exec(String(url || "").trim()); if (!m) return null;
   const u = navigator.userAgent || "";
   if (/Android/i.test(u)) return "intent://teams.microsoft.com" + m[1] + "#Intent;scheme=https;package=com.microsoft.teams;S.browser_fallback_url=" + encodeURIComponent(m[0]) + ";end";
-  return "msteams:" + m[1];
+  return /^\/meet\//i.test(m[1]) ? "msteams:/" + m[1] : "msteams:" + m[1];
 }
 function ouvrirTeams(url){
   const appli = lienAppliTeams(url);
