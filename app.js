@@ -8200,9 +8200,9 @@ function saisieChat(cid, conv, c){
 }
 function ongletsChat(c, conv){
   const cid = c.id, prive = conv !== "classe";
-  const b2 = S.prof ? `<a role="tab" aria-selected="${prive}" href="#/chat/${esc(cid)}/eleves" data-chatbadge="${esc(cid)}|prives">${icon("lock")} Messages privés${pastilleChat(nonLusPrives(cid))}</a>`
-    : `<a role="tab" aria-selected="${prive}" href="#/chat/${esc(cid)}/prive" data-chatbadge="${esc(cid)}|${esc(S.user.id)}">${icon("lock")} Privé avec ${esc(nomProfCourt())}${pastilleChat(nonLus(cid, S.user.id))}</a>`;
-  return `<div class="chatonglets" role="tablist"><a role="tab" aria-selected="${!prive}" href="#/chat/${esc(cid)}" data-chatbadge="${esc(cid)}|classe">${icon("people")} Toute la classe${pastilleChat(nonLus(cid, "classe"))}</a>${b2}</div>`;
+  const b2 = S.prof ? `<a role="tab" aria-selected="${prive}" href="#/chat/${esc(cid)}/eleves" data-chatbadge="${esc(cid)}|prives">${icon("lock")} <span class="tl">Messages privés</span><span class="tc">Privé</span>${pastilleChat(nonLusPrives(cid))}</a>`
+    : `<a role="tab" aria-selected="${prive}" href="#/chat/${esc(cid)}/prive" data-chatbadge="${esc(cid)}|${esc(S.user.id)}">${icon("lock")} <span class="tl">Privé avec ${esc(nomProfCourt())}</span><span class="tc">Privé</span>${pastilleChat(nonLus(cid, S.user.id))}</a>`;
+  return `<div class="chatonglets" role="tablist"><a role="tab" aria-selected="${!prive}" href="#/chat/${esc(cid)}" data-chatbadge="${esc(cid)}|classe">${icon("people")} <span class="tl">Toute la classe</span><span class="tc">Classe</span>${pastilleChat(nonLus(cid, "classe"))}</a>${b2}</div>`;
 }
 /* prof : liste des élèves inscrits qui ont un compte (le prof n'y est jamais) */
 function listeElevesChat(c){
@@ -8240,9 +8240,9 @@ VUES_PRO.chat = function(r){
     else setTimeout(() => marquerVu(c.id, conv), 0);
     let titre = "";
     if (conv !== "classe" && S.prof) { const em = (S.profils || {})[conv], e = inscritsDe(c.id).find(x => x.email === em);
-      titre = `<div class="chatavec"><a class="linkbtn" href="#/chat/${esc(c.id)}/eleves">${icon("left")} Élèves</a><b>${esc(e ? e.nom : nomDepuisEmail(em))}</b><small class="muted">Conversation privée : seuls toi et cet élève la voyez.</small>${(CHAT.effConv === conv
-        ? `<span class="chatsupp chateffun"><span>Tout effacer, pour toi et pour l'élève ?</span><button class="btn danger sm" data-act="chateffok" data-uid="${esc(conv)}">Oui, effacer</button><button class="btn ghost sm" data-act="chateffnon">Non</button></span>`
-        : `<button class="btn ghost sm chateffun" data-act="chateff" data-uid="${esc(conv)}">${icon("trash")} Effacer la conversation</button>`)}</div>`; }
+      titre = `<div class="chatavec"><a class="linkbtn" href="#/chat/${esc(c.id)}/eleves">${icon("left")} Élèves</a><b>${esc(e ? e.nom : nomDepuisEmail(em))}</b><small class="muted chatexpl">Conversation privée : seuls toi et cet élève la voyez.</small>${(CHAT.effConv === conv
+        ? `<span class="chatsupp chateffun"><span>Tout effacer<span class="tl">, pour toi et pour l'élève</span> ?</span><button class="btn danger sm" data-act="chateffok" data-uid="${esc(conv)}">Oui, effacer</button><button class="btn ghost sm" data-act="chateffnon">Non</button></span>`
+        : `<button class="btn ghost sm chateffun" data-act="chateff" data-uid="${esc(conv)}">${icon("trash")} Effacer<span class="tl"> la conversation</span></button>`)}</div>`; }
     else if (conv !== "classe") titre = `<div class="chatavec"><small class="muted">${icon("lock")} Conversation privée : seuls toi et ${esc(nomProfCourt())} la voyez.</small></div>`;
     else titre = `<div class="chatavec"><small class="muted">${icon("people")} ${S.prof ? "Tous les élèves inscrits lisent ce chat." : "Toute la classe et " + esc(nomProfCourt()) + " lisent ce chat. Reste poli et bienveillant."}</small></div>`;
     corps = `<div class="chatboite">${titre}<div class="chatliste" id="chatListe" aria-live="polite">${listeChat(c.id, conv)}</div>${saisieChat(c.id, conv, c)}</div>`;
@@ -8411,6 +8411,13 @@ ACTIONS_PLUS.chateffok = async (a, e) => {
     if (a.dataset.uid) go("/chat/" + cid + "/eleves"); else render(); }
   catch (err) { CHAT.effConv = null; render(); toast("Effacement impossible : " + ((err && err.message) || err)); }
 };
+
+/* barre des onglets d'un cours (téléphone) : l'onglet ouvert est toujours visible, même s'il est loin à droite (09/12/2026) */
+APRES_RENDU.push(() => {
+  const sc = document.querySelector(".tabsbar .tabs"), t = sc && sc.querySelector('a[aria-selected="true"]'); if (!t) return;
+  const z = sc.getBoundingClientRect(), b = t.getBoundingClientRect();
+  if (b.left < z.left || b.right > z.right) sc.scrollLeft += (b.left + b.width / 2) - (z.left + z.width / 2);
+});
 /* ---------- rendu ---------- */
 let renderId = 0;
 const chargement = (r) => topbar(r) + `<div class="shell">${drawer(r)}<main class="content">${squelette()}</main></div>`;

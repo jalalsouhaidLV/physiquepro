@@ -2981,3 +2981,31 @@ button.chateleve{font:inherit;text-align:left;cursor:pointer;width:100%}
 .chatcoche.on .chatcase{background:var(--bad);border-color:var(--bad)}
 .chatavec .chateffun{margin-left:auto}
 span.chateffun{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+/* contrôle de la Discussion sur téléphone (09/12/2026) */
+.tabsbar .tabs a,.tabsbar .tabs button{flex:none}
+.chatonglets .tc,.chatavec .tc{display:none}
+.chatonglets a{white-space:nowrap}
+@media (max-width:640px){
+  .chatexpl{display:none}
+  .chatavec{min-height:44px}
+  .chatavec span.chateffun{flex-basis:100%;justify-content:flex-end}
+  .chateffun .btn{white-space:nowrap}
+  .chatavec b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chatavec .tl{display:none}
+  span.chateffun{flex-wrap:nowrap;gap:4px}
+  .chatavec .chateffun .btn{padding:6px 10px}
+}
+@media (max-width:440px){
+  .chatonglets .tl{display:none}
+  .chatonglets .tc{display:inline}
+}
+@media (max-width:360px){
+  .chatsaisie .ib{width:34px;height:34px}
+  .chatsaisie .chatenv{padding-left:10px;padding-right:10px}
+  .chatsaisie textarea{padding:8px 10px}
+}
+.chatsaisie textarea::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:360px){
+  .chatsaisie .ib{width:32px;height:32px}
+  .chatsaisie .chatenv{width:40px;min-height:40px;padding:0;justify-content:center}
+}

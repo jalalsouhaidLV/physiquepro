@@ -53,7 +53,7 @@
 > 3. Tester (dans le conteneur : NODE_PATH=$(npm root -g)) :
 >    - node sources/tests/test-site.js : 67 pages visiteur / élève / prof (5 + 25 + 37), données fictives. Nouvelle page ou nouvelle fonction pp_… : l'ajouter à PAGES (test-site.js) et à RPC (faux-supabase.js).
 >    - node sources/tests/test-telephone.js : 112 vérifications (iPhone, Android, petit Android 320 px, ordinateur).
->    - Si le chat change : node sources/tests/test-chat.js (47 vérifications).
+>    - Si le chat change : node sources/tests/test-chat.js (47 vérifications) ; contrôle complet de l'affichage du chat : node sources/tests/audit-chat.js (608 vérifications, ~5 min).
 >    - Si le changement touche au lecteur de PDF, aux PDF créés par le site, à l'éditeur de formules, à l'import d'un zip, à la sauvegarde ou au dossier bibliotheques/ : node sources/tests/test-bibliotheques.js (32 vérifications).
 >    - Avant une grosse mise en ligne : node sources/tests/audit-complet.js (~15 min, doit finir par « aucun constat »).
 > 4. git push sur main : GitHub Pages en 1-2 min. Netlify : uniquement le dimanche 18 h UTC (automatique), ou via Actions > « Publication Netlify du dimanche » > Run workflow UNIQUEMENT si Jalal le demande.
