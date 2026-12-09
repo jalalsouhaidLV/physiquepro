@@ -106,6 +106,17 @@ async function testerRole(navigateur, base, role) {
       await page.keyboard.press("Escape"); await page.evaluate(() => { S.me = false; render(); }).catch(() => {});
     }
   }
+  /* 09/12/2026 : un lien de visio Teams ouvre l'application Teams (msteams:) et propose « Rejoindre dans le navigateur » si rien ne s'ouvre */
+  if (role === "eleve") {
+    await page.evaluate(() => { location.hash = "#/classe/tle"; }); await page.waitForTimeout(700);
+    await page.evaluate(() => { const x = document.createElement("a"); x.id = "essaiTeams"; x.href = "https://teams.microsoft.com/l/meetup-join/19%3ameeting_essai%40thread.v2/0"; x.target = "_blank"; x.textContent = "Teams"; document.body.prepend(x); });
+    const appli = new Promise(ok => { const f = r => { if (/^msteams:\/l\/meetup-join\//.test(r.url())) { page.off("request", f); ok(true); } }; page.on("request", f); setTimeout(() => ok(false), 3000); });
+    await page.click("#essaiTeams").catch(() => {});
+    if (!(await appli)) note("visio Teams : le lien n'essaie pas d'ouvrir l'application Teams (msteams:)");
+    await page.waitForTimeout(400);
+    if (!(await page.$("[data-teamsweb]"))) note("visio Teams : la fenêtre « Rejoindre dans le navigateur » ne s'affiche pas");
+    await page.evaluate(() => { document.getElementById("essaiTeams")?.remove(); document.querySelector('[data-act="mclose"]')?.click(); });
+  }
   /* panneau « Élèves connectés » : deux groupes seulement, une ligne par élève, bouton Déconnecter */
   if (role === "prof") {
     const avant = erreurs.length;

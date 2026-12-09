@@ -396,6 +396,30 @@ function fluxVisible(c){ return S.prof || c.flux_mode !== "masque"; }
 function peutPublier(c){ return S.prof || c.flux_mode === "eleves"; }
 function peutCommenter(c){ return S.prof || c.flux_mode === "prof" || c.flux_mode === "eleves"; }
 function teamsVisible(c){ return c.teams_url && (S.prof || c.teams_visible); }
+/* visio Teams : ouvrir l'application Teams si elle est installée (téléphone, tablette, ordinateur), sinon le navigateur.
+   Android : lien « intent » (Chrome ouvre l'appli, ou la page web si l'appli manque).
+   iPhone, iPad, ordinateur : lien msteams: + petite fenêtre « Rien ne s'ouvre ? » pour rejoindre dans le navigateur. */
+const TEAMS_RE = /^https:\/\/teams\.microsoft\.com(\/l\/[^#\s]*)$/i;
+function lienAppliTeams(url){
+  const m = TEAMS_RE.exec(String(url || "").trim()); if (!m) return null;
+  const u = navigator.userAgent || "";
+  if (/Android/i.test(u)) return "intent://teams.microsoft.com" + m[1] + "#Intent;scheme=https;package=com.microsoft.teams;S.browser_fallback_url=" + encodeURIComponent(m[0]) + ";end";
+  return "msteams:" + m[1];
+}
+function ouvrirTeams(url){
+  const appli = lienAppliTeams(url);
+  if (!appli) { window.open(url, "_blank", "noopener"); return; }
+  if (!/Android/i.test(navigator.userAgent || "")) { S.modal = { kind: "teams", url }; render(); }
+  const fermer = () => { if (document.visibilityState === "hidden" && S.modal && S.modal.kind === "teams") { S.modal = null; render(); } };
+  document.addEventListener("visibilitychange", fermer, { once: true });
+  setTimeout(() => document.removeEventListener("visibilitychange", fermer), 8000);
+  location.href = appli;
+}
+document.addEventListener("click", e => {
+  const a = e.target.closest && e.target.closest("a[href]"); if (!a || a.dataset.teamsweb !== undefined || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+  if (!TEAMS_RE.test(a.getAttribute("href") || "")) return;
+  e.preventDefault(); ouvrirTeams(a.getAttribute("href"));
+});
 
 function classTabs(c, tab){
   const T = []; if (fluxVisible(c)) T.push(["flux", "Flux"]);
@@ -1404,6 +1428,10 @@ function vModal(){
         <li>Reviens ici et touche « Ouvrir dans l'appli ${app} ».</li></ol></details>
       <p class="muted" style="margin:0;font-size:.85rem">Ce que tu écris est enregistré tout seul dans ta copie : ton professeur la voit.${m.devoir ? " Tu n'y arrives pas ? Écris sur une feuille, prends-la en photo et ajoute-la à ton travail avec « Joindre »." : ""}</p>
       <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap"><a class="btn ghost" href="${esc(x.web || "#")}" target="_blank" rel="noopener">Juste la lire</a><button class="btn ghost" data-act="mclose">Fermer</button></div>`; foot = false; }
+  else if (m.kind === "teams") { const u = navigator.userAgent || "", ios = /iPhone|iPod|iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1);
+    body = `<h2>${icon("video")} La visio s'ouvre dans Teams</h2><p style="margin:0">L'application <b>Microsoft Teams</b> va s'ouvrir.${ios ? "" : " Si ton navigateur te demande « Ouvrir Microsoft Teams ? », réponds <b>Ouvrir</b>."}</p>
+      <p class="muted" style="margin:0;font-size:.85rem">Rien ne s'ouvre ? L'application n'est peut-être pas installée.</p>
+      <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">${ios ? `<a class="btn ghost" href="https://apps.apple.com/app/id1113153706" target="_blank" rel="noopener" style="text-decoration:none">Installer Teams</a>` : ""}<a class="btn ghost" data-teamsweb href="${esc(m.url)}" target="_blank" rel="noopener" style="text-decoration:none">Rejoindre dans le navigateur</a><button class="btn" data-act="mclose">Fermer</button></div>`; foot = false; }
   else if (m.kind === "copieattente") { body = `<h2>Ta copie arrive</h2><p style="margin:0">Ta copie à ton nom de <b>${esc(m.nom || "")}</b> est en train d'être préparée. Elle sera prête dans quelques minutes.</p>
       <p class="muted" style="margin:0;font-size:.85rem">Réessaie dans un moment. Si elle n'arrive toujours pas, préviens ton professeur.</p>
       <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">${m.url ? `<a class="btn ghost" href="${esc(m.url)}" target="_blank" rel="noopener">Juste la lire</a>` : ""}<span style="display:flex;gap:8px"><button class="btn ghost" data-act="mclose">Fermer</button><a href="#" class="btn" data-act="copieattente" data-src="${esc(m.src)}" data-nom="${esc(m.nom || "")}" data-url="${esc(m.url || "")}" data-ctx="${esc(m.ctx || "{}")}">Réessayer</a></span></div>`; foot = false; }
