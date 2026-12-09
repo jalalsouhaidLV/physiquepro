@@ -145,22 +145,85 @@ appliquerReglages();
 const route = () => { const h = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent); return {v: h[0] || "accueil", a: h[1] || null, t: h[2] || null, x: h[3] || null}; };
 const go = hash => { location.hash = hash; };
 
+/* ---------- lecture complète d'une liste (audit du 09/12/2026, point 1) ----------
+   Supabase ne renvoie jamais plus de 1000 lignes par demande (réglage « Max rows ») et ne prévient pas :
+   une liste plus longue arrivait coupée. toutLire() lit donc par paquets, dans un ordre fixe, jusqu'à la
+   dernière ligne, puis compare le nombre de lignes reçues au total annoncé par le serveur.
+     fab()  fabrique une NOUVELLE demande à chaque paquet (une demande supabase-js ne sert qu'une fois),
+            avec le total demandé ({ count: "exact" }) et un tri qui finit par la clé (ordre sans égalité) ;
+     cle    colonnes de la clé : elles disent si deux lignes reçues sont la même ;
+     max    facultatif : s'arrêter après ce nombre de lignes.
+   Réponse { data, error } comme supabase-js. Jamais de liste incomplète sans erreur.
+   Si la liste bouge pendant la lecture (ligne ajoutée, effacée ou déplacée entre deux paquets), un paquet
+   pourrait sauter une ligne ou la donner deux fois. Pour le voir à coup sûr, chaque paquet après le premier
+   redemande la DERNIÈRE ligne déjà reçue : si elle n'est plus à sa place, ou si elle a changé, tout est relu
+   (trois fois au plus, puis un message d'erreur clair plutôt qu'une liste fausse). Garantie : une ligne qui
+   existait et n'a pas changé de place pendant la lecture n'est jamais sautée ni doublée.
+   Condition : les colonnes du tri font partie des colonnes lues (vérifié par test-grandes-listes.js). */
+const PAQUET = 1000;
+async function toutLire(fab, cle, max){
+  const idDe = r => cle && cle.every(k => r[k] !== undefined) ? cle.map(k => r[k]).join("\u0001") : JSON.stringify(r);
+  for (let essai = 1; ; essai++) {
+    const lignes = [], vus = new Set(); let pos = 0, total = null, dernier = null, bouge = false;
+    for (;;) {
+      const debut = pos ? pos - 1 : 0, voulu = max ? Math.min(PAQUET, max - lignes.length + (pos ? 1 : 0)) : PAQUET;
+      const r = await fab().range(debut, debut + voulu - 1);
+      /* PGRST103 : le paquet demandé commence après la fin de la liste, elle a donc raccourci entre deux paquets */
+      if (r.error) { if (pos && r.error.code === "PGRST103") { bouge = true; break; } return { data: null, error: r.error }; }
+      let d = r.data || [];
+      total = typeof r.count === "number" ? r.count : null;
+      if (pos) { if (!d.length || JSON.stringify(d[0]) !== dernier) { bouge = true; break; } d = d.slice(1); }
+      for (const x of d) { const k = idDe(x); if (vus.has(k)) bouge = true; else { vus.add(k); lignes.push(x); } }
+      if (bouge) break;
+      pos += d.length; if (d.length) dernier = JSON.stringify(d[d.length - 1]);
+      if (!d.length || (max && lignes.length >= max)) break;
+      if (total != null && pos >= total) break;
+    }
+    if (!bouge && ((max && lignes.length >= max) || total == null || lignes.length === total)) return { data: max ? lignes.slice(0, max) : lignes, error: null };
+    if (essai >= 3) return { data: null, error: { message: "La liste a changé pendant sa lecture. Recharge la page." } };
+  }
+}
+/* clé de chaque table lue en entier : elle fixe l'ordre des paquets (toute nouvelle table lue ainsi doit y figurer) */
+const CLES = {
+  reglages: ["id"], classes: ["id"], themes: ["id"], supports: ["id"], devoirs: ["id"], quiz: ["id"], quiz_solutions: ["quiz_id"],
+  inscriptions: ["classe_id", "email"], annonces: ["id"], commentaires: ["id"], commentaires_devoirs: ["id"], commentaires_prives: ["id"],
+  rendus: ["id"], corrections: ["rendu_id"], resultats_quiz: ["quiz_id", "eleve"], profiles: ["id"], copies: ["id"], notes_perso: ["id"],
+  flashcards: ["id"], messages_urgents: ["id"], demandes_materiel: ["id"], rdv_series: ["id"], rdv_creneaux: ["id"],
+  rdv_reservations: ["serie_id", "eleve"], corbeille: ["id"], sauvegardes: ["id"], chat_messages: ["id"]
+};
+/* lit une table en entier : cols = colonnes voulues, f = filtres et tri de la demande, opt = { max, desc } (desc : clé en ordre inverse) */
+function lireTable(table, cols, f, opt){
+  const cle = CLES[table], o = opt || {};
+  if (!cle) return Promise.resolve({ data: null, error: { message: "Lecture complète : table sans clé connue (" + table + ")." } });
+  return toutLire(() => { let q = sb.from(table).select(cols || "*", { count: "exact" }); if (f) q = f(q); for (const k of cle) q = q.order(k, { ascending: !o.desc }); return q; }, cle, o.max);
+}
+/* même lecture pour une fonction de la base qui renvoie une liste.
+   Secours : si la lecture par paquets échoue, l'appel simple d'avant est refait ; sa réponse n'est acceptée que si elle
+   compte moins de PAQUET lignes (au-delà, elle pourrait être coupée : on garde l'erreur plutôt qu'une liste incomplète). */
+async function lireFonction(nom, cle, f){
+  const r = await toutLire(() => { let q = sb.rpc(nom, {}, { count: "exact" }); if (f) q = f(q); for (const k of cle) q = q.order(k); return q; }, cle);
+  if (!r.error) return r;
+  let s = null; try { s = await sb.rpc(nom); } catch (_) {}
+  return s && !s.error && Array.isArray(s.data) && s.data.length < PAQUET ? { data: s.data, error: null } : r;
+}
+
 /* ---------- chargement des données ---------- */
 async function chargerTout(){
   const reqs = [
-    sb.from("classes").select("*").order("ordre"),
-    sb.from("devoirs").select("*").order("date_limite", {ascending:true, nullsFirst:false}),
-    sb.from("rendus").select("*"),
-    sb.from("corrections").select("*"),
-    sb.from("quiz").select("*"),
-    sb.from("resultats_quiz").select("quiz_id, eleve, score, sur, fait_le")
+    lireTable("classes", "*", q => q.order("ordre")),
+    lireTable("devoirs", "*", q => q.order("date_limite", {ascending:true, nullsFirst:false})),
+    lireTable("rendus"),
+    lireTable("corrections"),
+    lireTable("quiz"),
+    lireTable("resultats_quiz", "quiz_id, eleve, score, sur, fait_le")
   ];
-  if (S.prof) reqs.push(sb.from("inscriptions").select("classe_id, email, nom"), sb.from("profiles").select("id, email, nom, role, cree_le, derniere_visite"));
+  if (S.prof) reqs.push(lireTable("inscriptions", "classe_id, email, nom"), lireTable("profiles", "id, email, nom, role, cree_le, derniere_visite"));
   const [res, reg] = await Promise.all([Promise.all(reqs), sb.from("reglages").select("data").eq("id", 1).maybeSingle()]);
   appliquerReglages(reg && !reg.error && reg.data ? reg.data.data : null);
   for (const r of res) if (r.error) throw r.error;
   [S.classes, S.devoirs, S.rendus, S.corrections, S.quiz, S.resultats] = res.slice(0, 6).map(r => r.data);
-  try { const cp = await sb.from("copies").select("*"); S.copies = cp.error ? [] : cp.data; } catch (_) { S.copies = []; }
+  /* copiesKo : la liste des copies n'a pas pu être lue (elle est alors vide dans la page, ce qui ne veut pas dire « aucune copie ») */
+  try { const cp = await lireTable("copies"); S.copiesKo = !!cp.error; S.copies = cp.error ? [] : cp.data; } catch (_) { S.copies = []; S.copiesKo = true; }
   await chargerUrgents();
   /* étape 48 : vérifier (et réparer sans rien demander) l'abonnement aux notifications de cet appareil à chaque ouverture */
   if (!S.pushVerifie && typeof majEtatPush === "function") setTimeout(() => { majEtatPush().catch(() => {}); }, 2500);
@@ -173,15 +236,15 @@ async function chargerTout(){
 async function chargerClasse(id, force){
   if (S.cache[id] && !force) return S.cache[id];
   const [th, su, ins, an] = await Promise.all([
-    sb.from("themes").select("*").eq("classe_id", id).order("ordre"),
-    sb.from("supports").select("*").eq("classe_id", id).order("publie_le", {ascending:false}),
-    sb.from("inscriptions").select("email, nom").eq("classe_id", id).order("nom"),
-    sb.from("annonces").select("*").eq("classe_id", id).order("cree_le", {ascending:false})
+    lireTable("themes", "*", q => q.eq("classe_id", id).order("ordre")),
+    lireTable("supports", "*", q => q.eq("classe_id", id).order("publie_le", {ascending:false})),
+    lireTable("inscriptions", "email, nom", q => q.eq("classe_id", id).order("nom")),
+    lireTable("annonces", "*", q => q.eq("classe_id", id).order("cree_le", {ascending:false}))
   ]);
   for (const r of [th, su, ins]) if (r.error) throw r.error;
   const annonces = an.error ? [] : an.data;
   let coms = [];
-  if (annonces.length) { const r = await sb.from("commentaires").select("*").in("annonce_id", annonces.map(a => a.id)).order("cree_le"); if (!r.error) coms = r.data; }
+  if (annonces.length) { const r = await lireTable("commentaires", "*", q => q.in("annonce_id", annonces.map(a => a.id)).order("cree_le")); if (!r.error) coms = r.data; }
   return S.cache[id] = { themes: th.data, supports: su.data, eleves: ins.data, annonces, coms };
 }
 async function rafraichir(classe){ if (classe) delete S.cache[classe]; else S.cache = {}; await chargerTout(); }

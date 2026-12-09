@@ -13,6 +13,18 @@
 
    Pour le débogage : window.__PP_APPELS (toutes les requêtes simulées)
    et window.__PP_INCONNUS (tables, fonctions ou méthodes non prévues).
+
+   Comme le vrai Supabase (réglage « Max rows »), le bouchon ne renvoie JAMAIS
+   plus de 1000 lignes par demande, sans prévenir (audit du 09/12/2026, point 1) :
+     - window.__PP_MAX_LIGNES = n          change cette limite pour un test ;
+     - select(…, { count: "exact" })       renvoie aussi le total, comme le vrai ;
+     - window.__PP_PANNE_TABLES = { copies: 2 }   les 2 prochaines lectures de « copies » échouent ;
+     - window.__PP_ENTRE_PAQUETS = (table, debut, DB) => { … }   appelé avant chaque lecture
+       (pour ajouter ou effacer une ligne entre deux paquets) ;
+     - window.__PP_AVANT_INSERTION = (table, ligne, DB) => { … }   appelé juste avant chaque écriture
+       (une autre page du prof écrit la même ligne au même instant) ;
+     - window.__PP_REPONSE_PERDUE = { copies: 2 }   les 2 prochaines écritures dans « copies » sont faites,
+       mais la réponse se perd (coupure de réseau).
    ===================================================================== */
 (function () {
   "use strict";
@@ -146,7 +158,7 @@
       { id: "00000000-0000-4000-8000-0000000000ac", email: "eleve.tel@lycee-verdun.edu.lb", nom: "Élève Téléphone", role: "eleve", classes: "Tle spé PC (test)", appareil: "Android · Chrome (application)", debut: jour(-0.1), vu_le: jour(-0.02), visible: false, en_ligne: false, statut: "inactif", deconnecter: false, actif_le: jour(-0.02) },
       { id: "00000000-0000-4000-8000-0000000000ad", email: "eleve.deco@lycee-verdun.edu.lb", nom: "Élève Déconnecté par le prof", role: "eleve", classes: "Tle spé PC (test)", appareil: "iPhone · Safari (application)", debut: jour(-0.3), vu_le: jour(-0.2), visible: false, en_ligne: false, statut: "attente", deconnecter: true, actif_le: jour(-0.2) }],
     pp_places: () => DB.rdv_creneaux.map(c => ({ creneau_id: c.id, pris: DB.rdv_reservations.filter(r => r.creneau_id === c.id).length })),
-    pp_fichiers: () => [],
+    pp_fichiers: () => DB.pp_fichiers_test || [],
     pp_prefs: a => { const p = DB.profiles.find(x => MOI && x.id === MOI.id); if (p) p.prefs = (a && a.p) || {}; return null; },
     pp_vu: () => { const t = new Date().toISOString(); const p = DB.profiles.find(x => MOI && x.id === MOI.id); if (p) p.vu_le = t; return t; },
     pp_urgent_lu: () => null,
@@ -171,6 +183,27 @@
   const INCONNUS = window.__PP_INCONNUS = [];
   const inconnu = x => { if (!INCONNUS.includes(x)) INCONNUS.push(x); };
   const copie = v => v === undefined ? v : JSON.parse(JSON.stringify(v));
+  /* limite « Max rows » du vrai serveur : 1000 lignes par demande, coupées sans erreur */
+  const maxLignes = () => (typeof window.__PP_MAX_LIGNES === "number" ? window.__PP_MAX_LIGNES : 1000);
+  /* contraintes d'unicité utiles aux tests (la vraie base en a d'autres) */
+  const UNIQUES = { copies: ["objet", "objet_id", "source", "eleve_email"] };
+  /* tri, total, paquet demandé puis limite du serveur : commun aux tables et aux fonctions qui renvoient une liste */
+  function decouper(L, q) {
+    for (const s of q.tri.slice().reverse()) L.sort((a, b) => {
+      const x = a[s.c], y = b[s.c];
+      if (x == null && y == null) return 0;
+      if (x == null) return s.nf === undefined ? (s.asc ? 1 : -1) : s.nf ? -1 : 1;
+      if (y == null) return s.nf === undefined ? (s.asc ? -1 : 1) : s.nf ? 1 : -1;
+      return (x < y ? -1 : x > y ? 1 : 0) * (s.asc ? 1 : -1);
+    });
+    const total = L.length, compte = !!(q.opts && q.opts.count);
+    /* comme PostgREST : avec le total demandé, un paquet qui commence après la fin est refusé (416, PGRST103) */
+    if (compte && q.debut > total) return { erreur: ko("Requested range not satisfiable", "PGRST103") };
+    if (q.debut) L = L.slice(q.debut);
+    if (q.lim != null) L = L.slice(0, q.lim);
+    L = L.slice(0, maxLignes());
+    return { L, total, compte };
+  }
   const ok = data => ({ data: copie(data), error: null, count: null, status: 200, statusText: "OK" });
   const ko = (message, code) => ({ data: null, error: { message, code: code || "BOUCHON", details: "", hint: "" }, count: null, status: 400, statusText: "Bad Request" });
   const idsSuivants = {};
@@ -232,26 +265,24 @@
     returns() { return this; } abortSignal() { return this; } throwOnError() { return this; }
     lignes() { return (DB[this.t] || []).filter(r => this.f.every(f => f(r))); }
     executer() {
-      APPELS.push({ table: this.t, op: this.op });
+      APPELS.push(this.op === "select" ? { table: this.t, op: this.op, debut: this.debut, lim: this.lim, tri: this.tri.map(s => s.c).join(",") } : { table: this.t, op: this.op });
       if (!DB[this.t]) { inconnu("table " + this.t); DB[this.t] = []; }
       let res;
       if (this.op === "select") {
-        let L = this.lignes().slice();
-        for (const s of this.tri.slice().reverse()) L.sort((a, b) => {
-          const x = a[s.c], y = b[s.c];
-          if (x == null && y == null) return 0;
-          if (x == null) return s.nf === undefined ? (s.asc ? 1 : -1) : s.nf ? -1 : 1;
-          if (y == null) return s.nf === undefined ? (s.asc ? -1 : 1) : s.nf ? 1 : -1;
-          return (x < y ? -1 : x > y ? 1 : 0) * (s.asc ? 1 : -1);
-        });
-        const total = L.length;
-        if (this.debut) L = L.slice(this.debut);
-        if (this.lim != null) L = L.slice(0, this.lim);
-        L = L.map(r => lier(this.t, copie(r), this.cols));
-        res = ok(this.opts.head ? null : L); if (this.opts.count) res.count = total;
+        const pannes = window.__PP_PANNE_TABLES;
+        if (pannes && pannes[this.t] > 0) { pannes[this.t]--; return { data: null, error: { name: "TypeError", message: "TypeError: Failed to fetch" }, count: null, status: 0, statusText: "" }; }
+        if (typeof window.__PP_ENTRE_PAQUETS === "function") window.__PP_ENTRE_PAQUETS(this.t, this.debut, DB);
+        const d = decouper(this.lignes().slice(), this);
+        if (d.erreur) return d.erreur;
+        const L = d.L.map(r => lier(this.t, copie(r), this.cols));
+        res = ok(this.opts.head ? null : L); if (d.compte) res.count = d.total;
       } else if (this.op === "insert" || this.op === "upsert") {
         const v = (Array.isArray(this.charge) ? this.charge : [this.charge]).map(copie), sortie = [];
+        /* tests : ce qui se passe « ailleurs » juste avant que la ligne arrive dans la base (autre appareil du prof) */
+        if (typeof window.__PP_AVANT_INSERTION === "function") v.forEach(r => window.__PP_AVANT_INSERTION(this.t, r, DB));
         for (const r of v) {
+          const u = this.op === "insert" && UNIQUES[this.t];
+          if (u && DB[this.t].some(x => u.every(k => egal(x[k], r[k])))) return ko('duplicate key value violates unique constraint "' + this.t + "_" + u.join("_") + '_key"', "23505");
           const cles = this.conflit ? this.conflit.split(",").map(s => s.trim()) : ("id" in r ? ["id"] : null);
           const existe = this.op === "upsert" && cles && DB[this.t].find(x => cles.every(k => egal(x[k], r[k])));
           if (existe) { Object.assign(existe, r); sortie.push(existe); continue; }
@@ -263,6 +294,9 @@
           DB[this.t].push(n); sortie.push(n);
         }
         res = ok(this.renvoyer ? sortie : null);
+        /* tests : la ligne est bien écrite dans la base, mais la réponse se perd en route (coupure de réseau) */
+        const perdues = window.__PP_REPONSE_PERDUE;
+        if (perdues && perdues[this.t] > 0) { perdues[this.t]--; return { data: null, error: { name: "TypeError", message: "TypeError: Failed to fetch" }, count: null, status: 0, statusText: "" }; }
       } else if (this.op === "update") {
         const L = this.lignes(); L.forEach(r => Object.assign(r, copie(this.charge)));
         res = ok(this.renvoyer ? L : null);
@@ -283,6 +317,29 @@
     finally(f) { return this.then(v => { f(); return v; }, e => { f(); throw e; }); }
   }
 
+  /* ---------- fonctions de la base : rpc("…") ; une liste renvoyée se trie et se lit par paquets comme une table ---------- */
+  class RequeteFn {
+    constructor(nom, args, opts) { this.nom = nom; this.args = args || {}; this.opts = opts || {}; this.tri = []; this.lim = null; this.debut = 0; }
+    order(c, o) { this.tri.push({ c, asc: !o || o.ascending !== false, nf: o && o.nullsFirst }); return this; }
+    limit(n) { this.lim = n; return this; }
+    range(a, b) { this.debut = a; this.lim = b - a + 1; return this; }
+    select() { return this; } returns() { return this; } abortSignal() { return this; } throwOnError() { return this; }
+    executer() {
+      APPELS.push({ rpc: this.nom, debut: this.debut, lim: this.lim });
+      const f = RPC[this.nom];
+      if (!f) { inconnu("rpc " + this.nom); return ko("function " + this.nom + " inconnue du bouchon de test"); }
+      const v = f(this.args);
+      if (!Array.isArray(v)) return ok(v);
+      const d = decouper(v.slice(), this);
+      if (d.erreur) return d.erreur;
+      const res = ok(d.L); if (d.compte) res.count = d.total;
+      return res;
+    }
+    then(ok, ko) { return new Promise(r => setTimeout(r, 5)).then(() => this.executer()).then(ok, ko); }
+    catch(ko) { return this.then(undefined, ko); }
+    finally(f) { return this.then(v => { f(); return v; }, e => { f(); throw e; }); }
+  }
+
   /* ---------- stockage (buckets « documents » et « rendus ») ---------- */
   const FICHIER_TEST = "data:text/plain;charset=utf-8," + encodeURIComponent("Fichier fictif (test PhysiquePro)");
   const urlFictive = p => /\.(png|jpe?g)$/i.test(p || "") ? location.origin + "/icon-512.png" : /fiche-test\.pdf$/i.test(p || "") ? location.origin + "/sources/tests/fiche-test.pdf" : FICHIER_TEST;
@@ -292,7 +349,7 @@
       /* window.__PP_PANNE = n : les n prochains envois échouent comme une coupure de réseau (test de l'envoi fiable) */
       upload: (chemin, f) => { if (window.__PP_PANNE > 0) { window.__PP_PANNE--; APPELS.push({ bucket, op: "upload-panne" }); return Promise.resolve({ data: null, error: { name: "TypeError", message: "Failed to fetch" } }); }
         APPELS.push({ bucket, op: "upload", chemin, taille: f && f.size, type: f && f.type }); return Promise.resolve(ok({ path: chemin, fullPath: bucket + "/" + chemin })); },
-      remove: (L) => a("remove", (L || []).map(name => ({ name }))),
+      remove: (L) => { APPELS.push({ bucket, op: "remove", chemins: (L || []).slice() }); return Promise.resolve(ok((L || []).map(name => ({ name })))); },
       list: () => a("list", []),
       copy: (de, vers) => a("copy", { path: vers }),
       move: (de, vers) => a("move", { path: vers }),
@@ -318,24 +375,24 @@
     signOut: async () => { APPELS.push({ auth: "signOut" }); session = null; ecouteurs.slice().forEach(cb => { try { cb("SIGNED_OUT", null); } catch (_) {} }); return { error: null }; }
   };
 
+  /* direct (« realtime ») : le site s'abonne avec .on("postgres_changes", { event, table }, fonction) ; un test fait arriver
+     une ligne comme le ferait Supabase avec window.__PP_BOUCHON.direct("INSERT", "chat_messages", ligne) */
+  const DIRECT = [];
+  const direct = (evenement, table, ligne) => DIRECT.filter(d => d.type === "postgres_changes" && d.filtre.table === table && (d.filtre.event === evenement || d.filtre.event === "*"))
+    .map(d => d.fn(evenement === "DELETE" ? { eventType: evenement, old: ligne } : { eventType: evenement, new: ligne })).length;
   window.supabase = {
     createClient: () => ({
       auth,
       from: t => new Requete(t),
-      rpc: (nom, args) => {
-        APPELS.push({ rpc: nom });
-        const f = RPC[nom];
-        if (!f) { inconnu("rpc " + nom); return Promise.resolve(ko("function " + nom + " inconnue du bouchon de test")); }
-        return new Promise(r => setTimeout(r, 5)).then(() => ok(f(args || {})));
-      },
+      rpc: (nom, args, opts) => new RequeteFn(nom, args, opts),
       functions: { invoke: async (nom, o) => { APPELS.push({ fonction: nom }); const b = (o && o.body) || {}; return ok(b.action === "cle" ? { cle: "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U" } : { envoyes: 0, eleves: 0, appareils: 0 }); } },
       storage: { from: stockage },
-      channel: () => { APPELS.push({ canal: "realtime" }); const c = { on: () => c, subscribe: () => c, unsubscribe: () => Promise.resolve("ok") }; return c; },
+      channel: () => { APPELS.push({ canal: "realtime" }); const c = { on: (type, filtre, fn) => { if (typeof fn === "function") DIRECT.push({ type, filtre: filtre || {}, fn }); return c; }, subscribe: () => c, unsubscribe: () => Promise.resolve("ok") }; return c; },
       removeChannel: () => Promise.resolve("ok")
     })
   };
   /* un test peut ajouter ses propres données fictives avant le démarrage du site :
      window.__PP_DONNEES = DB => { … } posé par addInitScript (voir test-bibliotheques.js) */
   if (typeof window.__PP_DONNEES === "function") window.__PP_DONNEES(DB);
-  window.__PP_BOUCHON = { role, DB };
+  window.__PP_BOUCHON = { role, DB, direct };
 })();

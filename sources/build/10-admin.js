@@ -193,26 +193,47 @@ function apercuListe(m){
 }
 
 /* ----- onglet Fichiers ----- */
+/* La liste des fichiers ET tout ce qui peut s'en servir sont relus ensemble, en entier (audit du 09/12/2026, point 1) :
+   devoirs, documentations, annonces, questionnaires (images des questions), travaux rendus, corrections (copie annotée,
+   commentaire vocal), et la corbeille du site (un élément supprimé se restaure pendant 30 jours : ses fichiers restent utiles).
+   « Fichiers inutilisés » ne s'appuie donc jamais sur une liste ancienne, coupée ou en erreur :
+   si une seule lecture échoue, rien n'est affiché et rien ne peut être supprimé. */
 async function chargerFichiers(force){
   if (S.fich && !force) return S.fich;
-  const [f, su, an] = await Promise.all([sb.rpc("pp_fichiers"), sb.from("supports").select("id, classe_id, titre, ressources"), sb.from("annonces").select("id, classe_id, ressources")]);
-  if (f.error) return S.fich = { err: f.error.message };
-  return S.fich = { fichiers: f.data || [], supports: su.data || [], annonces: an.data || [] };
+  const L = await Promise.all([lireFonction("pp_fichiers", ["bucket", "chemin"], q => q.order("cree_le", { ascending: false })),
+    lireTable("supports", "id, classe_id, theme_id, titre, ressources"), lireTable("annonces", "id, classe_id, ressources"),
+    lireTable("devoirs", "id, classe_id, titre, ressources"), lireTable("quiz", "id, classe_id, titre, questions"),
+    lireTable("rendus", "id, devoir_id, fichiers"), lireTable("corrections", "rendu_id, annotations, audio"),
+    lireTable("corbeille", "id, table_nom, ligne", q => q.is("restaure_le", null))]);
+  const ko = L.find(r => r.error);
+  if (ko) return S.fich = { err: ko.error.message };
+  const [f, su, an, dv, qz, rd, cr, cb] = L.map(r => r.data || []);
+  return S.fich = { fichiers: f, supports: su, annonces: an, devoirs: dv, quiz: qz, rendus: rd, corrections: cr, corbeille: cb };
 }
+/* en quittant l'onglet, la liste est oubliée : elle est relue à chaque retour (même principe que la corbeille) */
+window.addEventListener("hashchange", () => { const r = route(); if (!(r.v === "admin" && r.a === "fichiers")) S.fich = null; });
 /* fichiers privés du professeur (calendrier dynamique…) : jamais considérés comme inutilisés */
 const estPrive = x => (x.bucket === "documents" && /^prof\//.test(x.chemin)) || (x.bucket === "rendus" && /\/question-/.test(x.chemin));   /* photos jointes aux questions privées (étape 39) */
 function analyseFichiers(){
   const F = S.fich, refs = new Map(), heure = new Date(now() - 3600e3);
   const ajoute = (list, k, lib) => (list || []).forEach(o => (o.ressources || []).forEach(x => x.path && refs.set(x.path, { k, o, lib: lib(o) })));
-  ajoute(S.devoirs, "devoir", o => "Devoir · " + o.titre); ajoute(F.supports, "support", o => "Documentation · " + o.titre); ajoute(F.annonces, "annonce", o => "Annonce du flux");
-  const rendusRefs = new Set(S.rendus.flatMap(r => (r.fichiers || []).map(x => x.chemin)).filter(Boolean));
+  ajoute(F.devoirs, "devoir", o => "Devoir · " + o.titre); ajoute(F.supports, "support", o => "Documentation · " + o.titre); ajoute(F.annonces, "annonce", o => "Annonce du flux");
+  /* images des questions d'un questionnaire : elles sont dans le même dossier que les documents */
+  F.quiz.forEach(o => (Array.isArray(o.questions) ? o.questions : []).forEach(x => { if (x && x.img) refs.set(x.img, { k: "quiz", o, lib: "Questionnaire · " + o.titre }); }));
+  /* travaux des élèves, et fichiers déposés par le prof avec une correction (copie annotée, commentaire vocal) quand OneDrive n'est pas utilisé */
+  const rendusRefs = new Set(F.rendus.flatMap(r => (Array.isArray(r.fichiers) ? r.fichiers : []).map(x => x && x.chemin)).filter(Boolean));
+  F.corrections.forEach(c => [c.annotations, c.audio].forEach(l => (Array.isArray(l) ? l : []).forEach(x => { if (x && x.chemin) rendusRefs.add(x.chemin); })));
+  /* filet de sécurité : un chemin de fichier écrit n'importe où dans ces lignes, ou dans un élément de la corbeille du site,
+     compte comme utilisé (même dans un champ que les lignes ci-dessus ne connaissent pas) */
+  const cites = new Set(), note = v => { if (typeof v === "string") cites.add(v); else if (v && typeof v === "object") (Array.isArray(v) ? v : Object.values(v)).forEach(note); };
+  [F.devoirs, F.supports, F.annonces, F.quiz, F.rendus, F.corrections, F.corbeille].forEach(note);
   const parClasse = {}, orphelins = [];
-  const devoirClasse = id => (S.devoirs.find(d => String(d.id) === id) || {}).classe_id;
+  const devoirClasse = id => (F.devoirs.find(d => String(d.id) === id) || {}).classe_id;
   F.fichiers.forEach(x => {
     const seg = x.chemin.split("/")[0], cid = x.bucket === "documents" ? seg : devoirClasse(seg) || "?";
     const P = parClasse[cid] = parClasse[cid] || { docs: 0, docsT: 0, rendus: 0, rendusT: 0 };
     if (x.bucket === "documents") { P.docs++; P.docsT += x.taille; } else { P.rendus++; P.rendusT += x.taille; }
-    const utilise = x.bucket === "documents" ? refs.has(x.chemin) : rendusRefs.has(x.chemin);
+    const utilise = (x.bucket === "documents" ? refs.has(x.chemin) : rendusRefs.has(x.chemin)) || cites.has(x.chemin);
     if (!utilise && !estPrive(x) && D(x.cree_le) < heure) orphelins.push(x);
   });
   return { refs, parClasse, orphelins, total: F.fichiers.reduce((a, x) => a + x.taille, 0) };
@@ -234,7 +255,7 @@ function admFichiers(){
       ${Object.entries(A.parClasse).sort((a, b) => (b[1].docsT + b[1].rendusT) - (a[1].docsT + a[1].rendusT)).map(([id, P]) => `<tr><td class="first">${esc(nomC(id))}</td><td>${P.docs} · ${taille(P.docsT)}</td><td>${P.rendus} · ${taille(P.rendusT)}</td><td><b>${taille(P.docsT + P.rendusT)}</b></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Aucun fichier.</td></tr>`}
       </tbody></table></div></section>
     <section class="edcard"><h2>${icon("trash")} Fichiers inutilisés</h2>
-      ${A.orphelins.length ? `<p style="margin:0">${A.orphelins.length} fichier${A.orphelins.length > 1 ? "s" : ""} ne ${A.orphelins.length > 1 ? "sont" : "est"} plus utilisé${A.orphelins.length > 1 ? "s" : ""} par aucun devoir, documentation, annonce ou travail rendu (${taille(A.orphelins.reduce((a, x) => a + x.taille, 0))}).</p>
+      ${A.orphelins.length ? `<p style="margin:0">${A.orphelins.length} fichier${A.orphelins.length > 1 ? "s" : ""} ${A.orphelins.length > 1 ? "ne sont" : "n'est"} plus utilisé${A.orphelins.length > 1 ? "s" : ""} par aucun devoir, questionnaire, documentation, annonce, travail rendu ou correction (${taille(A.orphelins.reduce((a, x) => a + x.taille, 0))}).</p>
         <ul class="files">${A.orphelins.slice(0, 15).map(x => `<li><a href="#" data-act="openfile" data-bucket="${esc(x.bucket)}" data-path="${esc(x.chemin)}">${icon("file")} ${esc(x.chemin.split("/").pop().replace(/^\d+-/, ""))}</a><span class="mono muted">${taille(x.taille)}</span></li>`).join("")}</ul>
         <div><button class="btn danger sm" data-act="purge">${icon("trash")} Supprimer les fichiers inutilisés</button></div>`
       : `<p class="muted" style="margin:0">Aucun fichier inutilisé : tout est propre.</p>`}</section>
@@ -243,6 +264,8 @@ function admFichiers(){
       <p class="muted" style="margin:0;font-size:.82rem">Astuce : pour les vidéos et les gros fichiers, utilise plutôt un lien OneDrive.</p></section>`;
 }
 async function purgerFichiers(){
+  /* juste avant d'effacer, tout est relu dans la base : seuls les fichiers inutilisés MAINTENANT sont supprimés */
+  const F = await chargerFichiers(true); if (F.err) throw new Error("la liste des fichiers n'a pas pu être relue (" + F.err + "). Rien n'a été supprimé.");
   const A = analyseFichiers(), par = {};
   A.orphelins.filter(x => !estPrive(x)).forEach(x => (par[x.bucket] = par[x.bucket] || []).push(x.chemin));
   for (const b of Object.keys(par)) for (let i = 0; i < par[b].length; i += 100) { const { error } = await sb.storage.from(b).remove(par[b].slice(i, i + 100)); if (error) throw error; }
@@ -270,15 +293,10 @@ function admSauvegarde(){
 }
 /* Tables sauvegardées : tout le contenu du site (24 tables). Exclues exprès, pour que le fichier ne contienne aucun secret : clés d'envoi des notifications et des rappels (pp_push_cles, pp_rappels_cle), abonnements des appareils, sessions ouvertes, journal des envois, copies automatiques (sauvegardes). */
 const TABLES_SAUVEGARDE = ["reglages", "classes", "themes", "supports", "devoirs", "quiz", "quiz_solutions", "inscriptions", "annonces", "commentaires", "commentaires_devoirs", "commentaires_prives", "rendus", "corrections", "resultats_quiz", "profiles", "copies", "notes_perso", "flashcards", "messages_urgents", "demandes_materiel", "rdv_series", "rdv_creneaux", "rdv_reservations", "corbeille"];
-/* lit une table entière, 1000 lignes à la fois (limite de Supabase) */
+/* lit une table entière, par paquets, dans l'ordre de sa clé et avec vérification du total (lireTable, 01-core.js) */
 async function lireTableComplete(t){
-  const tout = [];
-  for (let deb = 0; ; deb += 1000) {
-    const r = await sb.from(t).select("*").range(deb, deb + 999);
-    if (r.error) return { erreur: r.error.message };
-    tout.push(...r.data);
-    if (r.data.length < 1000) return tout;
-  }
+  const r = await lireTable(t);
+  return r.error ? { erreur: r.error.message } : r.data;
 }
 async function sauvegarder(){
   const out = { site: "PhysiquePro", exporte_le: now().toISOString(), tables: {} };

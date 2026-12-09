@@ -202,7 +202,7 @@ function blocRappels(){
 
 /* ---------------------------------------------------------------- 6. Rendez-vous */
 async function chargerRdv(){
-  const [s, c, r, p] = await Promise.all([sb.from("rdv_series").select("*").order("cree_le", { ascending: false }), sb.from("rdv_creneaux").select("*").order("debut"), sb.from("rdv_reservations").select("*"), sb.rpc("pp_places")]);
+  const [s, c, r, p] = await Promise.all([lireTable("rdv_series", "*", q => q.order("cree_le", { ascending: false })), lireTable("rdv_creneaux", "*", q => q.order("debut")), lireTable("rdv_reservations"), lireFonction("pp_places", ["creneau_id"])]);
   S.rdv = { series: s.error ? [] : s.data, creneaux: c.error ? [] : c.data, resa: r.error ? [] : r.data, places: {} };
   (p.data || []).forEach(x => S.rdv.places[x.creneau_id] = x.pris);
   S.rdvOk = !s.error;

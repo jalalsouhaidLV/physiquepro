@@ -171,7 +171,7 @@ document.addEventListener("click", async e => {
     case "admreset": S.adm = null; render(); return;
     case "admdefaut": S.adm = { prof: { nom: CFG.prof.nom, titre: CFG.prof.titre }, liensUtiles: clone(CFG.liensUtiles), outils: clone(CFG.outils), remarques: R().remarques.join("\n"), busy: false, err: "", modif: true }; render(); return;
     case "admfichiers": S.fich = null; render(); return;
-    case "purge": S.modal = {kind:"confirm", action:"purge", ok:"Supprimer", titre:"Supprimer les fichiers inutilisés ?", texte:"Ces fichiers ne sont reliés à aucun devoir, documentation, annonce ou travail rendu. Leur suppression est définitive."}; render(); return;
+    case "purge": S.modal = {kind:"confirm", action:"purge", ok:"Supprimer", titre:"Supprimer les fichiers inutilisés ?", texte:"Ces fichiers ne sont reliés à aucun devoir, questionnaire, documentation, annonce, travail rendu ou correction. Leur suppression est définitive."}; render(); return;
     case "backup": S.backupBusy = true; render(); try { const r = await sauvegarder(); toast(r.erreurs.length ? "Sauvegarde incomplète : " + r.erreurs.join(", ") : r.od ? "Sauvegarde téléchargée et copiée dans OneDrive" : "Sauvegarde téléchargée"); } catch (err) { toast("Sauvegarde impossible : " + (err.message || err)); } S.backupBusy = false; render(); return;
     case "exportnotes": try { await exporterNotes(a.dataset.c); } catch (err) { toast("Export impossible : " + (err.message || err)); } return;
     case "exporteleves": exporterEleves(); return;
@@ -338,10 +338,16 @@ document.addEventListener("click", async e => {
       try { const l = await dossiersOrphelins(); if (!l.length) { toast("Aucun dossier de cours supprimé dans OneDrive ✓"); return; }
         S.modal = {kind:"confirm", action:"odorphelins", ids:l.map(x => x.id), ok:"Mettre à la corbeille", titre:"Supprimer " + l.length + " dossier" + (l.length > 1 ? "s" : "") + " de cours supprimé" + (l.length > 1 ? "s" : "") + " ?", texte:"Dossiers trouvés dans OneDrive sans cours correspondant : " + l.map(x => "« " + x.name + " »").join(", ") + ". Ils partent avec tout leur contenu dans la corbeille de ton OneDrive (récupérables pendant 93 jours)."}; render();
       } catch (er) { toast("OneDrive : " + (er.message || er)); } return; }
-    case "odmenage": { e.preventDefault(); if (copiesEnCours) { toast("Copies élèves en cours de préparation, réessaie dans une minute."); return; }
+    case "odmenage": { e.preventDefault(); const occupe = "Copies élèves en cours de préparation, réessaie dans une minute."; if (copiesEnCours) { toast(occupe); return; }
       toast("Ménage des anciennes versions…"); S.menageCopiesN = 0; S.menageOrigN = 0;
-      try { await jetonGraph(true); await genererCopies(true, true, true); const a = S.menageCopiesN || 0, b = S.menageOrigN || 0;
-        toast(a || b ? [a ? a + " ancienne" + (a > 1 ? "s copies" : " copie") : "", b ? b + " ancienne" + (b > 1 ? "s versions" : " version") + " de documents" : ""].filter(Boolean).join(" et ") + " à la corbeille OneDrive ✓" : "Rien à ranger : une copie par élève et par fichier ✓");
+      /* le ménage supprime : il part d'abord de listes relues à l'instant (devoirs, documentations, copies),
+         et il dit franchement quand il n'a pas pu aller au bout (audit du 09/12/2026, point 1) */
+      try { await jetonGraph(true); await rafraichir();
+        if (S.copiesKo) throw new Error("la liste des copies n'a pas pu être relue. Rien n'a été rangé, réessaie dans un instant.");
+        if (await genererCopies(true, true, true) === false) { toast(occupe); return; }
+        const a = S.menageCopiesN || 0, b = S.menageOrigN || 0;
+        const bilan = a || b ? [a ? a + " ancienne" + (a > 1 ? "s copies" : " copie") : "", b ? b + " ancienne" + (b > 1 ? "s versions" : " version") + " de documents" : ""].filter(Boolean).join(" et ") + " à la corbeille OneDrive ✓" : "";
+        toast(S.menageKo ? (bilan ? bilan + " " : "") + "Ménage incomplet : " + S.menageKo + ". Rien d'autre n'a été supprimé, réessaie dans un instant." : bilan || "Rien à ranger : une copie par élève et par fichier ✓");
         render(); } catch (er) { toast("OneDrive : " + (er.message || er)); } return; }
     case "odranger": e.preventDefault(); toast("Rangement des dossiers OneDrive…"); await rangerDossiersClasses(); return;
     case "odconf": e.preventDefault(); toast("Vérification de la confidentialité OneDrive…"); await synchroPartages(false, true); await rafraichir(); render(); return;

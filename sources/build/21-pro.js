@@ -353,7 +353,7 @@ let sauvegardeLancee = false;
 function sauvegardeAuto(){ if (!S.prof || sauvegardeLancee) return; sauvegardeLancee = true; sb.rpc("pp_sauvegarde", { p_forcer: false }).then(() => {}, () => {}); }
 const NOMS_TABLES = { themes: "Thème", supports: "Documentation", devoirs: "Devoir", quiz: "Questionnaire", annonces: "Annonce", commentaires: "Commentaire", rendus: "Travail rendu", corrections: "Correction", resultats_quiz: "Résultat de questionnaire", quiz_solutions: "Solutions", flashcards: "Flashcard" };
 async function chargerCorbeille(){
-  const [c, s] = await Promise.all([sb.from("corbeille").select("id, lot, table_nom, ligne, supprime_le, restaure_le").is("restaure_le", null).order("supprime_le", { ascending: false }).limit(800), sb.from("sauvegardes").select("id, cree_le, taille").order("cree_le", { ascending: false })]);
+  const [c, s] = await Promise.all([sb.from("corbeille").select("id, lot, table_nom, ligne, supprime_le, restaure_le").is("restaure_le", null).order("supprime_le", { ascending: false }).limit(800), lireTable("sauvegardes", "id, cree_le, taille", q => q.order("cree_le", { ascending: false }))]);
   S.corb = { lignes: c.error ? [] : c.data, sauv: s.error ? [] : s.data, err: c.error && c.error.message };
 }
 VUES_PRO.corbeille = function(){
@@ -593,7 +593,7 @@ new MutationObserver(() => { if (document.getElementById("cbCanvas") && !documen
 
 /* ---------- #14 Révisions : flashcards par chapitre (thème), mode « révision » ---------- */
 const FC = { cours: {}, rev: null };
-async function chargerFlash(cid, force){ if (FC.cours[cid] && !force) return FC.cours[cid]; const [r] = await Promise.all([sb.from("flashcards").select("*").eq("classe_id", cid).order("ordre").order("id"), chargerClasse(cid)]); FC.cours[cid] = r.error ? { err: r.error.message, l: [] } : { l: r.data }; return FC.cours[cid]; }
+async function chargerFlash(cid, force){ if (FC.cours[cid] && !force) return FC.cours[cid]; const [r] = await Promise.all([lireTable("flashcards", "*", x => x.eq("classe_id", cid).order("ordre")), chargerClasse(cid)]); FC.cours[cid] = r.error ? { err: r.error.message, l: [] } : { l: r.data }; return FC.cours[cid]; }
 const scoresFC = () => { try { return JSON.parse(localStorage.getItem("pp_fc_" + (S.user && S.user.id)) || "{}"); } catch (_) { return {}; } };
 const memoScore = (id, ok) => { const s = scoresFC(); const v = s[id] || { ok: 0, ko: 0 }; ok ? v.ok++ : v.ko++; v.d = Date.now(); s[id] = v; try { localStorage.setItem("pp_fc_" + S.user.id, JSON.stringify(s)); } catch (_) {} };
 VUES_PRO.revisions = function(r){

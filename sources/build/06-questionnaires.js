@@ -3,7 +3,7 @@ async function chargerResultatsQuiz(q, force){
   S.qr = S.qr || {};
   if (S.qr[q.id] && !force) return S.qr[q.id];
   const [r1, r2] = await Promise.all([
-    sb.from("resultats_quiz").select("eleve, reponses, score, sur, fait_le").eq("quiz_id", q.id),
+    lireTable("resultats_quiz", "eleve, reponses, score, sur, fait_le", x => x.eq("quiz_id", q.id)),
     sb.from("quiz_solutions").select("bonnes").eq("quiz_id", q.id).maybeSingle()
   ]);
   return S.qr[q.id] = { res: r1.data || [], bonnes: (r2.data && r2.data.bonnes) || [] };

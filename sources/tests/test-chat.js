@@ -7,7 +7,9 @@
        conversation privée avec le prof (message oral, fichier effacé après 60 jours),
        jamais la conversation privée d'un autre élève ;
      - élève la nuit (22 h à Beyrouth) : saisie fermée, lecture possible ;
-     - prof : liste des élèves, conversation privée, effacement d'un message en 2 gestes.
+     - prof : liste des élèves, conversation privée, effacement d'un message en 2 gestes ;
+     - prof sur petit téléphone : l'onglet « Discussion » reste entier quand sa pastille grossit après l'affichage,
+       et la barre des onglets ne revient pas toute seule pendant qu'on la fait défiler.
    Lancer depuis la racine du dépôt : node sources/tests/test-chat.js [--captures]
    ===================================================================== */
 "use strict";
@@ -19,7 +21,7 @@ let ok = 0; const erreurs = [];
 const verifier = (cond, quoi) => { if (cond) ok++; else erreurs.push(quoi); };
 
 async function ouvrir(nav, base, role, opts = {}) {
-  const ctx = await nav.newContext({ serviceWorkers: "block", locale: "fr-FR", ...(opts.tel ? devices["iPhone 13"] : { viewport: { width: 1280, height: 860 } }) });
+  const ctx = await nav.newContext({ serviceWorkers: "block", locale: "fr-FR", ...(opts.tel ? devices["iPhone 13"] : opts.petit ? { viewport: { width: 320, height: 640 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: devices["Pixel 7"].userAgent } : { viewport: { width: 1280, height: 860 } }) });
   await ctx.addInitScript(r => { window.__PP_ROLE = r; }, role);
   const page = await ctx.newPage();
   if (opts.heure) await page.clock.setFixedTime(new Date(opts.heure));
@@ -137,6 +139,31 @@ const capture = async (page, nom) => { if (CAPTURES) { fs.mkdirSync(DOSSIER, { r
       verifier(reste.every(x => x == null), "prof : des conversations privées choisies restent dans la base");
       verifier(reste.length >= 3, "prof : le chat de la classe a été effacé avec les conversations privées");
       verifier(!(await page.$('[data-act="chatsel"]')), "prof : la sélection reste ouverte après l'effacement");
+      await ctx.close(); }
+    /* ---------- barre des onglets du cours, prof sur petit téléphone (320 px) : l'onglet ouvert reste ENTIER (09/12/2026) ----------
+       La pastille des messages non lus arrive après l'affichage et élargit l'onglet « Discussion », le dernier de la barre :
+       il restait coupé de la largeur de la pastille. Et la barre ne doit pas revenir toute seule quand rien ne change de taille. */
+    { const { ctx, page } = await ouvrir(nav, base, "prof", { petit: true, heure: jour });
+      await aller(page, "#/chat/tle");
+      const E1 = "00000000-0000-4000-8000-000000000002";
+      const barre = () => page.evaluate(() => { const sc = document.querySelector(".tabsbar .tabs"), t = sc && sc.querySelector('a[aria-selected="true"]'); if (!t) return { coupe: -1 };
+        const z = sc.getBoundingClientRect(), b = t.getBoundingClientRect(); return { coupe: Math.max(0, Math.round(b.right - z.right), Math.round(z.left - b.left)), gauche: Math.round(sc.scrollLeft), pastille: (t.querySelector(".chatn") || {}).textContent || "", onglet: Math.round(b.width), barre: Math.round(z.width) }; });
+      /* un élève écrit en privé au prof, qui lit le chat de la classe : n messages arrivent en direct */
+      const arrivent = n => page.evaluate(([n, e]) => { let recu = 0; for (let i = 0; i < n; i++) recu += window.__PP_BOUCHON.direct("INSERT", "chat_messages", { id: 900000 + Math.floor(Math.random() * 1e9), classe_id: "tle", eleve: e, auteur: e, auteur_nom: "Élève Test", de_prof: false, texte: "message en direct " + i, cree_le: new Date().toISOString() }); return recu; }, [n, E1]);
+      const a = await barre();
+      verifier(a.coupe === 0, "prof, petit téléphone : onglet Discussion coupé de " + a.coupe + " px à l'ouverture");
+      verifier(a.onglet > 0 && a.onglet < a.barre, "prof, petit téléphone : l'onglet Discussion (" + a.onglet + " px) ne tient pas dans la barre (" + a.barre + " px)");
+      verifier((await arrivent(120)) === 120, "prof, petit téléphone : les messages en direct ne sont pas reçus par la page");
+      await page.waitForTimeout(400);
+      const b = await barre();
+      verifier(b.pastille === "99+" && b.onglet > a.onglet, "prof, petit téléphone : la pastille de l'onglet Discussion n'a pas grossi (« " + b.pastille + " », " + a.onglet + " puis " + b.onglet + " px)");
+      verifier(b.coupe === 0, "prof, petit téléphone : onglet Discussion coupé de " + b.coupe + " px quand sa pastille grossit après l'affichage");
+      /* le prof fait défiler la barre vers le premier onglet ; un message arrive, la pastille reste « 99+ » : la barre ne bouge pas */
+      await page.evaluate(() => { document.querySelector(".tabsbar .tabs").scrollLeft = 0; });
+      await page.waitForTimeout(300);
+      await arrivent(1); await page.waitForTimeout(400);
+      const c = await barre();
+      verifier(c.gauche === 0 && c.coupe > 0, "prof, petit téléphone : la barre des onglets est revenue toute seule pendant qu'on la faisait défiler (position " + c.gauche + ")");
       await ctx.close(); }
     /* élève : aucun bouton pour effacer une conversation */
     { const { ctx, page } = await ouvrir(nav, base, "eleve", { heure: jour });

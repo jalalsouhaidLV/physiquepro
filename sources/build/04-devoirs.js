@@ -3,7 +3,7 @@ const cpKey = (did, email) => did + "|" + email;
 async function chargerCP(did, email, force){
   const k = cpKey(did, email); S.cp = S.cp || {};
   if (S.cp[k] && !force) return S.cp[k];
-  const { data, error } = await sb.from("commentaires_prives").select("*").eq("devoir_id", did).eq("eleve_email", email).order("cree_le");
+  const { data, error } = await lireTable("commentaires_prives", "*", x => x.eq("devoir_id", did).eq("eleve_email", email).order("cree_le"));
   return S.cp[k] = error ? [] : data;
 }
 function vCP(did, email){

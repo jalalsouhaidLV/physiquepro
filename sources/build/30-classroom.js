@@ -66,7 +66,7 @@ APRES_RENDU.push(async () => {
 /* ---------------------------------------------------------------- 2. Commentaires de classe sous un devoir */
 async function chargerComsDevoir(did){
   S.comsDv = S.comsDv || {};
-  try { const { data, error } = await sb.from("commentaires_devoirs").select("*").eq("devoir_id", did).order("cree_le"); S.comsDv[did] = error ? [] : data || []; }
+  try { const { data, error } = await lireTable("commentaires_devoirs", "*", x => x.eq("devoir_id", did).order("cree_le")); S.comsDv[did] = error ? [] : data || []; }
   catch (_) { S.comsDv[did] = []; }
 }
 function blocComsDevoir(d, c){

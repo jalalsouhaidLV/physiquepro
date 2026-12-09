@@ -89,7 +89,7 @@ async function ouvrirAujourdhui(){
   document.body.appendChild(p);
   p.addEventListener("click", e => { if (e.target === p) p.remove(); });
   const z = p.querySelector(".sescorps");
-  const { data, error } = await sb.from("profiles").select("id, email, nom, role, derniere_visite");
+  const { data, error } = await lireTable("profiles", "id, email, nom, role, derniere_visite");
   if (!document.getElementById("jourPanel")) return;
   if (error) { z.innerHTML = `<p class="ores err">${esc(error.message)}</p>`; return; }
   const n = new Date(), minuit = Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate());

@@ -145,22 +145,85 @@ appliquerReglages();
 const route = () => { const h = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent); return {v: h[0] || "accueil", a: h[1] || null, t: h[2] || null, x: h[3] || null}; };
 const go = hash => { location.hash = hash; };
 
+/* ---------- lecture complète d'une liste (audit du 09/12/2026, point 1) ----------
+   Supabase ne renvoie jamais plus de 1000 lignes par demande (réglage « Max rows ») et ne prévient pas :
+   une liste plus longue arrivait coupée. toutLire() lit donc par paquets, dans un ordre fixe, jusqu'à la
+   dernière ligne, puis compare le nombre de lignes reçues au total annoncé par le serveur.
+     fab()  fabrique une NOUVELLE demande à chaque paquet (une demande supabase-js ne sert qu'une fois),
+            avec le total demandé ({ count: "exact" }) et un tri qui finit par la clé (ordre sans égalité) ;
+     cle    colonnes de la clé : elles disent si deux lignes reçues sont la même ;
+     max    facultatif : s'arrêter après ce nombre de lignes.
+   Réponse { data, error } comme supabase-js. Jamais de liste incomplète sans erreur.
+   Si la liste bouge pendant la lecture (ligne ajoutée, effacée ou déplacée entre deux paquets), un paquet
+   pourrait sauter une ligne ou la donner deux fois. Pour le voir à coup sûr, chaque paquet après le premier
+   redemande la DERNIÈRE ligne déjà reçue : si elle n'est plus à sa place, ou si elle a changé, tout est relu
+   (trois fois au plus, puis un message d'erreur clair plutôt qu'une liste fausse). Garantie : une ligne qui
+   existait et n'a pas changé de place pendant la lecture n'est jamais sautée ni doublée.
+   Condition : les colonnes du tri font partie des colonnes lues (vérifié par test-grandes-listes.js). */
+const PAQUET = 1000;
+async function toutLire(fab, cle, max){
+  const idDe = r => cle && cle.every(k => r[k] !== undefined) ? cle.map(k => r[k]).join("\u0001") : JSON.stringify(r);
+  for (let essai = 1; ; essai++) {
+    const lignes = [], vus = new Set(); let pos = 0, total = null, dernier = null, bouge = false;
+    for (;;) {
+      const debut = pos ? pos - 1 : 0, voulu = max ? Math.min(PAQUET, max - lignes.length + (pos ? 1 : 0)) : PAQUET;
+      const r = await fab().range(debut, debut + voulu - 1);
+      /* PGRST103 : le paquet demandé commence après la fin de la liste, elle a donc raccourci entre deux paquets */
+      if (r.error) { if (pos && r.error.code === "PGRST103") { bouge = true; break; } return { data: null, error: r.error }; }
+      let d = r.data || [];
+      total = typeof r.count === "number" ? r.count : null;
+      if (pos) { if (!d.length || JSON.stringify(d[0]) !== dernier) { bouge = true; break; } d = d.slice(1); }
+      for (const x of d) { const k = idDe(x); if (vus.has(k)) bouge = true; else { vus.add(k); lignes.push(x); } }
+      if (bouge) break;
+      pos += d.length; if (d.length) dernier = JSON.stringify(d[d.length - 1]);
+      if (!d.length || (max && lignes.length >= max)) break;
+      if (total != null && pos >= total) break;
+    }
+    if (!bouge && ((max && lignes.length >= max) || total == null || lignes.length === total)) return { data: max ? lignes.slice(0, max) : lignes, error: null };
+    if (essai >= 3) return { data: null, error: { message: "La liste a changé pendant sa lecture. Recharge la page." } };
+  }
+}
+/* clé de chaque table lue en entier : elle fixe l'ordre des paquets (toute nouvelle table lue ainsi doit y figurer) */
+const CLES = {
+  reglages: ["id"], classes: ["id"], themes: ["id"], supports: ["id"], devoirs: ["id"], quiz: ["id"], quiz_solutions: ["quiz_id"],
+  inscriptions: ["classe_id", "email"], annonces: ["id"], commentaires: ["id"], commentaires_devoirs: ["id"], commentaires_prives: ["id"],
+  rendus: ["id"], corrections: ["rendu_id"], resultats_quiz: ["quiz_id", "eleve"], profiles: ["id"], copies: ["id"], notes_perso: ["id"],
+  flashcards: ["id"], messages_urgents: ["id"], demandes_materiel: ["id"], rdv_series: ["id"], rdv_creneaux: ["id"],
+  rdv_reservations: ["serie_id", "eleve"], corbeille: ["id"], sauvegardes: ["id"], chat_messages: ["id"]
+};
+/* lit une table en entier : cols = colonnes voulues, f = filtres et tri de la demande, opt = { max, desc } (desc : clé en ordre inverse) */
+function lireTable(table, cols, f, opt){
+  const cle = CLES[table], o = opt || {};
+  if (!cle) return Promise.resolve({ data: null, error: { message: "Lecture complète : table sans clé connue (" + table + ")." } });
+  return toutLire(() => { let q = sb.from(table).select(cols || "*", { count: "exact" }); if (f) q = f(q); for (const k of cle) q = q.order(k, { ascending: !o.desc }); return q; }, cle, o.max);
+}
+/* même lecture pour une fonction de la base qui renvoie une liste.
+   Secours : si la lecture par paquets échoue, l'appel simple d'avant est refait ; sa réponse n'est acceptée que si elle
+   compte moins de PAQUET lignes (au-delà, elle pourrait être coupée : on garde l'erreur plutôt qu'une liste incomplète). */
+async function lireFonction(nom, cle, f){
+  const r = await toutLire(() => { let q = sb.rpc(nom, {}, { count: "exact" }); if (f) q = f(q); for (const k of cle) q = q.order(k); return q; }, cle);
+  if (!r.error) return r;
+  let s = null; try { s = await sb.rpc(nom); } catch (_) {}
+  return s && !s.error && Array.isArray(s.data) && s.data.length < PAQUET ? { data: s.data, error: null } : r;
+}
+
 /* ---------- chargement des données ---------- */
 async function chargerTout(){
   const reqs = [
-    sb.from("classes").select("*").order("ordre"),
-    sb.from("devoirs").select("*").order("date_limite", {ascending:true, nullsFirst:false}),
-    sb.from("rendus").select("*"),
-    sb.from("corrections").select("*"),
-    sb.from("quiz").select("*"),
-    sb.from("resultats_quiz").select("quiz_id, eleve, score, sur, fait_le")
+    lireTable("classes", "*", q => q.order("ordre")),
+    lireTable("devoirs", "*", q => q.order("date_limite", {ascending:true, nullsFirst:false})),
+    lireTable("rendus"),
+    lireTable("corrections"),
+    lireTable("quiz"),
+    lireTable("resultats_quiz", "quiz_id, eleve, score, sur, fait_le")
   ];
-  if (S.prof) reqs.push(sb.from("inscriptions").select("classe_id, email, nom"), sb.from("profiles").select("id, email, nom, role, cree_le, derniere_visite"));
+  if (S.prof) reqs.push(lireTable("inscriptions", "classe_id, email, nom"), lireTable("profiles", "id, email, nom, role, cree_le, derniere_visite"));
   const [res, reg] = await Promise.all([Promise.all(reqs), sb.from("reglages").select("data").eq("id", 1).maybeSingle()]);
   appliquerReglages(reg && !reg.error && reg.data ? reg.data.data : null);
   for (const r of res) if (r.error) throw r.error;
   [S.classes, S.devoirs, S.rendus, S.corrections, S.quiz, S.resultats] = res.slice(0, 6).map(r => r.data);
-  try { const cp = await sb.from("copies").select("*"); S.copies = cp.error ? [] : cp.data; } catch (_) { S.copies = []; }
+  /* copiesKo : la liste des copies n'a pas pu être lue (elle est alors vide dans la page, ce qui ne veut pas dire « aucune copie ») */
+  try { const cp = await lireTable("copies"); S.copiesKo = !!cp.error; S.copies = cp.error ? [] : cp.data; } catch (_) { S.copies = []; S.copiesKo = true; }
   await chargerUrgents();
   /* étape 48 : vérifier (et réparer sans rien demander) l'abonnement aux notifications de cet appareil à chaque ouverture */
   if (!S.pushVerifie && typeof majEtatPush === "function") setTimeout(() => { majEtatPush().catch(() => {}); }, 2500);
@@ -173,15 +236,15 @@ async function chargerTout(){
 async function chargerClasse(id, force){
   if (S.cache[id] && !force) return S.cache[id];
   const [th, su, ins, an] = await Promise.all([
-    sb.from("themes").select("*").eq("classe_id", id).order("ordre"),
-    sb.from("supports").select("*").eq("classe_id", id).order("publie_le", {ascending:false}),
-    sb.from("inscriptions").select("email, nom").eq("classe_id", id).order("nom"),
-    sb.from("annonces").select("*").eq("classe_id", id).order("cree_le", {ascending:false})
+    lireTable("themes", "*", q => q.eq("classe_id", id).order("ordre")),
+    lireTable("supports", "*", q => q.eq("classe_id", id).order("publie_le", {ascending:false})),
+    lireTable("inscriptions", "email, nom", q => q.eq("classe_id", id).order("nom")),
+    lireTable("annonces", "*", q => q.eq("classe_id", id).order("cree_le", {ascending:false}))
   ]);
   for (const r of [th, su, ins]) if (r.error) throw r.error;
   const annonces = an.error ? [] : an.data;
   let coms = [];
-  if (annonces.length) { const r = await sb.from("commentaires").select("*").in("annonce_id", annonces.map(a => a.id)).order("cree_le"); if (!r.error) coms = r.data; }
+  if (annonces.length) { const r = await lireTable("commentaires", "*", q => q.in("annonce_id", annonces.map(a => a.id)).order("cree_le")); if (!r.error) coms = r.data; }
   return S.cache[id] = { themes: th.data, supports: su.data, eleves: ins.data, annonces, coms };
 }
 async function rafraichir(classe){ if (classe) delete S.cache[classe]; else S.cache = {}; await chargerTout(); }
@@ -759,7 +822,7 @@ const cpKey = (did, email) => did + "|" + email;
 async function chargerCP(did, email, force){
   const k = cpKey(did, email); S.cp = S.cp || {};
   if (S.cp[k] && !force) return S.cp[k];
-  const { data, error } = await sb.from("commentaires_prives").select("*").eq("devoir_id", did).eq("eleve_email", email).order("cree_le");
+  const { data, error } = await lireTable("commentaires_prives", "*", x => x.eq("devoir_id", did).eq("eleve_email", email).order("cree_le"));
   return S.cp[k] = error ? [] : data;
 }
 function vCP(did, email){
@@ -1251,7 +1314,7 @@ async function chargerResultatsQuiz(q, force){
   S.qr = S.qr || {};
   if (S.qr[q.id] && !force) return S.qr[q.id];
   const [r1, r2] = await Promise.all([
-    sb.from("resultats_quiz").select("eleve, reponses, score, sur, fait_le").eq("quiz_id", q.id),
+    lireTable("resultats_quiz", "eleve, reponses, score, sur, fait_le", x => x.eq("quiz_id", q.id)),
     sb.from("quiz_solutions").select("bonnes").eq("quiz_id", q.id).maybeSingle()
   ]);
   return S.qr[q.id] = { res: r1.data || [], bonnes: (r2.data && r2.data.bonnes) || [] };
@@ -1854,26 +1917,47 @@ function apercuListe(m){
 }
 
 /* ----- onglet Fichiers ----- */
+/* La liste des fichiers ET tout ce qui peut s'en servir sont relus ensemble, en entier (audit du 09/12/2026, point 1) :
+   devoirs, documentations, annonces, questionnaires (images des questions), travaux rendus, corrections (copie annotée,
+   commentaire vocal), et la corbeille du site (un élément supprimé se restaure pendant 30 jours : ses fichiers restent utiles).
+   « Fichiers inutilisés » ne s'appuie donc jamais sur une liste ancienne, coupée ou en erreur :
+   si une seule lecture échoue, rien n'est affiché et rien ne peut être supprimé. */
 async function chargerFichiers(force){
   if (S.fich && !force) return S.fich;
-  const [f, su, an] = await Promise.all([sb.rpc("pp_fichiers"), sb.from("supports").select("id, classe_id, titre, ressources"), sb.from("annonces").select("id, classe_id, ressources")]);
-  if (f.error) return S.fich = { err: f.error.message };
-  return S.fich = { fichiers: f.data || [], supports: su.data || [], annonces: an.data || [] };
+  const L = await Promise.all([lireFonction("pp_fichiers", ["bucket", "chemin"], q => q.order("cree_le", { ascending: false })),
+    lireTable("supports", "id, classe_id, theme_id, titre, ressources"), lireTable("annonces", "id, classe_id, ressources"),
+    lireTable("devoirs", "id, classe_id, titre, ressources"), lireTable("quiz", "id, classe_id, titre, questions"),
+    lireTable("rendus", "id, devoir_id, fichiers"), lireTable("corrections", "rendu_id, annotations, audio"),
+    lireTable("corbeille", "id, table_nom, ligne", q => q.is("restaure_le", null))]);
+  const ko = L.find(r => r.error);
+  if (ko) return S.fich = { err: ko.error.message };
+  const [f, su, an, dv, qz, rd, cr, cb] = L.map(r => r.data || []);
+  return S.fich = { fichiers: f, supports: su, annonces: an, devoirs: dv, quiz: qz, rendus: rd, corrections: cr, corbeille: cb };
 }
+/* en quittant l'onglet, la liste est oubliée : elle est relue à chaque retour (même principe que la corbeille) */
+window.addEventListener("hashchange", () => { const r = route(); if (!(r.v === "admin" && r.a === "fichiers")) S.fich = null; });
 /* fichiers privés du professeur (calendrier dynamique…) : jamais considérés comme inutilisés */
 const estPrive = x => (x.bucket === "documents" && /^prof\//.test(x.chemin)) || (x.bucket === "rendus" && /\/question-/.test(x.chemin));   /* photos jointes aux questions privées (étape 39) */
 function analyseFichiers(){
   const F = S.fich, refs = new Map(), heure = new Date(now() - 3600e3);
   const ajoute = (list, k, lib) => (list || []).forEach(o => (o.ressources || []).forEach(x => x.path && refs.set(x.path, { k, o, lib: lib(o) })));
-  ajoute(S.devoirs, "devoir", o => "Devoir · " + o.titre); ajoute(F.supports, "support", o => "Documentation · " + o.titre); ajoute(F.annonces, "annonce", o => "Annonce du flux");
-  const rendusRefs = new Set(S.rendus.flatMap(r => (r.fichiers || []).map(x => x.chemin)).filter(Boolean));
+  ajoute(F.devoirs, "devoir", o => "Devoir · " + o.titre); ajoute(F.supports, "support", o => "Documentation · " + o.titre); ajoute(F.annonces, "annonce", o => "Annonce du flux");
+  /* images des questions d'un questionnaire : elles sont dans le même dossier que les documents */
+  F.quiz.forEach(o => (Array.isArray(o.questions) ? o.questions : []).forEach(x => { if (x && x.img) refs.set(x.img, { k: "quiz", o, lib: "Questionnaire · " + o.titre }); }));
+  /* travaux des élèves, et fichiers déposés par le prof avec une correction (copie annotée, commentaire vocal) quand OneDrive n'est pas utilisé */
+  const rendusRefs = new Set(F.rendus.flatMap(r => (Array.isArray(r.fichiers) ? r.fichiers : []).map(x => x && x.chemin)).filter(Boolean));
+  F.corrections.forEach(c => [c.annotations, c.audio].forEach(l => (Array.isArray(l) ? l : []).forEach(x => { if (x && x.chemin) rendusRefs.add(x.chemin); })));
+  /* filet de sécurité : un chemin de fichier écrit n'importe où dans ces lignes, ou dans un élément de la corbeille du site,
+     compte comme utilisé (même dans un champ que les lignes ci-dessus ne connaissent pas) */
+  const cites = new Set(), note = v => { if (typeof v === "string") cites.add(v); else if (v && typeof v === "object") (Array.isArray(v) ? v : Object.values(v)).forEach(note); };
+  [F.devoirs, F.supports, F.annonces, F.quiz, F.rendus, F.corrections, F.corbeille].forEach(note);
   const parClasse = {}, orphelins = [];
-  const devoirClasse = id => (S.devoirs.find(d => String(d.id) === id) || {}).classe_id;
+  const devoirClasse = id => (F.devoirs.find(d => String(d.id) === id) || {}).classe_id;
   F.fichiers.forEach(x => {
     const seg = x.chemin.split("/")[0], cid = x.bucket === "documents" ? seg : devoirClasse(seg) || "?";
     const P = parClasse[cid] = parClasse[cid] || { docs: 0, docsT: 0, rendus: 0, rendusT: 0 };
     if (x.bucket === "documents") { P.docs++; P.docsT += x.taille; } else { P.rendus++; P.rendusT += x.taille; }
-    const utilise = x.bucket === "documents" ? refs.has(x.chemin) : rendusRefs.has(x.chemin);
+    const utilise = (x.bucket === "documents" ? refs.has(x.chemin) : rendusRefs.has(x.chemin)) || cites.has(x.chemin);
     if (!utilise && !estPrive(x) && D(x.cree_le) < heure) orphelins.push(x);
   });
   return { refs, parClasse, orphelins, total: F.fichiers.reduce((a, x) => a + x.taille, 0) };
@@ -1895,7 +1979,7 @@ function admFichiers(){
       ${Object.entries(A.parClasse).sort((a, b) => (b[1].docsT + b[1].rendusT) - (a[1].docsT + a[1].rendusT)).map(([id, P]) => `<tr><td class="first">${esc(nomC(id))}</td><td>${P.docs} · ${taille(P.docsT)}</td><td>${P.rendus} · ${taille(P.rendusT)}</td><td><b>${taille(P.docsT + P.rendusT)}</b></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Aucun fichier.</td></tr>`}
       </tbody></table></div></section>
     <section class="edcard"><h2>${icon("trash")} Fichiers inutilisés</h2>
-      ${A.orphelins.length ? `<p style="margin:0">${A.orphelins.length} fichier${A.orphelins.length > 1 ? "s" : ""} ne ${A.orphelins.length > 1 ? "sont" : "est"} plus utilisé${A.orphelins.length > 1 ? "s" : ""} par aucun devoir, documentation, annonce ou travail rendu (${taille(A.orphelins.reduce((a, x) => a + x.taille, 0))}).</p>
+      ${A.orphelins.length ? `<p style="margin:0">${A.orphelins.length} fichier${A.orphelins.length > 1 ? "s" : ""} ${A.orphelins.length > 1 ? "ne sont" : "n'est"} plus utilisé${A.orphelins.length > 1 ? "s" : ""} par aucun devoir, questionnaire, documentation, annonce, travail rendu ou correction (${taille(A.orphelins.reduce((a, x) => a + x.taille, 0))}).</p>
         <ul class="files">${A.orphelins.slice(0, 15).map(x => `<li><a href="#" data-act="openfile" data-bucket="${esc(x.bucket)}" data-path="${esc(x.chemin)}">${icon("file")} ${esc(x.chemin.split("/").pop().replace(/^\d+-/, ""))}</a><span class="mono muted">${taille(x.taille)}</span></li>`).join("")}</ul>
         <div><button class="btn danger sm" data-act="purge">${icon("trash")} Supprimer les fichiers inutilisés</button></div>`
       : `<p class="muted" style="margin:0">Aucun fichier inutilisé : tout est propre.</p>`}</section>
@@ -1904,6 +1988,8 @@ function admFichiers(){
       <p class="muted" style="margin:0;font-size:.82rem">Astuce : pour les vidéos et les gros fichiers, utilise plutôt un lien OneDrive.</p></section>`;
 }
 async function purgerFichiers(){
+  /* juste avant d'effacer, tout est relu dans la base : seuls les fichiers inutilisés MAINTENANT sont supprimés */
+  const F = await chargerFichiers(true); if (F.err) throw new Error("la liste des fichiers n'a pas pu être relue (" + F.err + "). Rien n'a été supprimé.");
   const A = analyseFichiers(), par = {};
   A.orphelins.filter(x => !estPrive(x)).forEach(x => (par[x.bucket] = par[x.bucket] || []).push(x.chemin));
   for (const b of Object.keys(par)) for (let i = 0; i < par[b].length; i += 100) { const { error } = await sb.storage.from(b).remove(par[b].slice(i, i + 100)); if (error) throw error; }
@@ -1931,15 +2017,10 @@ function admSauvegarde(){
 }
 /* Tables sauvegardées : tout le contenu du site (24 tables). Exclues exprès, pour que le fichier ne contienne aucun secret : clés d'envoi des notifications et des rappels (pp_push_cles, pp_rappels_cle), abonnements des appareils, sessions ouvertes, journal des envois, copies automatiques (sauvegardes). */
 const TABLES_SAUVEGARDE = ["reglages", "classes", "themes", "supports", "devoirs", "quiz", "quiz_solutions", "inscriptions", "annonces", "commentaires", "commentaires_devoirs", "commentaires_prives", "rendus", "corrections", "resultats_quiz", "profiles", "copies", "notes_perso", "flashcards", "messages_urgents", "demandes_materiel", "rdv_series", "rdv_creneaux", "rdv_reservations", "corbeille"];
-/* lit une table entière, 1000 lignes à la fois (limite de Supabase) */
+/* lit une table entière, par paquets, dans l'ordre de sa clé et avec vérification du total (lireTable, 01-core.js) */
 async function lireTableComplete(t){
-  const tout = [];
-  for (let deb = 0; ; deb += 1000) {
-    const r = await sb.from(t).select("*").range(deb, deb + 999);
-    if (r.error) return { erreur: r.error.message };
-    tout.push(...r.data);
-    if (r.data.length < 1000) return tout;
-  }
+  const r = await lireTable(t);
+  return r.error ? { erreur: r.error.message } : r.data;
 }
 async function sauvegarder(){
   const out = { site: "PhysiquePro", exporte_le: now().toISOString(), tables: {} };
@@ -2515,10 +2596,13 @@ async function odPut(ch, fichier, scopes){
       if (fin === fichier.size) { try { item = await r.json(); } catch (_) { item = null; } }
     }
   }
-  /* réponse incomplète de Microsoft : on relit le fichier par son chemin */
+  /* réponse incomplète de Microsoft : on relit le fichier par son chemin.
+     « relu » : ce n'est alors pas forcément le fichier qu'on vient d'envoyer (si un fichier du même nom existait,
+     le nôtre a reçu un autre nom) ; retirerDepot() ne supprime jamais un fichier relu ainsi. */
   if (!item || !item.id) {
     await new Promise(ok => setTimeout(ok, 1500));
     item = await graph("/me/drive/root:/" + ch, {}, true, scopes);
+    if (item) item.relu = true;
   }
   if (!item || !item.id) throw new Error("OneDrive n'a pas confirmé l'envoi du fichier");
   return item;
@@ -2748,7 +2832,10 @@ async function menageCopies(lots, inscrits){
     const actuels = new Map(officeDe(l.o).map(r => [nomOD(r.label || "document"), r.od.id]));
     const el = new Set(elevesDuDevoir(l.o, inscrits(l.o.classe_id)).map(e => e.email));
     const groupes = new Map();
-    for (const x of S.copies || []) if (x.objet === l.objet && String(x.objet_id) === String(l.o.id)) { const k = x.eleve_email + "|" + x.nom; if (!groupes.has(k)) groupes.set(k, []); groupes.get(k).push(x); }
+    /* une même ligne ne compte qu'une fois : rangée deux fois dans la liste de la page, elle passerait pour une copie en trop
+       et le fichier de l'élève partirait à la corbeille (garde-fou du 09/12/2026) */
+    const vues = new Set();
+    for (const x of S.copies || []) if (x.objet === l.objet && String(x.objet_id) === String(l.o.id) && !vues.has(x.id)) { vues.add(x.id); const k = x.eleve_email + "|" + x.nom; if (!groupes.has(k)) groupes.set(k, []); groupes.get(k).push(x); }
     for (const g of groupes.values()) {
       const cur = actuels.get(g[0].nom), inscrit = el.has(g[0].eleve_email);
       if (g.length === 1 && inscrit && cur && g[0].source === cur) continue; /* cas normal : rien à faire */
@@ -2758,7 +2845,8 @@ async function menageCopies(lots, inscrits){
         const garde = ecrites[0] || (inscrit && cur ? g.find(x => x.source === cur && infos.get(x.id).existe) : null) || null;
         for (const x of g) {
           if (x === garde) continue;
-          if (infos.get(x.id).existe) await graph("/me/drive/items/" + encodeURIComponent(x.od_id), { method: "DELETE" }, false);
+          /* le fichier de la copie gardée ne part jamais à la corbeille, même si une autre ligne le désigne aussi */
+          if (infos.get(x.id).existe && !(garde && x.od_id === garde.od_id)) await graph("/me/drive/items/" + encodeURIComponent(x.od_id), { method: "DELETE" }, false);
           const { error } = await sb.from("copies").delete().eq("id", x.id); if (error) throw error;
           S.copies = S.copies.filter(y => y.id !== x.id); n++;
         }
@@ -2777,9 +2865,13 @@ const baseOD = n => String(n || "").toLowerCase().replace(/ \d+(\.[^.]+)$/, "$1"
 async function menageOriginaux(force){
   let dernier = 0; try { dernier = Number(localStorage.getItem("pp_menage_orig") || 0); } catch (_) {}
   if (!force && Date.now() - dernier < 6 * 3600e3) return 0;
-  const tous = [...S.devoirs.map(d => ({ o: d }))];
-  for (const c of S.classes) { const data = S.cache[c.id] || await chargerClasse(c.id);
-    (data.supports || []).forEach(sp => tous.push({ o: sp })); (data.annonces || []).forEach(a => tous.push({ o: a, annonce: true })); }
+  /* avant de mettre un fichier à la corbeille OneDrive, tout ce qui peut l'utiliser est relu dans la base, en entier
+     (audit du 09/12/2026, point 1) : la page peut être ouverte depuis des heures, et un document a pu être remplacé
+     depuis un autre appareil. Si une seule lecture échoue, on ne touche à rien. */
+  const [dv, su, an] = await Promise.all([lireTable("devoirs", "id, classe_id, theme_id, titre, ressources"), lireTable("supports", "id, classe_id, theme_id, titre, ressources"), lireTable("annonces", "id, classe_id, ressources")]);
+  for (const r of [dv, su, an]) if (r.error) throw r.error;
+  for (const c of S.classes) if (!S.cache[c.id]) await chargerClasse(c.id);        /* noms des thèmes : ils donnent le chemin des dossiers */
+  const tous = [...dv.data.map(o => ({ o })), ...su.data.map(o => ({ o })), ...an.data.map(o => ({ o, annonce: true }))];
   const utilises = new Set(); tous.forEach(t => (t.o.ressources || []).forEach(r => { if (r.od && r.od.id) utilises.add(r.od.id); }));
   const dossiers = new Map();
   for (const t of tous) if (!t.annonce && (t.o.ressources || []).some(r => r.od && r.od.id)) { const ch = cheminOD([OD_RACINE, ...dossierTravail(t.o.classe_id, t.o.theme_id, t.o.titre)]); dossiers.set(ch, true); }
@@ -2794,20 +2886,35 @@ async function menageOriginaux(force){
   try { localStorage.setItem("pp_menage_orig", String(Date.now())); } catch (_) {}
   return n;
 }
+/* ---------- création des copies : trois outils de sûreté (audit du 09/12/2026, point 1) ---------- */
+/* la copie d'un élève pour un fichier, demandée à la base (au plus une ligne : la base interdit les doublons) */
+const copieEnBase = t => sb.from("copies").select("*").eq("objet", t.objet).eq("objet_id", t.o.id).eq("source", t.r.od.id).eq("eleve_email", t.e.email).limit(1);
+/* range une copie dans la liste de la page, jamais deux fois (voir menageCopies) */
+function ajouterCopie(x){ if (!x) return; if (!Array.isArray(S.copies)) S.copies = []; if (!S.copies.some(y => y.id === x.id)) S.copies.push(x); }
+/* retire de OneDrive un fichier que la page vient de déposer et qui n'a pas pu devenir la copie d'un élève.
+   Deux garde-fous : le fichier doit être celui de notre envoi (pas un fichier relu par son nom), et aucune copie
+   de la base ne doit le désigner. Au moindre doute (base muette), rien n'est supprimé : un fichier en trop
+   vaut mieux qu'une copie cassée. */
+async function retirerDepot(item){
+  if (!item || !item.id || item.relu) return false;
+  const u = await sb.from("copies").select("id").eq("od_id", item.id).limit(1);
+  if (u.error || (u.data && u.data.length)) return false;
+  try { await graph("/me/drive/items/" + encodeURIComponent(item.id), { method: "DELETE" }, false); return true; } catch (_) { return false; }
+}
 async function genererCopies(silencieux, menageSeul, forceOrig){
-  if (!S.prof || !odActif() || copiesEnCours) return;
-  copiesEnCours = true;
+  if (!S.prof || !odActif() || copiesEnCours) return false;   /* false : rien n'a été lancé (le bouton « Anciennes versions » le dit au prof) */
+  copiesEnCours = true; S.menageKo = "";                         /* menageKo : ce qui a empêché le ménage d'aller au bout, en clair */
   try {
     const lots = await lotsCopies(), office = officeDe;
     const faits = new Set((S.copies || []).map(x => x.objet + ":" + x.objet_id + ":" + x.source + ":" + x.eleve_email));
     /* liste des élèves relue à chaque fois : un élève ajouté au cours APRÈS la publication (par le prof ou avec le code)
-       reçoit aussi sa copie (cas de Rémi, 24/11/2026 : sans copie, il n'avait que l'original en lecture seule) */
+       reçoit aussi sa copie (cas du 24/11/2026 : sans copie, l'élève n'avait que l'original en lecture seule) */
     let frais = null;
-    if (lots.length) { const { data, error } = await sb.from("inscriptions").select("classe_id, email, nom"); if (!error && data) frais = data; }
+    if (lots.length) { const { data, error } = await lireTable("inscriptions", "classe_id, email, nom"); if (!error && data) frais = data; else S.menageKo = "la liste des élèves n'a pas pu être relue"; }
     const inscrits = cid => frais ? frais.filter(x => x.classe_id === cid) : inscritsDe(cid);
     if (frais) { await jetonGraph(!silencieux); const m = await menageCopies(lots, inscrits);
       if (m && !silencieux) toast(m + " ancienne" + (m > 1 ? "s copies mises" : " copie mise") + " à la corbeille OneDrive"); S.menageCopiesN = m;
-      try { const o = await menageOriginaux(forceOrig); S.menageOrigN = o; if (o && !silencieux) toast(o + " ancienne" + (o > 1 ? "s versions" : " version") + " de documents mise" + (o > 1 ? "s" : "") + " à la corbeille OneDrive"); } catch (e) { console.warn(e); } }
+      try { const o = await menageOriginaux(forceOrig); S.menageOrigN = o; if (o && !silencieux) toast(o + " ancienne" + (o > 1 ? "s versions" : " version") + " de documents mise" + (o > 1 ? "s" : "") + " à la corbeille OneDrive"); } catch (e) { console.warn(e); S.menageKo = "les documents des activités n'ont pas pu être vérifiés"; } }
     if (menageSeul) return;
     const faits2 = new Set((S.copies || []).map(x => x.objet + ":" + x.objet_id + ":" + x.source + ":" + x.eleve_email));
     const taches = [];
@@ -2824,25 +2931,51 @@ async function genererCopies(silencieux, menageSeul, forceOrig){
     const cache = {};
     let n = 0;
     for (const t of taches) {
+      /* juste avant de créer une copie, on demande à la base si elle n'existe pas déjà (audit du 09/12/2026, point 1) :
+         la liste gardée par la page peut être ancienne (copie créée depuis un autre appareil) ou vide (lecture en panne).
+         Si la base ne répond pas, on s'arrête : créer sans vérifier déposerait des doublons dans OneDrive. */
+      const deja = await copieEnBase(t);
+      if (deja.error) { console.warn("copies élèves : vérification impossible, rien n'est créé", deja.error); break; }
+      if (deja.data && deja.data.length) { ajouterCopie(deja.data[0]); continue; }
+      let depot = null;   /* fichier déposé dans OneDrive qui n'est pas encore la copie de l'élève dans la base */
       try {
         if (!cache[t.r.od.id]) { const it = await graph("/me/drive/items/" + encodeURIComponent(t.r.od.id), {}, false); cache[t.r.od.id] = await (await fetch(it["@microsoft.graph.downloadUrl"])).blob(); }
         const nom = nomOD(t.r.label || "document"), nomE = nomOD(t.e.nom || nomDepuisEmail(t.e.email));
-        const item = await odPut(cheminOD([OD_RACINE, ...dossierTravail(t.o.classe_id, t.o.theme_id, t.o.titre), "Copies élèves", nomE + " - " + nom]), cache[t.r.od.id]);
+        const item = depot = await odPut(cheminOD([OD_RACINE, ...dossierTravail(t.o.classe_id, t.o.theme_id, t.o.titre), "Copies élèves", nomE + " - " + nom]), cache[t.r.od.id]);
         await graph("/me/drive/items/" + item.id + "/invite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ recipients: [{ email: t.e.email }], roles: ["write"], requireSignIn: true, sendInvitation: false }) }, false);
         const row = { classe_id: t.o.classe_id, objet: t.objet, objet_id: t.o.id, source: t.r.od.id, eleve_email: t.e.email, nom, od_id: item.id, web: item.webUrl, fichier: await adresseFichier(item.id) };
-        const { data, error } = await sb.from("copies").insert(row).select().single(); if (error) throw error;
-        S.copies.push(data); n++;
+        const { data, error } = await sb.from("copies").insert(row).select().single();
+        let ligne = data;
+        if (error) {
+          /* la base n'a pas confirmé la ligne : seule une relecture dit ce qui s'est passé.
+             - la ligne existe avec NOTRE fichier : la réponse s'est perdue en route, la copie est bonne, on la garde ;
+             - elle existe avec un autre fichier : la copie a été créée au même instant depuis un autre appareil,
+               notre fichier est en trop, on le retire et on passe à l'élève suivant ;
+             - elle n'existe pas : la base a refusé, notre fichier ne sert à rien, on le retire.
+             Si la relecture échoue aussi, on ne supprime rien et on s'arrête. */
+          const v = await copieEnBase(t);
+          if (v.error) { depot = null; console.warn("copies élèves : la base ne répond plus, arrêt", error, v.error); break; }
+          ligne = (v.data || [])[0] || null;
+          if (!ligne || ligne.od_id !== item.id) { depot = null; await retirerDepot(item); }
+          if (!ligne) throw error;
+          if (ligne.od_id !== item.id) { ajouterCopie(ligne); continue; }
+        }
+        depot = null; ajouterCopie(ligne); n++;
         if (n === 1 || n % 5 === 0) toast("Copies modifiables pour les élèves : " + n + " / " + taches.length);
-      } catch (e) { console.warn("copie élève", e); if (/42P01|copies/.test(e.message || "")) break; }
+      } catch (e) {
+        /* l'envoi a réussi mais la suite a échoué (partage refusé, coupure) : le fichier déposé ne reste pas dans le dossier */
+        if (depot) await retirerDepot(depot);
+        console.warn("copie élève", e); if (/42P01|copies/.test(e.message || "")) break;
+      }
     }
     if (n) toast(n + " copie" + (n > 1 ? "s modifiables créées" : " modifiable créée") + " pour les élèves");
-  } catch (e) { if (!silencieux) toast("Copies élèves : " + (e.message || e)); }
+  } catch (e) { S.menageKo = S.menageKo || String(e.message || e); if (!silencieux) toast("Copies élèves : " + (e.message || e)); }
   finally { copiesEnCours = false; }
 }
 
 /* ---------- élève : sa copie n'existait pas encore quand la page s'est affichée ---------- */
 async function rechargerCopies(){
-  try { const { data, error } = await sb.from("copies").select("*"); if (!error && data) { const avant = (S.copies || []).length; S.copies = data; return data.length !== avant; } } catch (_) {}
+  try { const { data, error } = await lireTable("copies"); if (!error && data) { const avant = (S.copies || []).length; S.copies = data; S.copiesKo = false; return data.length !== avant; } } catch (_) {}
   return false;
 }
 async function copieAttente(a){
@@ -3698,7 +3831,7 @@ function blocRappels(){
 
 /* ---------------------------------------------------------------- 6. Rendez-vous */
 async function chargerRdv(){
-  const [s, c, r, p] = await Promise.all([sb.from("rdv_series").select("*").order("cree_le", { ascending: false }), sb.from("rdv_creneaux").select("*").order("debut"), sb.from("rdv_reservations").select("*"), sb.rpc("pp_places")]);
+  const [s, c, r, p] = await Promise.all([lireTable("rdv_series", "*", q => q.order("cree_le", { ascending: false })), lireTable("rdv_creneaux", "*", q => q.order("debut")), lireTable("rdv_reservations"), lireFonction("pp_places", ["creneau_id"])]);
   S.rdv = { series: s.error ? [] : s.data, creneaux: c.error ? [] : c.data, resa: r.error ? [] : r.data, places: {} };
   (p.data || []).forEach(x => S.rdv.places[x.creneau_id] = x.pris);
   S.rdvOk = !s.error;
@@ -4370,7 +4503,7 @@ let sauvegardeLancee = false;
 function sauvegardeAuto(){ if (!S.prof || sauvegardeLancee) return; sauvegardeLancee = true; sb.rpc("pp_sauvegarde", { p_forcer: false }).then(() => {}, () => {}); }
 const NOMS_TABLES = { themes: "Thème", supports: "Documentation", devoirs: "Devoir", quiz: "Questionnaire", annonces: "Annonce", commentaires: "Commentaire", rendus: "Travail rendu", corrections: "Correction", resultats_quiz: "Résultat de questionnaire", quiz_solutions: "Solutions", flashcards: "Flashcard" };
 async function chargerCorbeille(){
-  const [c, s] = await Promise.all([sb.from("corbeille").select("id, lot, table_nom, ligne, supprime_le, restaure_le").is("restaure_le", null).order("supprime_le", { ascending: false }).limit(800), sb.from("sauvegardes").select("id, cree_le, taille").order("cree_le", { ascending: false })]);
+  const [c, s] = await Promise.all([sb.from("corbeille").select("id, lot, table_nom, ligne, supprime_le, restaure_le").is("restaure_le", null).order("supprime_le", { ascending: false }).limit(800), lireTable("sauvegardes", "id, cree_le, taille", q => q.order("cree_le", { ascending: false }))]);
   S.corb = { lignes: c.error ? [] : c.data, sauv: s.error ? [] : s.data, err: c.error && c.error.message };
 }
 VUES_PRO.corbeille = function(){
@@ -4610,7 +4743,7 @@ new MutationObserver(() => { if (document.getElementById("cbCanvas") && !documen
 
 /* ---------- #14 Révisions : flashcards par chapitre (thème), mode « révision » ---------- */
 const FC = { cours: {}, rev: null };
-async function chargerFlash(cid, force){ if (FC.cours[cid] && !force) return FC.cours[cid]; const [r] = await Promise.all([sb.from("flashcards").select("*").eq("classe_id", cid).order("ordre").order("id"), chargerClasse(cid)]); FC.cours[cid] = r.error ? { err: r.error.message, l: [] } : { l: r.data }; return FC.cours[cid]; }
+async function chargerFlash(cid, force){ if (FC.cours[cid] && !force) return FC.cours[cid]; const [r] = await Promise.all([lireTable("flashcards", "*", x => x.eq("classe_id", cid).order("ordre")), chargerClasse(cid)]); FC.cours[cid] = r.error ? { err: r.error.message, l: [] } : { l: r.data }; return FC.cours[cid]; }
 const scoresFC = () => { try { return JSON.parse(localStorage.getItem("pp_fc_" + (S.user && S.user.id)) || "{}"); } catch (_) { return {}; } };
 const memoScore = (id, ok) => { const s = scoresFC(); const v = s[id] || { ok: 0, ko: 0 }; ok ? v.ok++ : v.ko++; v.d = Date.now(); s[id] = v; try { localStorage.setItem("pp_fc_" + S.user.id, JSON.stringify(s)); } catch (_) {} };
 VUES_PRO.revisions = function(r){
@@ -5700,7 +5833,7 @@ async function ouvrirAujourdhui(){
   document.body.appendChild(p);
   p.addEventListener("click", e => { if (e.target === p) p.remove(); });
   const z = p.querySelector(".sescorps");
-  const { data, error } = await sb.from("profiles").select("id, email, nom, role, derniere_visite");
+  const { data, error } = await lireTable("profiles", "id, email, nom, role, derniere_visite");
   if (!document.getElementById("jourPanel")) return;
   if (error) { z.innerHTML = `<p class="ores err">${esc(error.message)}</p>`; return; }
   const n = new Date(), minuit = Date.UTC(n.getUTCFullYear(), n.getUTCMonth(), n.getUTCDate());
@@ -6643,7 +6776,7 @@ APRES_RENDU.push(async () => {
 /* ---------------------------------------------------------------- 2. Commentaires de classe sous un devoir */
 async function chargerComsDevoir(did){
   S.comsDv = S.comsDv || {};
-  try { const { data, error } = await sb.from("commentaires_devoirs").select("*").eq("devoir_id", did).order("cree_le"); S.comsDv[did] = error ? [] : data || []; }
+  try { const { data, error } = await lireTable("commentaires_devoirs", "*", x => x.eq("devoir_id", did).order("cree_le")); S.comsDv[did] = error ? [] : data || []; }
   catch (_) { S.comsDv[did] = []; }
 }
 function blocComsDevoir(d, c){
@@ -8100,15 +8233,14 @@ const pastilleChat = n => n ? `<span class="chatn" aria-label="${n} non lu${n > 
 /* ---------- données ---------- */
 async function chargerNonLus(){
   if (!S.user) return;
-  try { const { data, error } = await sb.rpc("pp_chat_non_lus"); if (!error && Array.isArray(data)) CHAT.nonlus = data; } catch (_) {}
+  try { const { data, error } = await lireFonction("pp_chat_non_lus", ["classe_id", "conv"]); if (!error && Array.isArray(data)) CHAT.nonlus = data; } catch (_) {}
   majPastillesChat();
 }
 async function chargerConv(cid, conv){
   const k = cleConv(cid, conv); if (CHAT.enCours[k]) return; CHAT.enCours[k] = true;
   try {
-    let q = sb.from("chat_messages").select("*").eq("classe_id", cid);
-    q = conv === "classe" ? q.is("eleve", null) : q.eq("eleve", conv);
-    const { data, error } = await q.order("cree_le", { ascending: false }).limit(CHAT.plus[k] || 150);
+    /* les messages les plus récents d'abord ; au-delà de 1000 (« Voir les messages plus anciens »), la lecture continue par paquets */
+    const { data, error } = await lireTable("chat_messages", "*", q => (conv === "classe" ? q.eq("classe_id", cid).is("eleve", null) : q.eq("classe_id", cid).eq("eleve", conv)).order("cree_le", { ascending: false }), { max: CHAT.plus[k] || 150, desc: true });
     if (error) throw error;
     CHAT.msgs[k] = (data || []).reverse(); CHAT.charge[k] = true;
     await urlsChat(CHAT.msgs[k]);
@@ -8166,6 +8298,7 @@ function majPastillesChat(){
     const [cid, conv] = el.dataset.chatbadge.split("|"), n = cid === "*" ? nonLusTous() : conv === "prives" ? nonLusPrives(cid) : conv ? nonLus(cid, conv) : nonLus(cid);
     const b = el.querySelector(".chatn"); if (!n) { if (b) b.remove(); } else if (b) b.textContent = n > 99 ? "99+" : n; else el.insertAdjacentHTML("beforeend", pastilleChat(n));
   });
+  if (typeof ResizeObserver !== "function") montrerOngletActif();   /* très ancien navigateur : pas de veille des tailles (voir montrerOngletActif) */
 }
 function majListeChat(enBas){
   const box = document.getElementById("chatListe"); if (!box) return;
@@ -8414,7 +8547,7 @@ ACTIONS_PLUS.chatsupprok = async (a, e) => {
    Effacé pour tout le monde : messages et fichiers. La règle chat_prof (script 51) le permet déjà au prof seul. */
 async function effacerConvs(cid, uids){
   uids = [...new Set(uids)].filter(Boolean); if (!S.prof || !cid || !uids.length) return 0;
-  const { data, error: e1 } = await sb.from("chat_messages").select("id,fichier_chemin").eq("classe_id", cid).in("eleve", uids).limit(20000);
+  const { data, error: e1 } = await lireTable("chat_messages", "id,fichier_chemin", q => q.eq("classe_id", cid).in("eleve", uids));
   if (e1) throw e1;
   const fich = (data || []).map(m => m.fichier_chemin).filter(Boolean);
   const { error } = await sb.from("chat_messages").delete().eq("classe_id", cid).in("eleve", uids);
@@ -8440,11 +8573,23 @@ ACTIONS_PLUS.chateffok = async (a, e) => {
   catch (err) { CHAT.effConv = null; render(); toast("Effacement impossible : " + ((err && err.message) || err)); }
 };
 
-/* barre des onglets d'un cours (téléphone) : l'onglet ouvert est toujours visible, même s'il est loin à droite (09/12/2026) */
-APRES_RENDU.push(() => {
+/* barre des onglets d'un cours (téléphone) : l'onglet ouvert est toujours visible, même s'il est loin à droite (09/12/2026).
+   La barre peut encore s'élargir APRÈS l'affichage (pastille des messages non lus qui arrive, police qui finit de se charger,
+   téléphone qu'on tourne) : l'onglet ouvert est remis en vue chaque fois qu'un onglet ou la barre change de TAILLE,
+   pas seulement à l'affichage. Sans cela, l'onglet « Discussion » du prof restait parfois coupé de 23 px (la pastille).
+   Rien n'est fait quand les tailles ne changent pas : la barre ne revient donc pas toute seule pendant qu'on la fait défiler
+   (un message qui arrive change le chiffre d'une pastille, rarement sa largeur). */
+function montrerOngletActif(){
   const sc = document.querySelector(".tabsbar .tabs"), t = sc && sc.querySelector('a[aria-selected="true"]'); if (!t) return;
   const z = sc.getBoundingClientRect(), b = t.getBoundingClientRect();
-  if (b.left < z.left || b.right > z.right) sc.scrollLeft += (b.left + b.width / 2) - (z.left + z.width / 2);
+  if (b.left < z.left - .5 || b.right > z.right + .5) sc.scrollLeft += (b.left + b.width / 2) - (z.left + z.width / 2);
+}
+const veilleOnglets = typeof ResizeObserver === "function" ? new ResizeObserver(() => montrerOngletActif()) : null;
+APRES_RENDU.push(() => {
+  montrerOngletActif();
+  if (!veilleOnglets) return;
+  veilleOnglets.disconnect();
+  const sc = document.querySelector(".tabsbar .tabs"); if (sc) { veilleOnglets.observe(sc); sc.querySelectorAll("a").forEach(a => veilleOnglets.observe(a)); }
 });
 /* ---------- rendu ---------- */
 let renderId = 0;
@@ -8619,7 +8764,7 @@ document.addEventListener("click", async e => {
     case "admreset": S.adm = null; render(); return;
     case "admdefaut": S.adm = { prof: { nom: CFG.prof.nom, titre: CFG.prof.titre }, liensUtiles: clone(CFG.liensUtiles), outils: clone(CFG.outils), remarques: R().remarques.join("\n"), busy: false, err: "", modif: true }; render(); return;
     case "admfichiers": S.fich = null; render(); return;
-    case "purge": S.modal = {kind:"confirm", action:"purge", ok:"Supprimer", titre:"Supprimer les fichiers inutilisés ?", texte:"Ces fichiers ne sont reliés à aucun devoir, documentation, annonce ou travail rendu. Leur suppression est définitive."}; render(); return;
+    case "purge": S.modal = {kind:"confirm", action:"purge", ok:"Supprimer", titre:"Supprimer les fichiers inutilisés ?", texte:"Ces fichiers ne sont reliés à aucun devoir, questionnaire, documentation, annonce, travail rendu ou correction. Leur suppression est définitive."}; render(); return;
     case "backup": S.backupBusy = true; render(); try { const r = await sauvegarder(); toast(r.erreurs.length ? "Sauvegarde incomplète : " + r.erreurs.join(", ") : r.od ? "Sauvegarde téléchargée et copiée dans OneDrive" : "Sauvegarde téléchargée"); } catch (err) { toast("Sauvegarde impossible : " + (err.message || err)); } S.backupBusy = false; render(); return;
     case "exportnotes": try { await exporterNotes(a.dataset.c); } catch (err) { toast("Export impossible : " + (err.message || err)); } return;
     case "exporteleves": exporterEleves(); return;
@@ -8786,10 +8931,16 @@ document.addEventListener("click", async e => {
       try { const l = await dossiersOrphelins(); if (!l.length) { toast("Aucun dossier de cours supprimé dans OneDrive ✓"); return; }
         S.modal = {kind:"confirm", action:"odorphelins", ids:l.map(x => x.id), ok:"Mettre à la corbeille", titre:"Supprimer " + l.length + " dossier" + (l.length > 1 ? "s" : "") + " de cours supprimé" + (l.length > 1 ? "s" : "") + " ?", texte:"Dossiers trouvés dans OneDrive sans cours correspondant : " + l.map(x => "« " + x.name + " »").join(", ") + ". Ils partent avec tout leur contenu dans la corbeille de ton OneDrive (récupérables pendant 93 jours)."}; render();
       } catch (er) { toast("OneDrive : " + (er.message || er)); } return; }
-    case "odmenage": { e.preventDefault(); if (copiesEnCours) { toast("Copies élèves en cours de préparation, réessaie dans une minute."); return; }
+    case "odmenage": { e.preventDefault(); const occupe = "Copies élèves en cours de préparation, réessaie dans une minute."; if (copiesEnCours) { toast(occupe); return; }
       toast("Ménage des anciennes versions…"); S.menageCopiesN = 0; S.menageOrigN = 0;
-      try { await jetonGraph(true); await genererCopies(true, true, true); const a = S.menageCopiesN || 0, b = S.menageOrigN || 0;
-        toast(a || b ? [a ? a + " ancienne" + (a > 1 ? "s copies" : " copie") : "", b ? b + " ancienne" + (b > 1 ? "s versions" : " version") + " de documents" : ""].filter(Boolean).join(" et ") + " à la corbeille OneDrive ✓" : "Rien à ranger : une copie par élève et par fichier ✓");
+      /* le ménage supprime : il part d'abord de listes relues à l'instant (devoirs, documentations, copies),
+         et il dit franchement quand il n'a pas pu aller au bout (audit du 09/12/2026, point 1) */
+      try { await jetonGraph(true); await rafraichir();
+        if (S.copiesKo) throw new Error("la liste des copies n'a pas pu être relue. Rien n'a été rangé, réessaie dans un instant.");
+        if (await genererCopies(true, true, true) === false) { toast(occupe); return; }
+        const a = S.menageCopiesN || 0, b = S.menageOrigN || 0;
+        const bilan = a || b ? [a ? a + " ancienne" + (a > 1 ? "s copies" : " copie") : "", b ? b + " ancienne" + (b > 1 ? "s versions" : " version") + " de documents" : ""].filter(Boolean).join(" et ") + " à la corbeille OneDrive ✓" : "";
+        toast(S.menageKo ? (bilan ? bilan + " " : "") + "Ménage incomplet : " + S.menageKo + ". Rien d'autre n'a été supprimé, réessaie dans un instant." : bilan || "Rien à ranger : une copie par élève et par fichier ✓");
         render(); } catch (er) { toast("OneDrive : " + (er.message || er)); } return; }
     case "odranger": e.preventDefault(); toast("Rangement des dossiers OneDrive…"); await rangerDossiersClasses(); return;
     case "odconf": e.preventDefault(); toast("Vérification de la confidentialité OneDrive…"); await synchroPartages(false, true); await rafraichir(); render(); return;

@@ -37,15 +37,14 @@ const pastilleChat = n => n ? `<span class="chatn" aria-label="${n} non lu${n > 
 /* ---------- données ---------- */
 async function chargerNonLus(){
   if (!S.user) return;
-  try { const { data, error } = await sb.rpc("pp_chat_non_lus"); if (!error && Array.isArray(data)) CHAT.nonlus = data; } catch (_) {}
+  try { const { data, error } = await lireFonction("pp_chat_non_lus", ["classe_id", "conv"]); if (!error && Array.isArray(data)) CHAT.nonlus = data; } catch (_) {}
   majPastillesChat();
 }
 async function chargerConv(cid, conv){
   const k = cleConv(cid, conv); if (CHAT.enCours[k]) return; CHAT.enCours[k] = true;
   try {
-    let q = sb.from("chat_messages").select("*").eq("classe_id", cid);
-    q = conv === "classe" ? q.is("eleve", null) : q.eq("eleve", conv);
-    const { data, error } = await q.order("cree_le", { ascending: false }).limit(CHAT.plus[k] || 150);
+    /* les messages les plus récents d'abord ; au-delà de 1000 (« Voir les messages plus anciens »), la lecture continue par paquets */
+    const { data, error } = await lireTable("chat_messages", "*", q => (conv === "classe" ? q.eq("classe_id", cid).is("eleve", null) : q.eq("classe_id", cid).eq("eleve", conv)).order("cree_le", { ascending: false }), { max: CHAT.plus[k] || 150, desc: true });
     if (error) throw error;
     CHAT.msgs[k] = (data || []).reverse(); CHAT.charge[k] = true;
     await urlsChat(CHAT.msgs[k]);
@@ -103,6 +102,7 @@ function majPastillesChat(){
     const [cid, conv] = el.dataset.chatbadge.split("|"), n = cid === "*" ? nonLusTous() : conv === "prives" ? nonLusPrives(cid) : conv ? nonLus(cid, conv) : nonLus(cid);
     const b = el.querySelector(".chatn"); if (!n) { if (b) b.remove(); } else if (b) b.textContent = n > 99 ? "99+" : n; else el.insertAdjacentHTML("beforeend", pastilleChat(n));
   });
+  if (typeof ResizeObserver !== "function") montrerOngletActif();   /* très ancien navigateur : pas de veille des tailles (voir montrerOngletActif) */
 }
 function majListeChat(enBas){
   const box = document.getElementById("chatListe"); if (!box) return;
@@ -351,7 +351,7 @@ ACTIONS_PLUS.chatsupprok = async (a, e) => {
    Effacé pour tout le monde : messages et fichiers. La règle chat_prof (script 51) le permet déjà au prof seul. */
 async function effacerConvs(cid, uids){
   uids = [...new Set(uids)].filter(Boolean); if (!S.prof || !cid || !uids.length) return 0;
-  const { data, error: e1 } = await sb.from("chat_messages").select("id,fichier_chemin").eq("classe_id", cid).in("eleve", uids).limit(20000);
+  const { data, error: e1 } = await lireTable("chat_messages", "id,fichier_chemin", q => q.eq("classe_id", cid).in("eleve", uids));
   if (e1) throw e1;
   const fich = (data || []).map(m => m.fichier_chemin).filter(Boolean);
   const { error } = await sb.from("chat_messages").delete().eq("classe_id", cid).in("eleve", uids);
@@ -377,9 +377,21 @@ ACTIONS_PLUS.chateffok = async (a, e) => {
   catch (err) { CHAT.effConv = null; render(); toast("Effacement impossible : " + ((err && err.message) || err)); }
 };
 
-/* barre des onglets d'un cours (téléphone) : l'onglet ouvert est toujours visible, même s'il est loin à droite (09/12/2026) */
-APRES_RENDU.push(() => {
+/* barre des onglets d'un cours (téléphone) : l'onglet ouvert est toujours visible, même s'il est loin à droite (09/12/2026).
+   La barre peut encore s'élargir APRÈS l'affichage (pastille des messages non lus qui arrive, police qui finit de se charger,
+   téléphone qu'on tourne) : l'onglet ouvert est remis en vue chaque fois qu'un onglet ou la barre change de TAILLE,
+   pas seulement à l'affichage. Sans cela, l'onglet « Discussion » du prof restait parfois coupé de 23 px (la pastille).
+   Rien n'est fait quand les tailles ne changent pas : la barre ne revient donc pas toute seule pendant qu'on la fait défiler
+   (un message qui arrive change le chiffre d'une pastille, rarement sa largeur). */
+function montrerOngletActif(){
   const sc = document.querySelector(".tabsbar .tabs"), t = sc && sc.querySelector('a[aria-selected="true"]'); if (!t) return;
   const z = sc.getBoundingClientRect(), b = t.getBoundingClientRect();
-  if (b.left < z.left || b.right > z.right) sc.scrollLeft += (b.left + b.width / 2) - (z.left + z.width / 2);
+  if (b.left < z.left - .5 || b.right > z.right + .5) sc.scrollLeft += (b.left + b.width / 2) - (z.left + z.width / 2);
+}
+const veilleOnglets = typeof ResizeObserver === "function" ? new ResizeObserver(() => montrerOngletActif()) : null;
+APRES_RENDU.push(() => {
+  montrerOngletActif();
+  if (!veilleOnglets) return;
+  veilleOnglets.disconnect();
+  const sc = document.querySelector(".tabsbar .tabs"); if (sc) { veilleOnglets.observe(sc); sc.querySelectorAll("a").forEach(a => veilleOnglets.observe(a)); }
 });
