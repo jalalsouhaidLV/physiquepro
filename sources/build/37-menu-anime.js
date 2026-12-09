@@ -26,6 +26,7 @@ const IA = {
   gear: '<g class="ia-rouage"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7 7 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></g>',
   phone: '<g class="ia-vibre"><rect x="7" y="2.5" width="10" height="19" rx="2.2"/><path d="M11 18.5h2"/></g>',
   flask: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 15h9"/><circle class="ia-bulle" cx="11" cy="17.5" r=".9" fill="currentColor" stroke="none"/><circle class="ia-bulle" style="--k:.4s" cx="13.6" cy="18" r=".7" fill="currentColor" stroke="none"/>',
+  chat: '<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-9l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><g class="ia-bulle"><path d="M8 11h.01"/><path d="M12 11h.01"/><path d="M16 11h.01"/></g>',
   people: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><g class="ia-salut"><circle cx="17" cy="9" r="2.5"/><path d="M16 14c2.8 0 5 2.2 5 5"/></g>'
 };
 /* n = rang de l'icône dans le menu : décale la vague d'une icône à l'autre */

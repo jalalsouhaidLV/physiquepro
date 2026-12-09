@@ -37,6 +37,19 @@ const capture = async (page, nom) => { if (CAPTURES) { fs.mkdirSync(DOSSIER, { r
   const nav = await chromium.launch();
   const jour = "2026-12-09T12:00:00Z", nuit = "2026-12-09T20:30:00Z";   // 14 h et 22 h 30 à Beyrouth
   try {
+    /* ---------- menu de gauche : « Discussion » juste sous « Rendez-vous » (09/12/2026) ---------- */
+    for (const role of ["prof", "eleve"]) {
+      const { ctx, page } = await ouvrir(nav, base, role, { heure: jour });
+      await page.waitForTimeout(800);
+      const ordre = await page.evaluate(() => { const L = [...document.querySelectorAll(".drawer a.it")].map(a => a.getAttribute("href")); const i = L.indexOf("#/rendezvous"); return { suivant: L[i + 1] || L[i + 2], visible: !!document.querySelector('.drawer a[href="#/chat"]')?.offsetParent, pastille: document.querySelector('.drawer a[href="#/chat"] .chatn')?.textContent || "" }; });
+      verifier(ordre.visible, role + " : lien Discussion absent du menu de l'accueil");
+      verifier(ordre.suivant === "#/chat" || (role === "eleve" && ordre.suivant && /outlook/.test(ordre.suivant)), role + " : Discussion n'est pas sous Rendez-vous (" + ordre.suivant + ")");
+      verifier(/\d/.test(ordre.pastille), role + " : pas de pastille de messages non lus sur Discussion");
+      await capture(page, "menu-" + role);
+      await page.click('.drawer a[href="#/chat"]'); await page.waitForTimeout(600);
+      verifier(await page.$('a.chateleve[href="#/chat/tle"]'), role + " : la page Discussions ne liste pas les cours");
+      await ctx.close();
+    }
     /* ---------- élève sur téléphone, de jour ---------- */
     { const { ctx, page } = await ouvrir(nav, base, "eleve", { tel: true, heure: jour });
       await aller(page, "#/classe/tle");

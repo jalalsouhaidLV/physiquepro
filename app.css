@@ -2960,3 +2960,12 @@ html.a11y-calme .rv{opacity:1;translate:none}
   .chatsaisie .ib{width:38px;height:38px}
 }
 @media (prefers-reduced-motion:reduce){.chatpoint{animation:none}}
+/* menu : Discussion (09/12/2026), les trois points de la bulle « tapent » un message */
+.drawer .ia .ia-bulle path{stroke-width:2.6;animation:ia-bulle 14s ease-in-out calc(var(--d,0s) + var(--k,0s)) infinite both}
+.drawer .ia .ia-bulle path:nth-child(2){animation-delay:calc(var(--d,0s) + var(--k,0s) + .15s)}
+.drawer .ia .ia-bulle path:nth-child(3){animation-delay:calc(var(--d,0s) + var(--k,0s) + .3s)}
+.drawer .it:hover .ia .ia-bulle path,.drawer .it:focus-visible .ia .ia-bulle path{animation-name:ia-bulle-s;animation-duration:1.2s}
+@keyframes ia-bulle{0%,6%,100%{transform:none} 2%{transform:translateY(-2px)} 4%{transform:none}}
+@keyframes ia-bulle-s{0%,60%,100%{transform:none} 25%{transform:translateY(-2px)}}
+.drawer .itchat .chatn{margin-left:auto}
+@media (prefers-reduced-motion:reduce){.drawer svg.ia *{animation:none!important}}

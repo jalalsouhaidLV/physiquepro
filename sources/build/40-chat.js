@@ -31,6 +31,7 @@ function chatConv(r){
 }
 const nonLus = (cid, conv) => CHAT.nonlus.filter(x => x.classe_id === cid && (conv == null || x.conv === conv)).reduce((s, x) => s + Number(x.n || 0), 0);
 const nonLusPrives = cid => CHAT.nonlus.filter(x => x.classe_id === cid && x.conv !== "classe").reduce((s, x) => s + Number(x.n || 0), 0);
+const nonLusTous = () => CHAT.nonlus.filter(x => actives().some(c => c.id === x.classe_id)).reduce((s, x) => s + Number(x.n || 0), 0);
 const pastilleChat = n => n ? `<span class="chatn" aria-label="${n} non lu${n > 1 ? "s" : ""}">${n > 99 ? "99+" : n}</span>` : "";
 
 /* ---------- données ---------- */
@@ -99,7 +100,7 @@ function retireDirect(o){
 /* pastilles : mises à jour sans redessiner la page (on ne coupe pas l'élève qui écrit) */
 function majPastillesChat(){
   document.querySelectorAll("[data-chatbadge]").forEach(el => {
-    const [cid, conv] = el.dataset.chatbadge.split("|"), n = conv === "prives" ? nonLusPrives(cid) : conv ? nonLus(cid, conv) : nonLus(cid);
+    const [cid, conv] = el.dataset.chatbadge.split("|"), n = cid === "*" ? nonLusTous() : conv === "prives" ? nonLusPrives(cid) : conv ? nonLus(cid, conv) : nonLus(cid);
     const b = el.querySelector(".chatn"); if (!n) { if (b) b.remove(); } else if (b) b.textContent = n > 99 ? "99+" : n; else el.insertAdjacentHTML("beforeend", pastilleChat(n));
   });
 }
