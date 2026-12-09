@@ -1,11 +1,13 @@
 /* PhysiquePro · service worker
    - la page (index.html) : le réseau d'abord, pour avoir toujours la version à jour ; la copie locale si le réseau ne répond pas en 4 s ;
-   - les fichiers « versionnés » (app.js?v=…, app.css?v=…, config.js?v=…, logos.js?v=…) : la copie locale d'abord (lot R, 5e évaluation) :
-     leur adresse change à chaque mise en ligne, donc une copie gardée est toujours la bonne et le site s'ouvre presque tout de suite ;
+   - les fichiers « versionnés » (app.js?v=…, app.css?v=…, config.js?v=…, logos.js?v=…, et les bibliothèques du dossier bibliotheques/, en ?v=1) :
+     la copie locale d'abord (lot R, 5e évaluation) : leur adresse change à chaque mise en ligne (ou à chaque changement de version d'une
+     bibliothèque), donc une copie gardée est toujours la bonne et le site s'ouvre presque tout de suite ;
    - le reste du site : le réseau d'abord, la copie locale si pas de connexion. */
 const CACHE = "pp-v1";   /* 11/11/2026 : partage Android, bibliothèques gardées hors connexion */
 self.addEventListener("install", e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(["./", "./index.html", "./manifest.json", "./icon-192.png"]).catch(() => {}))); });
-self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
+/* 09/12/2026 : supabase-js et msal-browser sont dans le dépôt (dossier bibliotheques/) : plus rien ne vient de jsDelivr, son ancienne réserve « pp-cdn » est effacée */
+self.addEventListener("activate", e => e.waitUntil(Promise.all([self.clients.claim(), caches.delete("pp-cdn").catch(() => {})])));
 /* « Partager vers PhysiquePro » (Android, étape 31) : les fichiers reçus sont gardés dans le téléphone, puis le site s'ouvre sur #/partage */
 function idbPartage(v){
   return new Promise((ok, ko) => { const o = indexedDB.open("pp-telephone", 1); o.onupgradeneeded = () => o.result.createObjectStore("kv");
@@ -22,13 +24,6 @@ self.addEventListener("fetch", e => {
     } catch (_) {}
     return Response.redirect(new URL("index.html#/partage", self.registration.scope).href, 303);
   })());
-});
-/* bibliothèques (jsDelivr, versions figées et vérifiées) et polices : gardées pour que le site s'ouvre sans réseau */
-const CDN = /^cdn\.jsdelivr\.net$/;   /* les polices sont maintenant dans le dépôt (dossier polices/) */
-self.addEventListener("fetch", e => {
-  const r = e.request, u = new URL(r.url);
-  if (r.method !== "GET" || !CDN.test(u.hostname)) return;
-  e.respondWith(caches.open("pp-cdn").then(c => c.match(r).then(x => x || fetch(r).then(rep => { if (rep.ok || rep.type === "opaque") c.put(r, rep.clone()); return rep; }))));
 });
 const garder = (r, rep) => { if (rep.ok) { const copie = rep.clone(); caches.open(CACHE).then(c => c.put(r, copie)); } return rep; };
 /* une seule version gardée par fichier : les anciennes (?v= d'avant) sont effacées */

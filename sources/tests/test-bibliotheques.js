@@ -10,10 +10,13 @@
      - prof : import d'un .zip de Google Drive (JSZip) ;
      - élève : « Écrire sur la fiche » PDF (pdf.js), puis « Ajouter à mon travail » (jsPDF) ;
      - élève : bouton « Scanner mon travail papier » absent (retiré le 01/12/2026) ;
-     - avec le service worker : les fichiers passent par lui et y sont gardés.
+     - avec le service worker : les fichiers passent par lui et y sont gardés ;
+     - supabase-js et msal-browser (rangées dans le dépôt le 09/12/2026, plus de jsDelivr) :
+       les deux VRAIS fichiers sont chargés dans une page qui porte la règle de sécurité
+       du site, et on vérifie qu'ils offrent ce dont le site se sert.
    ÉCHOUE (code de sortie 1) si un outil ne marche pas, si une erreur sort dans la
    console, si un fichier du site manque, ou si un programme, une feuille de style
-   ou une police est demandé à un autre site (cdnjs…).
+   ou une police est demandé à un autre site (cdnjs, jsDelivr…).
 
    Lancer depuis la racine du dépôt :  node sources/tests/test-bibliotheques.js
    Options : --voir (navigateur visible), --captures (sources/tests/captures/bibliotheques/)
@@ -111,7 +114,19 @@ const dernierFichier = page => page.evaluate(async () => {
 function testsFichiers() {
   const index = fs.readFileSync(path.join(RACINE, "index.html"), "utf8"), app = fs.readFileSync(path.join(RACINE, "app.js"), "utf8");
   const csp = (index.match(/Content-Security-Policy" content="([^"]*)"/) || [])[1] || "";
-  verif("Règle de sécurité (CSP) : cdnjs n'est plus autorisé, les programmes viennent du site et de jsDelivr seulement", !/cdnjs/.test(index) && /script-src 'self' https:\/\/cdn\.jsdelivr\.net;/.test(csp) && /worker-src 'self' blob:;/.test(csp), (csp.match(/script-src[^;]*/) || [""])[0]);
+  verif("Règle de sécurité (CSP) : les programmes ne viennent plus que du site lui-même (ni cdnjs, ni jsDelivr)", !/cdnjs|jsdelivr/i.test(index) && /script-src 'self';/.test(csp) && /worker-src 'self' blob:;/.test(csp), (csp.match(/script-src[^;]*/) || [""])[0]);
+  /* supabase-js et msal-browser : rangées dans le dépôt le 09/12/2026 (audit du 09/12/2026, point 6) */
+  const balises = [...index.matchAll(/<(?:script|link)\b[^>]*>/g)].map(m => m[0]);
+  const dehors = balises.filter(b => /\b(?:src|href)="(?:https?:)?\/\//.test(b));
+  verif("index.html : aucun programme, style ni préconnexion vers un autre site", dehors.length === 0, dehors.join(" ").slice(0, 200));
+  const sbTag = index.includes('<script src="bibliotheques/supabase-js-2.117.2/supabase.js?v=1"></script>'), msTag = index.includes('<script async src="bibliotheques/msal-browser-3.28.1/msal-browser.min.js?v=1"></script>');
+  verif("index.html : supabase-js et msal-browser sont chargées depuis le dossier bibliotheques/ (adresses en ?v=1)", sbTag && msTag && !/integrity=/.test(index), (sbTag ? "" : "balise supabase-js absente ") + (msTag ? "" : "balise msal-browser absente ") + (/integrity=/.test(index) ? "attribut integrity encore présent" : ""));
+  /* ce sont bien les fichiers des paquets npm : mêmes empreintes SHA-384 que celles qu'index.html imposait à jsDelivr jusqu'au 09/12/2026 */
+  const sha384 = f => { const p = path.join(RACINE, "bibliotheques", f); return fs.existsSync(p) ? crypto.createHash("sha384").update(fs.readFileSync(p)).digest("base64") : "absent"; };
+  const e1 = sha384("supabase-js-2.117.2/supabase.js"), e2 = sha384("msal-browser-3.28.1/msal-browser.min.js");
+  verif("supabase-js 2.117.2 et msal-browser 3.28.1 : copies exactes des fichiers npm (empreintes SHA-384 connues)", e1 === "Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" && e2 === "B5PXeUfgiegchZiX5iMRssMrHd9NfPhFnITob1HyW1CY76udptWpBsniaDsH/+BY", e1.slice(0, 12) + "… / " + e2.slice(0, 12) + "…");
+  const servis = ["index.html", "sw.js", "app.js", "404.html", "auth.html", "config.js"].filter(f => fs.existsSync(path.join(RACINE, f)) && /cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com/i.test(fs.readFileSync(path.join(RACINE, f), "utf8")));
+  verif("Fichiers servis aux élèves : plus aucune adresse jsDelivr ni cdnjs", servis.length === 0, servis.join(", "));
   verif("app.js ne charge plus rien depuis cdnjs", !/cdnjs\.cloudflare\.com/.test(app));
   const appels = [...new Set((app.match(/bibliotheques\/[A-Za-z0-9._\/-]+/g) || []))];
   const manquants = [...appels.filter(x => /\.[a-z0-9]+$/.test(x)), "bibliotheques/katex-0.16.9/katex.min.js", "bibliotheques/katex-0.16.9/katex.min.css", "bibliotheques/katex-0.16.9/contrib/mhchem.min.js"].filter(x => !fs.existsSync(path.join(RACINE, x)));
@@ -121,7 +136,7 @@ function testsFichiers() {
   const faux = liste.filter(([, h, f]) => { const p = path.join(RACINE, "bibliotheques", f); return !fs.existsSync(p) || crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex") !== h; }).map(x => x[2]);
   const surDisque = []; (function lire(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) lire(p); else surDisque.push(path.relative(path.join(RACINE, "bibliotheques"), p).split(path.sep).join("/")); } })(path.join(RACINE, "bibliotheques"));
   const horsListe = surDisque.filter(f => !["EMPREINTES.sha256", "LISEZMOI.txt"].includes(f) && !liste.some(x => x[2] === f));
-  verif("Fichiers des bibliothèques identiques à leur empreinte (EMPREINTES.sha256)", liste.length >= 70 && !faux.length && !horsListe.length, faux.concat(horsListe).slice(0, 5).join(", ") || liste.length + " fichiers");
+  verif("Fichiers des bibliothèques identiques à leur empreinte (EMPREINTES.sha256)", liste.length >= 77 && !faux.length && !horsListe.length, faux.concat(horsListe).slice(0, 5).join(", ") || liste.length + " fichiers");
 }
 
 /* ---------- 2. professeur ---------- */
@@ -229,14 +244,53 @@ async function testsEleve() {
   await ctx.close();
 }
 
+/* ---------- 3 bis. supabase-js et msal-browser : les VRAIS fichiers, sous la règle de sécurité du site ----------
+   Tous les autres tests remplacent ces deux bibliothèques par des bouchons (faux Supabase, faux MSAL) : sans cette série,
+   un fichier abîmé, une mauvaise adresse dans index.html ou une règle CSP trop stricte passeraient inaperçus. */
+async function testsVraiesBibliotheques() {
+  const { ctx, page } = await contexte("visiteur");
+  await page.goto(base + "/__vraies-bibliotheques.html", { waitUntil: "load" });
+  const e = await page.evaluate(async origine => {
+    const R = { bouchon: typeof window.__PP_BOUCHON, supabase: typeof (window.supabase || {}).createClient, msal: typeof (window.msal || {}).PublicClientApplication, client: "", msalApp: "" };
+    try {
+      /* les mêmes options que le site (01-core.js), sans session gardée ni rafraîchissement : rien ne part sur le réseau */
+      const c = window.supabase.createClient(origine, "cle-fictive", { auth: { flowType: "pkce", detectSessionInUrl: false, persistSession: false, autoRefreshToken: false } });
+      const manque = [["from", c.from], ["rpc", c.rpc], ["channel", c.channel], ["removeChannel", c.removeChannel], ["auth.getSession", c.auth && c.auth.getSession], ["auth.signInWithOAuth", c.auth && c.auth.signInWithOAuth], ["auth.signOut", c.auth && c.auth.signOut], ["auth.onAuthStateChange", c.auth && c.auth.onAuthStateChange], ["storage.from", c.storage && c.storage.from], ["functions.invoke", c.functions && c.functions.invoke]].filter(x => typeof x[1] !== "function").map(x => x[0]);
+      const q = c.from("classes").select("id", { count: "exact" }).eq("id", 1).order("id").range(0, 999);
+      const s = await c.auth.getSession();
+      R.client = manque.length ? "manque : " + manque.join(", ") : (typeof q.then === "function" && s && s.data && s.data.session === null ? "ok" : "réponse inattendue");
+    } catch (er) { R.client = "erreur : " + (er && er.message || er); }
+    try {
+      /* la même préparation que le site (15-onedrive.js) : identifiants fictifs, aucune connexion demandée */
+      const a = new window.msal.PublicClientApplication({ auth: { clientId: "00000000-0000-0000-0000-000000000000", authority: "https://login.microsoftonline.com/common", redirectUri: origine + "/auth.html" }, cache: { cacheLocation: "localStorage" } });
+      await a.initialize();
+      const manque = ["acquireTokenSilent", "acquireTokenPopup", "loginPopup", "getAllAccounts", "setActiveAccount"].filter(n => typeof a[n] !== "function");
+      R.msalApp = manque.length ? "manque : " + manque.join(", ") : (Array.isArray(a.getAllAccounts()) && a.getAllAccounts().length === 0 ? "ok" : "réponse inattendue");
+    } catch (er) { R.msalApp = "erreur : " + (er && er.message || er); }
+    return R;
+  }, base);
+  verif("Vraies bibliothèques : la page d'essai charge les fichiers du dépôt, pas les bouchons", e.bouchon === "undefined" && page.locaux.includes("supabase-js-2.117.2/supabase.js") && page.locaux.includes("msal-browser-3.28.1/msal-browser.min.js"), page.locaux.join(", "));
+  verif("Vraie bibliothèque supabase-js : acceptée par la règle de sécurité du site, crée un client avec tout ce dont le site se sert", e.supabase === "function" && e.client === "ok", e.supabase === "function" ? e.client : "window.supabase.createClient absent");
+  verif("Vraie bibliothèque msal-browser : acceptée par la règle de sécurité du site, se prépare comme dans le site (aucun compte, aucune connexion)", e.msal === "function" && e.msalApp === "ok", e.msal === "function" ? e.msalApp : "window.msal.PublicClientApplication absent");
+  verif("Vraies bibliothèques : rien n'est demandé à un autre site pendant leur chargement", page.dehors.length === 0, page.dehors.slice(0, 3).join(" | "));
+  bilan(page, "Vraies bibliothèques");
+  await ctx.close();
+}
+
 /* ---------- 4. avec le service worker (comme sur le vrai site) ---------- */
 async function testsServiceWorker() {
   const { ctx, page } = await contexte("eleve", { sw: true });
   await ouvrir(page, "#/accueil");
   /* le site n'installe son service worker qu'en https : ici, on l'installe à la main (127.0.0.1 est accepté par le navigateur) */
+  /* une ancienne réserve « pp-cdn » (bibliothèques venues de jsDelivr avant le 09/12/2026) : le service worker doit l'effacer en s'activant */
+  await page.evaluate(async () => { const c = await caches.open("pp-cdn"); await c.put("/ancien-jsdelivr.js", new Response("ancien")); });
   await page.evaluate(async () => { await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready; });
   await page.reload({ waitUntil: "load" }); await page.waitForSelector(PRET, { timeout: 15000 }); await page.waitForTimeout(600);
   verif("Service worker : il contrôle la page", await page.evaluate(() => !!navigator.serviceWorker.controller));
+  verif("Service worker : l'ancienne réserve des fichiers jsDelivr (pp-cdn) est effacée", await page.evaluate(async () => !(await caches.has("pp-cdn"))), (await page.evaluate(async () => (await caches.keys()).join(", "))));
+  /* les deux bibliothèques du démarrage (demandées ici comme le fait le vrai index.html) */
+  const demarrage = await page.evaluate(async () => { const R = []; for (const u of ["bibliotheques/supabase-js-2.117.2/supabase.js?v=1", "bibliotheques/msal-browser-3.28.1/msal-browser.min.js?v=1"]) { try { const r = await fetch(u); R.push(r.status + ":" + (await r.arrayBuffer()).byteLength); } catch (er) { R.push("échec"); } } return R; });
+  verif("Service worker : supabase-js et msal-browser passent par lui (fichiers entiers)", demarrage.join(",") === "200:217945,200:306341", demarrage.join(", "));
   const e = await ouvrirFiche(page);
   verif("Service worker : le lecteur de PDF et son worker passent par lui", e.pages === 2 && e.encre > .01, e.pages ? e.pages + " pages" : e.msg);
   await page.click('.annot [data-o="fermer"]').catch(() => {});
@@ -245,11 +299,11 @@ async function testsServiceWorker() {
   await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(800);
   verif("Service worker : l'éditeur de formules passe par lui", vu);
   const gardes = await page.evaluate(async () => { const L = []; for (const n of await caches.keys()) for (const r of await (await caches.open(n)).keys()) { const u = new URL(r.url); if (u.pathname.includes("/bibliotheques/")) L.push(u.pathname.split("/bibliotheques/")[1] + u.search); } return L; });
-  const attendus = ["pdfjs-3.11.174/pdf.min.js?v=1", "pdfjs-3.11.174/pdf.worker.min.js?v=1", "katex-0.16.9/katex.min.js?v=1", "katex-0.16.9/katex.min.css?v=1", "katex-0.16.9/contrib/mhchem.min.js?v=1"].filter(x => !gardes.includes(x));
+  const attendus = ["supabase-js-2.117.2/supabase.js?v=1", "msal-browser-3.28.1/msal-browser.min.js?v=1", "pdfjs-3.11.174/pdf.min.js?v=1", "pdfjs-3.11.174/pdf.worker.min.js?v=1", "katex-0.16.9/katex.min.js?v=1", "katex-0.16.9/katex.min.css?v=1", "katex-0.16.9/contrib/mhchem.min.js?v=1"].filter(x => !gardes.includes(x));
   verif("Service worker : les bibliothèques ouvertes sont gardées dans l'appareil", !attendus.length && gardes.some(x => /fonts\/KaTeX_Main-Regular\.woff2$/.test(x)), attendus.length ? "manque : " + attendus.join(", ") : gardes.length + " fichiers gardés");
   /* réseau coupé : le service worker rend encore ces fichiers */
   await ctx.setOffline(true);
-  const hors = await page.evaluate(async () => { const R = []; for (const u of ["bibliotheques/pdfjs-3.11.174/pdf.worker.min.js?v=1", "bibliotheques/katex-0.16.9/katex.min.css?v=1", "bibliotheques/katex-0.16.9/fonts/KaTeX_Main-Regular.woff2"]) { try { const r = await fetch(u); R.push(r.status + ":" + (await r.arrayBuffer()).byteLength); } catch (er) { R.push("échec"); } } return R; });
+  const hors = await page.evaluate(async () => { const R = []; for (const u of ["bibliotheques/supabase-js-2.117.2/supabase.js?v=1", "bibliotheques/msal-browser-3.28.1/msal-browser.min.js?v=1", "bibliotheques/pdfjs-3.11.174/pdf.worker.min.js?v=1", "bibliotheques/katex-0.16.9/katex.min.css?v=1", "bibliotheques/katex-0.16.9/fonts/KaTeX_Main-Regular.woff2"]) { try { const r = await fetch(u); R.push(r.status + ":" + (await r.arrayBuffer()).byteLength); } catch (er) { R.push("échec"); } } return R; });
   await ctx.setOffline(false);
   verif("Service worker : réseau coupé, il rend encore ces fichiers", hors.every(x => /^200:[1-9]/.test(x)), hors.join(", "));
   page.erreurs = page.erreurs.filter(x => !/net::ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(x));
@@ -263,7 +317,7 @@ async function testsServiceWorker() {
   try {
     testsFichiers();
     const SEUL = (process.argv.find(x => x.startsWith("--seul=")) || "").slice(7);   /* ex. --seul=testsEleve */
-    const SERIES = { testsProf, testsEleve, testsServiceWorker };
+    const SERIES = { testsProf, testsEleve, testsVraiesBibliotheques, testsServiceWorker };
     for (const [nom, f] of Object.entries(SERIES)) if (!SEUL || SEUL === nom) await f();
   } catch (e) { verif("Le test a planté", false, String(e && e.stack || e).slice(0, 500)); }
   finally { await nav.close(); srv.close(); }

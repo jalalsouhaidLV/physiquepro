@@ -11,8 +11,8 @@ Le site est testé hors ligne avec Playwright (Chromium) : la vraie bibliothèqu
 - `an1.js`, `an2.js`, `pres.js` : exemples de scripts de test (simulations, animations, présence).
 
 Principe d'un test :
-1. intercepter `cdn.jsdelivr.net` et renvoyer le bouchon à la place de supabase-js ;
-2. servir `index.html` **sans les attributs `integrity`** (sinon la vérification SRI bloque le bouchon) ;
+1. renvoyer le bouchon à la place de supabase-js (depuis le 09/12/2026 la bibliothèque est dans le dépôt, `bibliotheques/supabase-js-…` ; avant, elle venait de `cdn.jsdelivr.net` et `index.html` devait être servi sans ses attributs `integrity`) : `sources/tests/serveur.js` le fait tout seul ;
+2. (ancienne étape, devenue inutile) ;
 3. ouvrir `file:///…/site/index.html#/…`, cliquer, lire le DOM, prendre des captures ;
 4. vérifier qu'aucune erreur `pageerror` n'apparaît.
 

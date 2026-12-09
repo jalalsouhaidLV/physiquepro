@@ -12,7 +12,7 @@ IC.camera = '<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3
 IC.clip = '<path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>';
 IC.lock = '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>';
 
-const CHAT = { msgs: {}, charge: {}, enCours: {}, nonlus: [], url: {}, canal: null, envoi: false, rec: null, aSuppr: null, plus: {}, sel: null, effConv: null };
+const CHAT = { msgs: {}, charge: {}, enCours: {}, nonlus: [], url: {}, canal: null, envoi: false, rec: null, aSuppr: null, plus: {}, sel: null, effConv: null, place: "" };
 const CHAT_MAX_ELEVE = 10 * 1024 * 1024, CHAT_MAX_PROF = 50 * 1024 * 1024;
 const chatOralMax = () => S.prof ? 300 : 120;
 const cleConv = (cid, conv) => cid + "|" + (conv || "classe");
@@ -156,7 +156,7 @@ function saisieChat(cid, conv, c){
     <input type="file" id="chatFile" hidden><input type="file" id="chatPhoto" accept="image/*" capture="environment" hidden>
     <button class="ib" data-act="chatfich" title="Joindre un fichier" aria-label="Joindre un fichier">${icon("clip")}</button>
     <button class="ib" data-act="chatphoto" title="Prendre ou joindre une photo" aria-label="Prendre ou joindre une photo">${icon("camera")}</button>
-    <textarea id="chatTxt" rows="1" maxlength="4000" placeholder="Écris ici…" aria-label="Ton message"></textarea>
+    <textarea id="chatTxt" rows="1" maxlength="4000" placeholder="${innerWidth < 350 ? "Écris…" : "Écris ici…"}" aria-label="Ton message"></textarea>
     <button class="ib chatmic" data-act="chatoral" title="Message oral (${chatOralMax() / 60} min au maximum)" aria-label="Enregistrer un message oral">${icon("mic")}</button>
     <button class="btn chatenv" data-act="chatenv" aria-label="Envoyer" ${CHAT.envoi ? "disabled" : ""}>${icon("send")}<span class="tl"> Envoyer</span></button></div>
     ${CHAT.envoiTxt ? `<p class="muted chatprog">${esc(CHAT.envoiTxt)}</p>` : ""}`;
@@ -206,9 +206,9 @@ VUES_PRO.chat = function(r){
       titre = `<div class="chatavec"><a class="linkbtn" href="#/chat/${esc(c.id)}/eleves">${icon("left")} Élèves</a><b>${esc(e ? e.nom : nomDepuisEmail(em))}</b><small class="muted chatexpl">Conversation privée : seuls toi et cet élève la voyez.</small>${(CHAT.effConv === conv
         ? `<span class="chatsupp chateffun"><span>Tout effacer<span class="tl">, pour toi et pour l'élève</span> ?</span><button class="btn danger sm" data-act="chateffok" data-uid="${esc(conv)}">Oui, effacer</button><button class="btn ghost sm" data-act="chateffnon">Non</button></span>`
         : `<button class="btn ghost sm chateffun" data-act="chateff" data-uid="${esc(conv)}">${icon("trash")} Effacer<span class="tl"> la conversation</span></button>`)}</div>`; }
-    else if (conv !== "classe") titre = `<div class="chatavec"><small class="muted">${icon("lock")} Conversation privée : seuls toi et ${esc(nomProfCourt())} la voyez.</small></div>`;
-    else titre = `<div class="chatavec"><small class="muted">${icon("people")} ${S.prof ? "Tous les élèves inscrits lisent ce chat." : "Toute la classe et " + esc(nomProfCourt()) + " lisent ce chat. Reste poli et bienveillant."}</small></div>`;
-    corps = `<div class="chatboite">${titre}<div class="chatliste" id="chatListe" aria-live="polite">${listeChat(c.id, conv)}</div>${saisieChat(c.id, conv, c)}</div>`;
+    else if (conv !== "classe") titre = `<div class="chatavec chatavis"><small class="muted">${icon("lock")} Conversation privée : seuls toi et ${esc(nomProfCourt())} la voyez.</small></div>`;
+    else titre = `<div class="chatavec chatavis"><small class="muted">${icon("people")} ${S.prof ? "Tous les élèves inscrits lisent ce chat." : "Toute la classe et " + esc(nomProfCourt()) + " lisent ce chat. Reste poli et bienveillant."}</small></div>`;
+    corps = `<div class="chatboite">${titre}<div class="chatliste" id="chatListe" tabindex="0" role="log" aria-label="${conv === "classe" ? "Messages de toute la classe" : "Messages privés"}" aria-live="polite">${listeChat(c.id, conv)}</div>${saisieChat(c.id, conv, c)}</div>`;
   }
   return `<div class="page chatpage">${classTabs(c, "chat")}${ongletsChat(c, conv)}${corps}</div>`;
 };
@@ -289,16 +289,34 @@ APRES_RENDU.push(() => {
   if (!S.user) return;
   if (!CHAT.demarre) { CHAT.demarre = true; brancherDirect(); chargerNonLus(); }
   const r = route();
+  if (!(r.v === "chat" && r.a)) CHAT.place = "";
   if (r.v === "chat" && r.a) { brancherSaisie(); ajusterHauteurChat(); const box = document.getElementById("chatListe"); if (box && !box.dataset.bas) { box.dataset.bas = "1"; box.scrollTop = box.scrollHeight; collerEnBas(box); } }
   majPastillesChat();
 });
 
-/* la boîte de discussion occupe l'écran restant (au-dessus de la barre du bas sur téléphone) : la zone de saisie reste visible */
+/* la boîte de discussion occupe l'écran restant (au-dessus de la barre du bas sur téléphone) : la zone de saisie reste visible.
+   Audit du 09/12/2026 (point 14) :
+   - la hauteur se calcule avec la place de la boîte DANS LA PAGE (son haut à l'écran + le défilement). Avant, le défilement était
+     compté à l'envers : page glissée de 75 px, puis barre d'adresse du téléphone qui se replie (« resize »), et la boîte grandissait
+     de 150 px : la zone pour écrire passait sous la barre du bas, et de plus en plus à chaque fois ;
+   - écran très bas (téléphone tourné : pas la place pour 240 px entre la barre du haut et celle du bas) : la boîte prend toute
+     cette place et la page est amenée dessus, une seule fois par conversation ouverte. Les messages et la zone pour écrire se
+     voient tout de suite, sans faire glisser la page. Le clavier ne change rien ici (innerHeight ne bouge pas quand il s'ouvre). */
 function ajusterHauteurChat(){
   const b = document.querySelector(".chatboite"); if (!b) return;
   const nav = [...document.querySelectorAll("nav")].find(n => { const st = getComputedStyle(n); return st.position === "fixed" && n.getBoundingClientRect().top > innerHeight / 2 && n.offsetHeight > 0; });
-  const bas = nav ? innerHeight - nav.getBoundingClientRect().top : 0, h = (window.visualViewport ? visualViewport.height : innerHeight) - b.getBoundingClientRect().top - bas - 10 + scrollY;
-  b.style.height = Math.max(240, Math.round(h)) + "px";
+  const bas = nav ? innerHeight - nav.getBoundingClientRect().top : 0, haut = b.getBoundingClientRect().top + scrollY;
+  /* bas de la barre du haut une fois collée en haut de l'écran (elle a une petite marge tant que la page n'a pas défilé) */
+  const barre = document.querySelector(".topbar"), stb = barre ? getComputedStyle(barre) : null, sousBarre = stb && /sticky|fixed/.test(stb.position) ? Math.round((parseFloat(stb.top) || 0) + barre.offsetHeight) : 0;
+  const libre = innerHeight - sousBarre - bas - 12;
+  if (libre < 240) {
+    b.style.minHeight = "140px"; b.style.height = Math.max(140, Math.round(libre)) + "px";
+    if (CHAT.place !== location.hash) { CHAT.place = location.hash; scrollTo(0, Math.max(0, Math.round(haut - sousBarre - 6))); }
+    return;
+  }
+  if (CHAT.place && CHAT.place === location.hash) { CHAT.place = ""; scrollTo(0, 0); }   /* téléphone redressé : la page revient en haut */
+  b.style.minHeight = "";
+  b.style.height = Math.max(240, Math.round((window.visualViewport ? visualViewport.height : innerHeight) - haut - bas - 10)) + "px";
 }
 window.addEventListener("resize", () => { if (route().v === "chat") ajusterHauteurChat(); });
 if (window.visualViewport) visualViewport.addEventListener("resize", () => { if (route().v === "chat") ajusterHauteurChat(); });

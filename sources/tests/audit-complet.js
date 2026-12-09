@@ -3,7 +3,7 @@
    PhysiquePro · AUDIT COMPLET (audit final du 12/11/2026)
    ---------------------------------------------------------------------
    Passe TOUT le site au crible, famille de défauts par famille, au lieu
-   de regarder quelques pages : ~550 pages sur 20 écrans (prof ordinateur
+   de regarder quelques pages : ~630 pages sur 20 écrans (prof ordinateur
    et téléphone, élève ordinateur, iPhone SE/13/paysage, Pixel 7, Galaxy,
    Android 320 px, mode sombre, et données à TEXTES TRÈS LONGS), avec
    chaque menu et chaque fenêtre ouverts.
@@ -12,9 +12,14 @@
    chevauchent, menu hors de l'écran, accords (1 élèves…), « ... »,
    espace avant ? ! ; :, image sans alt, accessibilité axe-core (si
    installé : npm i axe-core dans sources/tests), erreurs JavaScript.
-   Lancer depuis la racine du dépôt (≈ 15 min) :
+   Lancer depuis la racine du dépôt (≈ 25 min) :
      node sources/tests/audit-complet.js          (les 4 groupes en parallèle)
    Résultat : liste des constats par famille ; code de sortie 1 s'il en reste.
+   Depuis l'audit du 09/12/2026 : les pages de la Discussion (/chat…) sont dans la
+   liste. Pendant une correction, on peut ne rejouer que certaines pages :
+     PP_AUDIT_PAGES='^/chat' node sources/tests/audit-complet.js
+   (expression régulière sur l'adresse de la page ; la dernière ligne dit alors
+   « audit partiel » : avant une mise en ligne, c'est l'audit entier qui compte).
    Faux positifs connus déjà écartés (voir FAUX_POSITIFS plus bas).
    ===================================================================== */
 const path = require("path"), fs = require("fs");
@@ -27,13 +32,17 @@ const PAGES = {
   visiteur: ["/accueil", "/outils", "/simulations", "/physique", "/donnees"],
   eleve: ["/accueil", "/classe/tle", "/classe/tle/flux", "/classe/tle/travaux", "/classe/tle/personnes", "/classe/tle/notes", "/classe/snt",
     "/devoir/1", "/devoir/2", "/devoir/3", "/quiz/1", "/quiz/2", "/todo", "/agenda", "/semaine", "/revisions", "/outils", "/simulations", "/physique",
-    "/rendezvous", "/admin/profil", "/donnees"],
+    "/rendezvous", "/admin/profil", "/donnees", "/chat", "/chat/tle", "/chat/tle/prive"],
   prof: ["/accueil", "/classe/tle", "/classe/tle/flux", "/classe/tle/travaux", "/classe/tle/personnes", "/classe/tle/notes", "/classe/tle/corriger",
     "/classe/tle/parametres", "/classe/snt", "/devoir/1", "/devoir/2", "/devoir/3", "/quiz/1", "/todo", "/agenda", "/semaine", "/revisions", "/programmes",
     "/corbeille", "/suivi", "/urgences", "/rendezvous", "/outils", "/simulations", "/physique",
     "/admin/profil", "/admin/site", "/admin/cours", "/admin/eleves", "/admin/fichiers", "/admin/import", "/admin/sauvegarde", "/donnees",
-    "/editer/devoir/new/tle", "/editer/questionnaire/new/tle", "/editer/question/new/tle", "/editer/documentation/new/tle"]
+    "/editer/devoir/new/tle", "/editer/questionnaire/new/tle", "/editer/question/new/tle", "/editer/documentation/new/tle",
+    "/chat", "/chat/tle", "/chat/tle/eleves", "/chat/tle/" + UID]
 };
+/* pendant une correction : PP_AUDIT_PAGES='^/chat' ne rejoue que ces pages (audit partiel, dit à la fin) */
+const FILTRE = process.env.PP_AUDIT_PAGES ? new RegExp(process.env.PP_AUDIT_PAGES) : null;
+if (FILTRE) for (const k of Object.keys(PAGES)) PAGES[k] = PAGES[k].filter(p => FILTRE.test(p));
 const G = {
   a: [{ nom: "iphone-se", role: "eleve", dev: "iPhone SE" }, { nom: "android-320", role: "eleve", dev: "Galaxy S5", vue: { width: 320, height: 640 } }, { nom: "iphone-se-long", role: "eleve", dev: "iPhone SE", long: 1 }, { nom: "visiteur-iphone13", role: "visiteur", dev: "iPhone 13" }],
   b: [{ nom: "iphone-13", role: "eleve", dev: "iPhone 13" }, { nom: "iphone-13-sombre", role: "eleve", dev: "iPhone 13", sombre: 1 }, { nom: "iphone-13-paysage", role: "eleve", dev: "iPhone 13 landscape" }, { nom: "android-320-long", role: "eleve", dev: "Galaxy S5", vue: { width: 320, height: 640 }, long: 1 }],
@@ -83,16 +92,29 @@ function mesurer({ tel, zone }) {
       /* 4. petite police sur téléphone */
       if (tel && aTexte && parseFloat(s.fontSize) < 12) R.push({ f: "texte < 12 px", el: chemin(x), t: s.fontSize + " « " + x.textContent.trim().slice(0, 25) + " »" });
       /* 5. petite cible sur téléphone */
-      if (tel && x.matches("a[href],button,select,input:not([type=hidden]),[role=button],summary,label.opt") && !(x.tagName === "A" && x.closest("p,li,.richtext,.reponse,small") && !x.className)) {
+      if (tel && x.matches("a[href],button,select,input:not([type=hidden]),[role=button],summary,label.opt") && !(x.tagName === "A" && x.closest("p,li,.richtext,.reponse,small,.notecom") && !x.className)) {
         if (x.type === "checkbox" || x.type === "radio") { const l = x.closest("label"); if (l && Math.min(l.getBoundingClientRect().height, l.getBoundingClientRect().width) >= 44) continue; }
         if (Math.min(r.width, r.height) < 44 && s.position !== "absolute") R.push({ f: "cible < 44 px", el: chemin(x), t: Math.round(r.width) + "×" + Math.round(r.height) + " « " + (x.textContent.trim() || x.getAttribute("aria-label") || "").slice(0, 20) + " »" });
       }
     }
-    /* 6. éléments cliquables qui se chevauchent */
+    /* 6. éléments cliquables qui se chevauchent.
+       Seule la partie VISIBLE compte quand l'élément est dans une zone qui défile de haut en bas (une photo de la Discussion à
+       moitié remontée sous le haut de la liste ne recouvre pas les onglets du dessus : rien ne se voit, rien ne se touche).
+       Les zones qui défilent de gauche à droite (barre des onglets) ne sont pas rognées : un onglet glissé sous les icônes
+       de droite reste signalé.
+       De même, ce qui est passé SOUS la barre du haut restée collée en haut de l'écran ne compte pas (téléphone couché : la
+       Discussion amène la page sur la boîte des messages, les onglets glissent sous la barre du haut). */
+    const colles = [...document.querySelectorAll("body *")].filter(x => { const sx = getComputedStyle(x); if (sx.position !== "sticky" && sx.position !== "fixed") return false; const rx = x.getBoundingClientRect(); return rx.width > innerWidth * .6 && rx.height > 0 && rx.top <= 1 && rx.bottom < innerHeight / 2 && sx.visibility !== "hidden"; });
+    const hautColle = Math.max(0, ...colles.map(x => x.getBoundingClientRect().bottom));
+    const rectVu = x => { const r = x.getBoundingClientRect(); let t = r.top, b = r.bottom;
+      if (hautColle && !colles.some(c => c.contains(x))) t = Math.max(t, hautColle);
+      for (let a = x.parentElement; a && a !== document.body; a = a.parentElement) { const sa = getComputedStyle(a);
+        if (/auto|scroll|hidden/.test(sa.overflowY) && a.scrollHeight > a.clientHeight + 1) { const ra = a.getBoundingClientRect(); t = Math.max(t, ra.top); b = Math.min(b, ra.bottom); } }
+      return { left: r.left, right: r.right, top: t, bottom: b }; };
     const cl = [...root.querySelectorAll("a[href],button,select,input:not([type=hidden]),[role=button]")].filter(vis).filter(x => getComputedStyle(x).position !== "fixed" && !x.closest(".navbas,.apptuile,[aria-hidden=true]"));
     for (let i = 0; i < cl.length; i++) for (let j = i + 1; j < cl.length; j++) {
       const a = cl[i], b = cl[j]; if (a.contains(b) || b.contains(a)) continue;
-      const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      const ra = rectVu(a), rb = rectVu(b);
       const ix = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), iy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
       if (ix > 4 && iy > 4) R.push({ f: "chevauchement", el: chemin(a) + " ⟷ " + chemin(b), t: Math.round(ix) + "×" + Math.round(iy) });
     }
@@ -113,6 +135,7 @@ async function auditGroupe() {
   const res = [];
   const ajoute = (e, p, etat, l) => l.forEach(x => res.push({ ecran: e.nom, page: p, etat, ...x }));
   for (const e of G[groupe]) {
+    if (!PAGES[e.role].length) continue;                                             /* audit partiel : aucune page de ce rôle */
     const dev = e.dev ? devices[e.dev] : {}, tel = !!(e.dev && dev.isMobile);
     const ctx = await nav.newContext({ ...dev, ...(e.vue ? { viewport: e.vue } : {}), locale: "fr-FR", serviceWorkers: "block", colorScheme: e.sombre ? "dark" : "light", bypassCSP: true });
     await ctx.addInitScript(([uid, role, long]) => { window.__PP_ROLE = role; if (long) window.__PP_LONG = 1; try { localStorage.setItem("pp_tel_" + uid + "_visite", "1"); localStorage.setItem("pp_tel_" + uid + "_installvu", "1"); } catch (_) {} }, [UID, e.role, !!e.long]);
@@ -179,7 +202,8 @@ else {
     for (const r of res) { const k = r.f + " | " + r.el.replace(/\d+/g, "#").slice(0, 90) + " | " + (r.etat === "page" ? "page" : r.etat.split(":")[0]); (fam[k] = fam[k] || new Set()).add(r.ecran + " " + r.page + " " + r.t.slice(0, 50)); }
     const ks = Object.keys(fam).sort((a, b) => fam[b].size - fam[a].size);
     ks.forEach(k => console.log(fam[k].size + "  " + k + "\n      ex. " + [...fam[k]].slice(0, 2).join(" ; ")));
-    console.log(ks.length ? "\nRésultat : " + ks.length + " sorte(s) de constat à regarder." : "\nRésultat : aucun constat.");
+    const partiel = FILTRE ? " (AUDIT PARTIEL : pages « " + process.env.PP_AUDIT_PAGES + " » seulement ; avant une mise en ligne, lancer l'audit entier)" : "";
+    console.log((ks.length ? "\nRésultat : " + ks.length + " sorte(s) de constat à regarder." : "\nRésultat : aucun constat.") + partiel);
     process.exit(ks.length ? 1 : 0);
   });
 }

@@ -1,6 +1,8 @@
-Bibliothèques du site PhysiquePro, servies depuis le dépôt depuis le 14/11/2026.
-Avant, elles étaient chargées depuis cdnjs.cloudflare.com. Le site n'appelle plus cdnjs
-(la règle de sécurité CSP d'index.html ne l'autorise plus).
+Bibliothèques du site PhysiquePro, servies depuis le dépôt depuis le 14/11/2026
+(supabase-js et msal-browser depuis le 09/12/2026).
+Avant, elles étaient chargées depuis cdnjs.cloudflare.com et cdn.jsdelivr.net. Le site n'appelle
+plus aucun autre site pour ses programmes : la règle de sécurité CSP d'index.html n'autorise
+que le site lui-même (script-src 'self').
 
 Chaque fichier est la copie exacte du fichier du paquet npm officiel, sans aucune
 modification. Les archives ont été téléchargées avec « npm pack » et comparées à
@@ -13,6 +15,8 @@ pdfjs-3.11.174/          pdfjs-dist@3.11.174    build/pdf.min.js, build/pdf.work
 katex-0.16.9/            katex@0.16.9           dist/katex.min.js, dist/katex.min.css,       MIT
                                                 dist/contrib/mhchem.min.js, dist/fonts/*
 html-to-image-1.11.11/   html-to-image@1.11.11  dist/html-to-image.js                        MIT
+supabase-js-2.117.2/     @supabase/supabase-js@2.117.2   dist/umd/supabase.js                MIT
+msal-browser-3.28.1/     @azure/msal-browser@3.28.1      lib/msal-browser.min.js             MIT
 
 Dans chaque dossier, LICENCE.txt est le fichier de licence du paquet (LICENSE ou LICENSE.markdown).
 
@@ -22,6 +26,13 @@ jspdf@2.5.1            sha512-hXObxz7ZqoyhxET78+XR34Xu2qFGrJJ2I2bE5w4SM8eFaFEkW2
 pdfjs-dist@3.11.174    sha512-TdTZPf1trZ8/UFu5Cx/GXB7GZM30LT+wWUNfsi6Bq8ePLnb+woNKtDymI2mxZYBpMbonNFqKmiz684DIfnd8dA==
 katex@0.16.9           sha512-fsSYjWS0EEOwvy81j3vRA8TEAhQhKiqO+FQaKWp0m39qwOzHVBgAUBIXWj1pB+O2W3fIpNa6Y9KSKCVbfPhyAQ==
 html-to-image@1.11.11  sha512-9gux8QhvjRO/erSnDPv28noDZcPZmYE7e1vFsBLKLlRlKDSqNJYebj6Qz1TGd5lsRV+X+xYyjCKjuZdABinWjA==
+Relevées le 09/12/2026 :
+@supabase/supabase-js@2.117.2  sha512-eSG2VKnHR+Clp1PmidZ1/weJ8PJwoybjva3L2GgKqFG4YDS1Iqmc61psKGZP5xw6OMT2O7ZorPR42PY6q1BOXg==
+@azure/msal-browser@3.28.1     sha512-OHHEWMB5+Zrix8yKvLVzU3rKDFvh7SOzAzXfICD7YgUXLxfHpTPX2pzOotrri1kskwhHqIj4a5LvhZlIqE7C7g==
+Ces deux fichiers sont aussi, octet pour octet, ceux que le site chargeait depuis jsDelivr jusqu'au 09/12/2026
+(mêmes empreintes SHA-384 que les attributs « integrity » qu'index.html portait alors) :
+supabase.js           sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok
+msal-browser.min.js   sha384-B5PXeUfgiegchZiX5iMRssMrHd9NfPhFnITob1HyW1CY76udptWpBsniaDsH/+BY
 
 À quoi sert chaque bibliothèque (modules de sources/build/) :
 - jszip : lire le .zip de Google Drive dans Paramètres > Importer (16-import.js).
@@ -32,6 +43,9 @@ html-to-image@1.11.11  sha512-9gux8QhvjRO/erSnDPv28noDZcPZmYE7e1vFsBLKLlRlKDSqNJ
   en plus de la règle CSP.
 - katex (+ mhchem + polices) : éditeur de formules (23-outils-sciences.js).
 - html-to-image : image PNG d'une formule (23-outils-sciences.js).
+- supabase-js : toute la liaison avec la base Supabase (connexion, lectures, écritures, fichiers, direct). Balise <script>
+  d'index.html : sans elle le site affiche « Impossible de charger PhysiquePro » (01-core.js).
+- msal-browser : connexion Microsoft pour OneDrive, côté professeur (15-onedrive.js). Balise <script async> d'index.html.
 
 Les adresses utilisées par le site finissent par « ?v=1 » : le service worker (sw.js) garde alors le fichier
 dans l'appareil (copie locale d'abord). Le numéro de version est dans le nom du dossier.
@@ -42,9 +56,10 @@ Essayer les outils :            node sources/tests/test-bibliotheques.js   (depu
 Changer de version (une bibliothèque à la fois) :
 1. npm pack <paquet>@<version>, puis comparer l'archive à « npm view <paquet>@<version> dist.integrity » ;
 2. copier les fichiers dans un nouveau dossier au nom de la nouvelle version, avec LICENCE.txt ;
-3. changer l'adresse dans le module concerné, lancer ./sources/build/build.sh ;
+3. changer l'adresse dans le module concerné, lancer ./sources/build/build.sh (pour supabase-js et msal-browser :
+   changer l'adresse dans index.html, et les deux empreintes SHA-384 attendues par test-bibliotheques.js) ;
 4. supprimer l'ancien dossier, refaire EMPREINTES.sha256, mettre ce fichier à jour ;
 5. lancer test-bibliotheques.js, test-site.js et test-telephone.js, puis essayer l'outil sur un vrai fichier.
 
 La bibliothèque qrcode.js (QR code d'un cours) est à la racine du dépôt depuis plus longtemps.
-supabase-js et msal-browser restent chargées depuis jsDelivr, avec vérification d'intégrité (SRI), dans index.html.
+Depuis le 09/12/2026, plus aucune bibliothèque ne vient de jsDelivr : le service worker efface son ancienne réserve « pp-cdn ».

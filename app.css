@@ -2974,7 +2974,7 @@ html.a11y-calme .rv{opacity:1;translate:none}
 .chatselbar.on{padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .chatselbar.on>b{flex:1 1 220px;font-size:.92rem}
 .chatselbar .chatsupp{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.chatselbar .chatsupp>span,.chateffun>span{font-size:.85rem;color:var(--bad);font-weight:600}
+.chatselbar .chatsupp>span,span.chateffun>span{font-size:.85rem;color:var(--bad);font-weight:600}
 button.chateleve{font:inherit;text-align:left;cursor:pointer;width:100%}
 .chatcoche.on{border-color:var(--bad);box-shadow:0 0 0 2px color-mix(in srgb,var(--bad) 25%,transparent)}
 .chatcase{display:inline-grid;place-items:center;width:22px;height:22px;flex:none;border:2px solid var(--line);border-radius:6px;font-weight:700;color:#fff}
@@ -3009,3 +3009,24 @@ span.chateffun{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
   .chatsaisie .ib{width:32px;height:32px}
   .chatsaisie .chatenv{width:40px;min-height:40px;padding:0;justify-content:center}
 }
+/* ---- audit du 09/12/2026, points 14 et 15 : Discussion sur téléphone ---- */
+/* textes d'au moins 12 px : heure des messages, pastille des messages non lus, ligne d'avis en haut du chat */
+.chatheure,.chatn{font-size:.75rem}
+.chatavec small{font-size:.75rem}
+/* boutons d'au moins 44 px sous le doigt : onglets Classe / Privé et bouton Envoyer */
+@media (max-width:760px),(pointer:coarse){
+  .chatonglets a{min-height:44px}
+  .chatenv,.chatsaisie .chatenv{min-height:44px}
+}
+@media (max-width:360px){.chatsaisie .chatenv{width:44px}}
+/* la liste des messages se parcourt au clavier (flèches) : son contour reste à l'intérieur de la boîte */
+.chatliste:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+/* écran très bas (téléphone tourné) : la boîte tient entre la barre du haut et celle du bas (ajusterHauteurChat, 40-chat.js) ;
+   la ligne d'avis et les marges laissent leur place aux messages */
+@media (max-height:500px){
+  .chatavis,.chatexpl{display:none}
+  .chatavec{padding-block:2px}
+  .chatsaisie{padding-block:4px}
+}
+/* très petit téléphone (320 px) : le mot d'invite « Écris… » tient en entier à côté des quatre boutons de 44 px */
+@media (max-width:349px){.chatsaisie textarea{padding-inline:8px}}
