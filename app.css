@@ -2945,7 +2945,7 @@ html.a11y-calme .rv{opacity:1;translate:none}
 .chateleves{display:flex;flex-direction:column;gap:6px}
 .chateleve{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);text-decoration:none;min-height:56px}
 .chateleve:hover{background:var(--hover)}
-.chateleve>span:not(.chatn):not(.chatcarre){flex:1;display:flex;flex-direction:column;min-width:0}
+.chateleve>span:not(.chatn):not(.chatcarre):not(.chatcase){flex:1;display:flex;flex-direction:column;min-width:0}
 .chatcarre{width:14px;height:14px;border-radius:4px;background:var(--c);flex:none}
 @media (max-width:640px){
   .chatboite{height:calc(100dvh - 215px);border-radius:12px}
@@ -2969,3 +2969,15 @@ html.a11y-calme .rv{opacity:1;translate:none}
 @keyframes ia-bulle-s{0%,60%,100%{transform:none} 25%{transform:translateY(-2px)}}
 .drawer .itchat .chatn{margin-left:auto}
 @media (prefers-reduced-motion:reduce){.drawer svg.ia *{animation:none!important}}
+/* prof : effacer des conversations privées (09/12/2026) */
+.chatselbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px}
+.chatselbar.on{padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.chatselbar.on>b{flex:1 1 220px;font-size:.92rem}
+.chatselbar .chatsupp{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.chatselbar .chatsupp>span,.chateffun>span{font-size:.85rem;color:var(--bad);font-weight:600}
+button.chateleve{font:inherit;text-align:left;cursor:pointer;width:100%}
+.chatcoche.on{border-color:var(--bad);box-shadow:0 0 0 2px color-mix(in srgb,var(--bad) 25%,transparent)}
+.chatcase{display:inline-grid;place-items:center;width:22px;height:22px;flex:none;border:2px solid var(--line);border-radius:6px;font-weight:700;color:#fff}
+.chatcoche.on .chatcase{background:var(--bad);border-color:var(--bad)}
+.chatavec .chateffun{margin-left:auto}
+span.chateffun{display:flex;flex-wrap:wrap;align-items:center;gap:6px}

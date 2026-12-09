@@ -118,6 +118,30 @@ const capture = async (page, nom) => { if (CAPTURES) { fs.mkdirSync(DOSSIER, { r
       verifier(!/absent demain/.test(await page.innerText("#chatListe")), "prof : le message effacé reste affiché");
       verifier(!(await page.evaluate(() => window.__PP_BOUCHON.DB.chat_messages.some(m => m.id === 4))), "prof : le message n'est pas effacé dans la base");
       await capture(page, "prof-prive");
+      /* effacer une conversation entière (09/12/2026) */
+      const E1 = "00000000-0000-4000-8000-000000000002";
+      await page.click('.chatavec [data-act="chateff"]'); await page.waitForTimeout(200);
+      verifier(await page.$('.chatavec [data-act="chateffok"]'), "prof : pas de confirmation avant d'effacer la conversation");
+      await capture(page, "prof-effacer-une");
+      await page.click('.chatavec [data-act="chateffok"]'); await page.waitForTimeout(900);
+      verifier(!(await page.evaluate(u => window.__PP_BOUCHON.DB.chat_messages.some(m => m.eleve === u), E1)), "prof : la conversation effacée reste dans la base");
+      verifier(/\/eleves$/.test(await page.evaluate(() => location.hash)), "prof : pas de retour à la liste après l'effacement");
+      /* plusieurs conversations à la fois */
+      await page.click('[data-act="chatselmode"]'); await page.waitForTimeout(200);
+      verifier((await page.$$('[data-act="chatsel"]')).length >= 2, "prof : pas de cases à cocher dans la liste des élèves");
+      await page.click('[data-act="chatseltout"]'); await page.waitForTimeout(200);
+      await page.click('.chatselbar [data-act="chateff"]'); await page.waitForTimeout(200);
+      await capture(page, "prof-effacer-plusieurs");
+      await page.click('.chatselbar [data-act="chateffok"]'); await page.waitForTimeout(900);
+      const reste = await page.evaluate(() => window.__PP_BOUCHON.DB.chat_messages.map(m => m.eleve));
+      verifier(reste.every(x => x == null), "prof : des conversations privées choisies restent dans la base");
+      verifier(reste.length >= 3, "prof : le chat de la classe a été effacé avec les conversations privées");
+      verifier(!(await page.$('[data-act="chatsel"]')), "prof : la sélection reste ouverte après l'effacement");
+      await ctx.close(); }
+    /* élève : aucun bouton pour effacer une conversation */
+    { const { ctx, page } = await ouvrir(nav, base, "eleve", { heure: jour });
+      await aller(page, "#/chat/tle/prive");
+      verifier(!(await page.$('[data-act="chateff"],[data-act="chatselmode"]')), "élève : un bouton pour effacer la conversation est visible");
       await ctx.close(); }
   } catch (e) { erreurs.push("le test s'est arrêté : " + (e.stack || e.message || e)); }
   await nav.close(); serveur.close();

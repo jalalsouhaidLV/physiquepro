@@ -12,7 +12,7 @@ IC.camera = '<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3
 IC.clip = '<path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>';
 IC.lock = '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>';
 
-const CHAT = { msgs: {}, charge: {}, enCours: {}, nonlus: [], url: {}, canal: null, envoi: false, rec: null, aSuppr: null, plus: {} };
+const CHAT = { msgs: {}, charge: {}, enCours: {}, nonlus: [], url: {}, canal: null, envoi: false, rec: null, aSuppr: null, plus: {}, sel: null, effConv: null };
 const CHAT_MAX_ELEVE = 10 * 1024 * 1024, CHAT_MAX_PROF = 50 * 1024 * 1024;
 const chatOralMax = () => S.prof ? 300 : 120;
 const cleConv = (cid, conv) => cid + "|" + (conv || "classe");
@@ -176,7 +176,17 @@ function listeElevesChat(c){
   const L = ins.map(e => ({ e, uid: uidEleve(e.email) })).filter(x => x.uid && (S.comptes || []).some(p => p.id === x.uid && p.role !== "prof"));
   L.sort((a, b) => String((dern[b.uid] || {}).dernier || "").localeCompare(String((dern[a.uid] || {}).dernier || "")) || String(a.e.nom).localeCompare(String(b.e.nom), "fr"));
   const sans = ins.length - L.length;
-  return `<div class="chateleves">${L.map(({ e, uid }) => { const d = dern[uid];
+  const sel = CHAT.sel && CHAT.sel.cid === c.id ? CHAT.sel : null, nSel = sel ? sel.uids.size : 0;
+  const barre = !L.length ? "" : !sel
+    ? `<div class="chatselbar"><button class="btn ghost sm" data-act="chatselmode" data-c="${esc(c.id)}">${icon("trash")} Effacer des conversations</button></div>`
+    : `<div class="chatselbar on"><b>${nSel ? nSel + " conversation" + (nSel > 1 ? "s" : "") + " choisie" + (nSel > 1 ? "s" : "") : "Touche les élèves dont tu veux effacer la conversation"}</b>
+        <button class="btn ghost sm" data-act="chatseltout">${nSel === L.length ? "Tout enlever" : "Tout choisir"}</button>
+        ${CHAT.effConv === "liste" && nSel
+          ? `<span class="chatsupp"><span>Effacer pour toi et pour ${nSel > 1 ? "ces élèves" : "cet élève"} ? On ne peut pas revenir en arrière.</span><button class="btn danger sm" data-act="chateffok">Oui, effacer</button><button class="btn ghost sm" data-act="chateffnon">Non</button></span>`
+          : `<button class="btn danger sm" data-act="chateff" ${nSel ? "" : "disabled"}>${icon("trash")} Effacer${nSel ? " (" + nSel + ")" : ""}</button>`}
+        <button class="btn ghost sm" data-act="chatselmode">Terminé</button></div>`;
+  return `${barre}<div class="chateleves">${L.map(({ e, uid }) => { const d = dern[uid];
+      if (sel) { const on = sel.uids.has(uid); return `<button type="button" class="chateleve chatcoche${on ? " on" : ""}" data-act="chatsel" data-uid="${esc(uid)}" aria-pressed="${on}"><span class="chatcase" aria-hidden="true">${on ? "✓" : ""}</span>${avatarP(e.nom, "sm")}<span><b>${esc(e.nom)}</b><small class="muted">${d && d.dernier ? "Dernier message : " + fmtQuand(D(d.dernier)) : "Aucun message"}</small></span></button>`; }
       return `<a class="chateleve" href="#/chat/${esc(c.id)}/${esc(uid)}" data-chatbadge="${esc(c.id)}|${esc(uid)}">${avatarP(e.nom, "sm")}<span><b>${esc(e.nom)}</b><small class="muted">${d && d.dernier ? "Dernier message : " + fmtQuand(D(d.dernier)) : "Aucun message"}</small></span>${pastilleChat(d ? Number(d.n || 0) : 0)}</a>`; }).join("")
     || `<div class="chatvide"><b>Aucun élève avec un compte dans ce cours.</b></div>`}
     ${sans > 0 ? `<p class="muted" style="font-size:.85rem;margin:8px 4px">${sans} élève${sans > 1 ? "s ne se sont" : " ne s'est"} jamais connecté${sans > 1 ? "s" : ""} : la conversation privée sera possible après sa première connexion.</p>` : ""}</div>`;
@@ -195,7 +205,9 @@ VUES_PRO.chat = function(r){
     else setTimeout(() => marquerVu(c.id, conv), 0);
     let titre = "";
     if (conv !== "classe" && S.prof) { const em = (S.profils || {})[conv], e = inscritsDe(c.id).find(x => x.email === em);
-      titre = `<div class="chatavec"><a class="linkbtn" href="#/chat/${esc(c.id)}/eleves">${icon("left")} Élèves</a><b>${esc(e ? e.nom : nomDepuisEmail(em))}</b><small class="muted">Conversation privée : seuls toi et cet élève la voyez.</small></div>`; }
+      titre = `<div class="chatavec"><a class="linkbtn" href="#/chat/${esc(c.id)}/eleves">${icon("left")} Élèves</a><b>${esc(e ? e.nom : nomDepuisEmail(em))}</b><small class="muted">Conversation privée : seuls toi et cet élève la voyez.</small>${(CHAT.effConv === conv
+        ? `<span class="chatsupp chateffun"><span>Tout effacer, pour toi et pour l'élève ?</span><button class="btn danger sm" data-act="chateffok" data-uid="${esc(conv)}">Oui, effacer</button><button class="btn ghost sm" data-act="chateffnon">Non</button></span>`
+        : `<button class="btn ghost sm chateffun" data-act="chateff" data-uid="${esc(conv)}">${icon("trash")} Effacer la conversation</button>`)}</div>`; }
     else if (conv !== "classe") titre = `<div class="chatavec"><small class="muted">${icon("lock")} Conversation privée : seuls toi et ${esc(nomProfCourt())} la voyez.</small></div>`;
     else titre = `<div class="chatavec"><small class="muted">${icon("people")} ${S.prof ? "Tous les élèves inscrits lisent ce chat." : "Toute la classe et " + esc(nomProfCourt()) + " lisent ce chat. Reste poli et bienveillant."}</small></div>`;
     corps = `<div class="chatboite">${titre}<div class="chatliste" id="chatListe" aria-live="polite">${listeChat(c.id, conv)}</div>${saisieChat(c.id, conv, c)}</div>`;
@@ -315,7 +327,7 @@ async function debutOral(){
   majSaisie();
 }
 function finOral(annuler){ const rec = CHAT.rec; if (!rec) return; rec.annule = !!annuler; try { rec.mr.stop(); } catch (_) { CHAT.rec = null; majSaisie(); } }
-window.addEventListener("hashchange", () => { if (CHAT.rec) finOral(true); CHAT.aSuppr = null; });
+window.addEventListener("hashchange", () => { if (CHAT.rec) finOral(true); CHAT.aSuppr = null; CHAT.effConv = null; if (CHAT.sel && !/\/eleves$/.test(location.hash)) CHAT.sel = null; });
 
 /* ---------- actions ---------- */
 ACTIONS_PLUS.chatenv = (a, e) => { e.preventDefault(); envoyerChat({ texte: (document.getElementById("chatTxt") || {}).value || "" }); };
@@ -332,4 +344,35 @@ ACTIONS_PLUS.chatsupprok = async (a, e) => {
   if (error) { toast("Effacement impossible : " + error.message); majListeChat(); return; }
   if (m && m.fichier_chemin) { try { await sb.storage.from("chat").remove([m.fichier_chemin]); } catch (_) {} }
   retireDirect({ id }); toast("Message effacé pour tout le monde");
+};
+
+/* ---------- prof : effacer des conversations privées entières (09/12/2026, demande de Jalal) ----------
+   Une conversation (bouton dans son en-tête) ou plusieurs (« Effacer des conversations » dans la liste des élèves).
+   Effacé pour tout le monde : messages et fichiers. La règle chat_prof (script 51) le permet déjà au prof seul. */
+async function effacerConvs(cid, uids){
+  uids = [...new Set(uids)].filter(Boolean); if (!S.prof || !cid || !uids.length) return 0;
+  const { data, error: e1 } = await sb.from("chat_messages").select("id,fichier_chemin").eq("classe_id", cid).in("eleve", uids).limit(20000);
+  if (e1) throw e1;
+  const fich = (data || []).map(m => m.fichier_chemin).filter(Boolean);
+  const { error } = await sb.from("chat_messages").delete().eq("classe_id", cid).in("eleve", uids);
+  if (error) throw error;
+  for (let i = 0; i < fich.length; i += 100) { try { await sb.storage.from("chat").remove(fich.slice(i, i + 100)); } catch (_) {} }
+  uids.forEach(u => { const k = cleConv(cid, u); CHAT.msgs[k] = []; CHAT.charge[k] = true; });
+  CHAT.nonlus = CHAT.nonlus.filter(x => !(x.classe_id === cid && uids.includes(x.conv)));
+  return (data || []).length;
+}
+ACTIONS_PLUS.chatselmode = (a, e) => { e.preventDefault(); if (!S.prof) return; CHAT.sel = CHAT.sel ? null : { cid: a.dataset.c, uids: new Set() }; CHAT.effConv = null; render(); };
+ACTIONS_PLUS.chatsel = (a, e) => { e.preventDefault(); if (!CHAT.sel) return; const u = a.dataset.uid; CHAT.sel.uids.has(u) ? CHAT.sel.uids.delete(u) : CHAT.sel.uids.add(u); CHAT.effConv = null; render(); };
+ACTIONS_PLUS.chatseltout = (a, e) => { e.preventDefault(); if (!CHAT.sel) return; const tous = [...document.querySelectorAll("[data-act=chatsel]")].map(b => b.dataset.uid);
+  CHAT.sel.uids = CHAT.sel.uids.size === tous.length ? new Set() : new Set(tous); CHAT.effConv = null; render(); };
+ACTIONS_PLUS.chateff = (a, e) => { e.preventDefault(); if (!S.prof) return; CHAT.effConv = a.dataset.uid || "liste"; render(); };
+ACTIONS_PLUS.chateffnon = (a, e) => { e.preventDefault(); CHAT.effConv = null; render(); };
+ACTIONS_PLUS.chateffok = async (a, e) => {
+  e.preventDefault(); if (!S.prof) return; const r = route(), cid = r.a;
+  const uids = a.dataset.uid ? [a.dataset.uid] : CHAT.sel ? [...CHAT.sel.uids] : [];
+  a.disabled = true; a.textContent = "Effacement…";
+  try { await effacerConvs(cid, uids); CHAT.effConv = null; CHAT.sel = null;
+    toast(uids.length > 1 ? uids.length + " conversations effacées pour tout le monde" : "Conversation effacée pour tout le monde");
+    if (a.dataset.uid) go("/chat/" + cid + "/eleves"); else render(); }
+  catch (err) { CHAT.effConv = null; render(); toast("Effacement impossible : " + ((err && err.message) || err)); }
 };
