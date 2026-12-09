@@ -50,7 +50,8 @@ async function notifier(id: number) {
   const message = JSON.stringify({
     titre: titre.slice(0, 120),
     texte: ((m.eleve && c && c.nom ? c.nom + " · " : m.eleve ? "" : (m.auteur_nom ? m.auteur_nom + " : " : "")) + quoi).slice(0, 300),
-    url, tag: "chat-" + m.classe_id + "-" + (m.eleve || "classe"),
+    /* une étiquette par message : chaque message sonne, même si la notification du précédent est encore affichée (09/12/2026) */
+    url, tag: "chat-" + m.id,
   });
 
   const { data: k } = await service.from("pp_push_cles").select("publique, privee").eq("id", 1).single();
