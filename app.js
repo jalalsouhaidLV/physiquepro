@@ -8012,8 +8012,23 @@ if (typeof window !== "undefined") {
   window.addEventListener("resize", hautPlus, { passive: true });
 }
 
+/* ---------- Plan des titres (contrôle design du 09/12/2026) ----------
+   Les lecteurs d'écran lisent les titres comme un sommaire : on ne saute
+   jamais un niveau (h1 puis h3). Rien ne change à l'écran : seul le niveau
+   annoncé (aria-level) est corrigé. */
+function titresEnOrdre(){
+  const main = app.querySelector("main.content"); if (!main) return;
+  let prec = 0;
+  main.querySelectorAll("h1, h2, h3, h4, h5, h6").forEach(h => {
+    if (h.closest("[hidden], [aria-hidden='true']")) return;
+    const n = Number(h.tagName[1]);
+    if (prec && n > prec + 1) { h.setAttribute("aria-level", String(prec + 1)); prec = prec + 1; }
+    else { if (h.getAttribute("aria-level")) h.removeAttribute("aria-level"); prec = n; }
+  });
+}
+
 /* après chaque affichage de la page */
-new MutationObserver(() => requestAnimationFrame(() => { rvPreparer(); hautPlacer(); if (FX.el && !FX.el.isConnected) FX.el = null; })).observe(app, { childList: true });
+new MutationObserver(() => requestAnimationFrame(() => { rvPreparer(); hautPlacer(); titresEnOrdre(); if (FX.el && !FX.el.isConnected) FX.el = null; })).observe(app, { childList: true });
 /* ---------- rendu ---------- */
 let renderId = 0;
 const chargement = (r) => topbar(r) + `<div class="shell">${drawer(r)}<main class="content">${squelette()}</main></div>`;

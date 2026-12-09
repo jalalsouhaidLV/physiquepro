@@ -789,7 +789,7 @@ sup,sub{line-height:0;font-size:.75em}
 }
 .btn.tonal,.wklink{white-space:nowrap}@media (max-width:600px){.btn.tonal{padding:8px 16px}}
 .foot.headband{border-top:0;border-bottom:1px solid var(--line);padding:0 0 14px}
-@media (max-width:600px){.foot.headband{font-size:.72rem;gap:8px}.foot.headband img{max-height:34px}}
+@media (max-width:600px){.foot.headband{font-size:.8125rem;gap:8px}.foot.headband img{max-height:34px}}
 /* ---- correctifs téléphone (audit) ---- */
 .settings>*,.edcard>*,.edmain>*{min-width:0}
 .edtop h1{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1714,7 +1714,7 @@ html.a11y-contraste .btn,html.a11y-contraste .ib{outline:1px solid var(--line)}
 .decfait{background:linear-gradient(135deg,#fff8e1,var(--surface) 70%)}
 :root[data-theme="dark"] .decfait{background:var(--surface)}
 .decfait p{font-size:1.05rem}
-.decfait .declbl{color:#b06000}
+.decfait .declbl{color:#9a5200}
 /* cours : tous sur une ligne quand c'est possible */
 .pubcards{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))!important}
 .pubcards .ccard .banner h2{font-size:1.15rem}
