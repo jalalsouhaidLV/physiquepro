@@ -1736,12 +1736,16 @@ async function modalOk(){
     }
     if (m.kind === "confirm") {
       if (m.action === "suppr") {
+        /* Un devoir, une documentation ou un questionnaire supprimés partent dans la corbeille du site (script 21), d'où le
+           professeur peut les restaurer pendant 30 jours avec tout ce qui est parti avec eux. Plus AUCUN fichier n'est donc
+           retiré du stockage ici (audit du 09/12/2026, constat C ; choix de Jalal du 10/12/2026) : avant, les pièces jointes
+           du professeur et les fichiers des élèves encore stockés sur le site étaient effacés tout de suite, et l'élément
+           restauré revenait avec des fichiers qui ne s'ouvraient plus. Tant que l'élément est dans la corbeille, ses fichiers
+           comptent comme utilisés (onglet Fichiers, 10-admin.js) ; ensuite ils apparaissent dans « Fichiers inutilisés »,
+           où le bouton du professeur les efface. */
         const table = m.k === "devoir" ? "devoirs" : m.k === "support" ? "supports" : "quiz";
-        const rec = m.k === "devoir" ? S.devoirs.find(d => String(d.id) === m.id) : m.k === "support" ? ((S.cache[m.classe] || {supports:[]}).supports.find(x => String(x.id) === m.id)) : null;
         const { error } = await sb.from(table).delete().eq("id", m.id); if (error) throw error;
-        const paths = ((rec && rec.ressources) || []).filter(x => x.path).map(x => x.path); if (paths.length) await sb.storage.from("documents").remove(paths);
-        if (m.k === "devoir") { const f = S.rendus.filter(r => String(r.devoir_id) === m.id).flatMap(r => (r.fichiers || []).filter(x => fichierRenduSur(r, x)).map(x => x.chemin)).filter(Boolean); if (f.length) await sb.storage.from("rendus").remove(f); }
-        return done("Élément supprimé", m.classe);
+        return done("Mis à la corbeille : tu peux le restaurer pendant 30 jours", m.classe);
       }
       if (m.action === "supprtheme") { const { error } = await sb.from("themes").delete().eq("id", m.id); if (error) throw error; return done("Thème supprimé", m.classe); }
       if (m.action === "retirer") { const { error } = await sb.from("inscriptions").delete().eq("classe_id", m.classe).in("email", m.emails); if (error) throw error; m.emails.forEach(x => S.pick.delete(x)); return done(m.emails.length > 1 ? "Élèves retirés du cours" : "Élève retiré du cours", m.classe); }
@@ -2031,7 +2035,7 @@ function admFichiers(){
       ${Object.entries(A.parClasse).sort((a, b) => (b[1].docsT + b[1].rendusT) - (a[1].docsT + a[1].rendusT)).map(([id, P]) => `<tr><td class="first">${esc(nomC(id))}</td><td>${P.docs} · ${taille(P.docsT)}</td><td>${P.rendus} · ${taille(P.rendusT)}</td><td><b>${taille(P.docsT + P.rendusT)}</b></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Aucun fichier.</td></tr>`}
       </tbody></table></div></section>
     <section class="edcard"><h2>${icon("trash")} Fichiers inutilisés</h2>
-      ${A.orphelins.length ? `<p style="margin:0">${A.orphelins.length} fichier${A.orphelins.length > 1 ? "s" : ""} ${A.orphelins.length > 1 ? "ne sont" : "n'est"} plus utilisé${A.orphelins.length > 1 ? "s" : ""} par aucun devoir, questionnaire, documentation, annonce, travail rendu ou correction (${taille(A.orphelins.reduce((a, x) => a + x.taille, 0))}).</p>
+      ${A.orphelins.length ? `<p style="margin:0">${A.orphelins.length} fichier${A.orphelins.length > 1 ? "s" : ""} ${A.orphelins.length > 1 ? "ne sont" : "n'est"} plus utilisé${A.orphelins.length > 1 ? "s" : ""} par aucun devoir, questionnaire, documentation, annonce, travail rendu ou correction, ni par un élément de la corbeille (${taille(A.orphelins.reduce((a, x) => a + x.taille, 0))}).</p>
         <ul class="files">${A.orphelins.slice(0, 15).map(x => `<li><a href="#" data-act="openfile" data-bucket="${esc(x.bucket)}" data-path="${esc(x.chemin)}">${icon("file")} ${esc(x.chemin.split("/").pop().replace(/^\d+-/, ""))}</a><span class="mono muted">${taille(x.taille)}</span></li>`).join("")}</ul>
         <div><button class="btn danger sm" data-act="purge">${icon("trash")} Supprimer les fichiers inutilisés</button></div>`
       : `<p class="muted" style="margin:0">Aucun fichier inutilisé : tout est propre.</p>`}</section>
@@ -4558,27 +4562,102 @@ IC.install = '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>';
 let sauvegardeLancee = false;
 function sauvegardeAuto(){ if (!S.prof || sauvegardeLancee) return; sauvegardeLancee = true; sb.rpc("pp_sauvegarde", { p_forcer: false }).then(() => {}, () => {}); }
 const NOMS_TABLES = { themes: "Thème", supports: "Documentation", devoirs: "Devoir", quiz: "Questionnaire", annonces: "Annonce", commentaires: "Commentaire", rendus: "Travail rendu", corrections: "Correction", resultats_quiz: "Résultat de questionnaire", quiz_solutions: "Solutions", flashcards: "Flashcard" };
+/* Fichiers du stockage du site cités par une ligne de la corbeille, sous la forme « dossier/chemin » : pièces jointes d'un
+   devoir, d'une documentation ou d'une annonce, images d'un questionnaire, fichiers d'un travail rendu, copie annotée ou
+   commentaire vocal d'une correction. Les fichiers rangés dans OneDrive n'en font pas partie : une suppression ne les touche jamais. */
+function fichiersCorbeille(l){
+  const g = (l && l.ligne) || {}, L = [], liste = x => Array.isArray(x) ? x : [], cite = (dossier, v) => { if (typeof v === "string" && v) L.push(dossier + "/" + v); };
+  if (l.table_nom === "rendus") liste(g.fichiers).forEach(f => f && cite("rendus", f.chemin));
+  else if (l.table_nom === "corrections") [g.annotations, g.audio].forEach(x => liste(x).forEach(f => f && cite("rendus", f.chemin)));
+  else if (l.table_nom === "quiz") liste(g.questions).forEach(q => q && cite("documents", q.img));
+  else liste(g.ressources).forEach(r => r && cite("documents", r.path));
+  return L;
+}
 async function chargerCorbeille(){
-  const [c, s] = await Promise.all([sb.from("corbeille").select("id, lot, table_nom, ligne, supprime_le, restaure_le").is("restaure_le", null).order("supprime_le", { ascending: false }).limit(800), lireTable("sauvegardes", "id, cree_le, taille", q => q.order("cree_le", { ascending: false }))]);
-  S.corb = { lignes: c.error ? [] : c.data, sauv: s.error ? [] : s.data, err: c.error && c.error.message };
+  /* La liste des fichiers du stockage ne sert qu'à dire, ligne par ligne, quels fichiers ont déjà été effacés (constat C de
+     l'audit du 09/12/2026). Si elle ne peut pas être lue, la corbeille s'affiche quand même, sans cette précision (stock = null). */
+  /* La corbeille est lue en entier, par paquets (10/12/2026). Avant, seules les 800 lignes les plus récentes étaient lues : après
+     beaucoup de suppressions (un devoir et ses 30 travaux notés font 61 lignes ; un cours supprimé, des milliers), les éléments
+     supprimés avant n'étaient plus affichés, donc plus restaurables depuis le site, alors que la base les garde 30 jours ; et un lot
+     coupé en deux se présentait sans son élément principal. */
+  const [c, s, f, th] = await Promise.all([lireTable("corbeille", "id, lot, table_nom, ligne, supprime_le, restaure_le", q => q.is("restaure_le", null), { desc: true }), lireTable("sauvegardes", "id, cree_le, taille", q => q.order("cree_le", { ascending: false })),
+    lireFonction("pp_fichiers", ["bucket", "chemin"]).catch(() => null), lireTable("themes", "id").catch(() => null)]);
+  const lignes = c.error ? [] : c.data, ids = r => r && !r.error && Array.isArray(r.data) ? new Set(r.data.map(x => x.id)) : null;
+  /* Thèmes et annonces encore en place : ils disent si un élément peut revenir (voir blocageCorbeille). Les annonces ne sont
+     lues que s'il y a dans la corbeille un commentaire supprimé seul, sans son annonce. */
+  const avecAnnonce = new Set(lignes.filter(l => l.table_nom === "annonces").map(l => l.lot));
+  const seul = lignes.some(l => l.table_nom === "commentaires" && !avecAnnonce.has(l.lot));
+  const an = seul ? await lireTable("annonces", "id").catch(() => null) : null;
+  S.corb = { lignes, sauv: s.error ? [] : s.data, err: c.error && c.error.message,
+    stock: f && !f.error && Array.isArray(f.data) ? new Set(f.data.map(x => x.bucket + "/" + x.chemin)) : null,
+    themes: ids(th), annonces: seul ? ids(an) : null };
+}
+/* Ce qui est parti avec l'élément principal d'un lot, compté par sorte : « 31 travaux rendus, 30 notes » pour un devoir,
+   « 3 commentaires » pour une annonce, « 1 corrigé, 28 résultats de questionnaire » pour un questionnaire. */
+const NOMS_LIES = { themes: ["thème", "thèmes"], supports: ["documentation", "documentations"], devoirs: ["devoir", "devoirs"], quiz: ["questionnaire", "questionnaires"], quiz_solutions: ["corrigé", "corrigés"],
+  annonces: ["annonce", "annonces"], commentaires: ["commentaire", "commentaires"], rendus: ["travail rendu", "travaux rendus"], corrections: ["note", "notes"], resultats_quiz: ["résultat de questionnaire", "résultats de questionnaire"], flashcards: ["flashcard", "flashcards"] };
+function liesCorbeille(L, p){
+  const n = {}; L.forEach(x => { if (x !== p) n[x.table_nom] = (n[x.table_nom] || 0) + 1; });
+  const T = Object.keys(NOMS_LIES).filter(t => n[t]).map(t => n[t] + " " + NOMS_LIES[t][n[t] > 1 ? 1 : 0]).concat(Object.keys(n).filter(t => !NOMS_LIES[t]).map(t => n[t] + " " + t));
+  return T.length > 4 ? T.slice(0, 4).join(", ") + "…" : T.join(", ");
+}
+/* Élément principal d'un lot de la corbeille : ce que le professeur a supprimé (le reste du lot est parti avec lui). */
+const PRINCIPAUX_CORB = ["devoirs", "quiz", "supports", "themes", "annonces", "flashcards", "rendus", "commentaires"];
+const principalCorbeille = L => PRINCIPAUX_CORB.map(t => L.find(x => x.table_nom === t)).find(Boolean) || L[0];
+/* Un élément ne peut revenir que si ce qui le porte existe encore : son cours (supprimer un cours est définitif), son thème,
+   son devoir pour un travail rendu, son annonce pour un commentaire. Sinon la base ne ferait rien revenir, et retirerait quand
+   même l'élément de la corbeille : il serait perdu pour de bon (essai du 10/12/2026 sur la maquette de la base : un devoir
+   restauré après la suppression de son thème ne revenait pas, et ne pouvait plus être restauré ensuite). Le bouton
+   « Restaurer » n'est donc pas proposé, et la ligne dit quoi restaurer d'abord (constat C de l'audit du 09/12/2026).
+   Même règle pour le compte de l'élève : quand un élève supprime son compte, ses travaux rendus, ses notes et ses résultats de
+   questionnaire partent d'un coup dans la corbeille, et rien de cela ne peut revenir (un compte supprimé ne revient jamais : l'élève
+   qui se reconnecte reçoit un nouveau compte ; essai du 10/12/2026 sur la maquette : 0 ligne remise, et le lot quittait la corbeille).
+   Une annonce ou un commentaire d'élève, eux, reviennent même sans le compte de leur auteur.
+   La liste suit toutes les clés de la base : cours, thème, devoir, travail rendu, questionnaire, annonce, compte de l'élève.
+   strict : au moment de restaurer, une liste qui n'a pas pu être lue (thèmes, annonces, comptes) bloque aussi, plutôt que de risquer la perte. */
+function blocageCorbeille(p, strict){
+  const g = (p && p.ligne) || {}, C = S.corb || {}, dans = (t, id) => (C.lignes || []).some(x => x.table_nom === t && x.ligne && x.ligne.id === id);
+  const illisible = "La liste n'a pas pu être relue en entier : recharge la page, puis réessaie.";
+  const qui = p.table_nom === "rendus" ? g.auteur : p.table_nom === "resultats_quiz" ? g.eleve : null;
+  if (qui != null) { if (!S.profils) { if (strict) return illisible; } else if (!(qui in S.profils)) return "Le compte de l'élève a été supprimé : il ne peut plus être restauré."; }
+  if (["devoirs", "quiz", "supports", "themes", "annonces", "flashcards"].includes(p.table_nom)) {
+    if (g.classe_id != null && !cls(g.classe_id)) return "Son cours a été supprimé : il ne peut plus être restauré.";
+    if (g.theme_id != null) { if (!C.themes) return strict ? illisible : "";
+      if (!C.themes.has(g.theme_id)) return dans("themes", g.theme_id) ? "Son thème est dans la corbeille : restaure d'abord le thème." : "Son thème n'existe plus : il ne peut plus être restauré."; }
+    return "";
+  }
+  if (p.table_nom === "rendus" && g.devoir_id != null && !S.devoirs.some(d => d.id === g.devoir_id)) return dans("devoirs", g.devoir_id) ? "Son devoir est dans la corbeille : restaure d'abord le devoir." : "Son devoir n'existe plus : il ne peut plus être restauré.";
+  if (p.table_nom === "commentaires" && g.annonce_id != null) { if (!C.annonces) return strict ? illisible : "";
+    if (!C.annonces.has(g.annonce_id)) return dans("annonces", g.annonce_id) ? "Son annonce est dans la corbeille : restaure d'abord l'annonce." : "Son annonce n'existe plus : il ne peut plus être restauré."; }
+  /* un résultat de questionnaire ou une note restés seuls dans un lot (le site ne les supprime jamais seuls, mais la règle est la même) */
+  if (p.table_nom === "resultats_quiz" && g.quiz_id != null && !S.quiz.some(q => q.id === g.quiz_id)) return dans("quiz", g.quiz_id) ? "Son questionnaire est dans la corbeille : restaure d'abord le questionnaire." : "Son questionnaire n'existe plus : il ne peut plus être restauré.";
+  if (p.table_nom === "corrections" && g.rendu_id != null && !S.rendus.some(r => r.id === g.rendu_id)) return dans("rendus", g.rendu_id) ? "Son travail rendu est dans la corbeille : restaure d'abord le travail rendu." : "Son travail rendu n'existe plus : elle ne peut plus être restaurée.";
+  return "";
 }
 VUES_PRO.corbeille = function(){
   if (!S.prof) return VUES_PRO.semaine();
   if (!S.corb) { chargerCorbeille().catch(er => { S.corb = { lignes: [], sauv: [], err: er.message || String(er) }; }).then(() => { if (route().v === "corbeille") render(); }); return squelette(); }
-  const lots = {}; S.corb.lignes.forEach(l => (lots[l.lot] = lots[l.lot] || []).push(l));
-  const principaux = ["devoirs", "quiz", "supports", "themes", "annonces", "flashcards", "rendus", "commentaires"];
-  const items = Object.values(lots).map(L => { const p = principaux.map(t => L.find(x => x.table_nom === t)).find(Boolean) || L[0]; return { L, p }; }).filter(x => x.p.table_nom !== "corrections" || x.L.length > 0);
+  /* Un lot = tout ce qu'une suppression a emporté. La suppression la plus récente est en haut de la liste (10/12/2026 : avant, les
+     lots étaient rangés par numéro croissant, donc le plus ancien en haut, et ce qu'on venait de supprimer tout en bas). */
+  const lots = new Map(); S.corb.lignes.forEach(l => { if (!lots.has(l.lot)) lots.set(l.lot, []); lots.get(l.lot).push(l); });
+  const items = [...lots.values()].map(L => ({ L, p: principalCorbeille(L) })).sort((a, b) => (D(b.p.supprime_le) - D(a.p.supprime_le)) || (b.p.lot - a.p.lot));
   const titre = l => { const g = l.ligne; return g.titre || g.recto || (g.texte ? String(g.texte).slice(0, 80) : "") || (g.auteur_email ? "de " + g.auteur_email : "") || "(sans titre)"; };
   const ilya = d => { const j = Math.floor((now() - D(d)) / 864e5); return j === 0 ? "aujourd'hui" : j === 1 ? "hier" : "il y a " + j + " jours"; };
+  /* Fichiers cités par un élément et déjà effacés du stockage du site : ils ne reviendront pas avec lui. C'est le cas d'un envoi
+     annulé par l'élève, d'un travail marqué « non rendu », et d'un devoir ou d'une documentation supprimés avant le 10/12/2026
+     (depuis, leurs fichiers restent tant que l'élément est dans la corbeille). Rien n'est dit si la liste du stockage est inconnue. */
+  const stock = S.corb.stock, effaces = L => stock ? new Set(L.flatMap(fichiersCorbeille).filter(x => !stock.has(x))).size : 0;
   return `<div class="page"><div class="homehead"><h1>Corbeille et sauvegardes</h1></div>
     <section class="edcard"><h2>${icon("trash")} Corbeille <span class="muted" style="font-weight:400;font-size:.85rem">· éléments supprimés ces 30 derniers jours</span></h2>
       ${S.corb.err ? `<p class="err">${esc(S.corb.err)}</p>` : ""}
       ${items.length ? `<div class="corbliste">${items.map(({ L, p }) => { const c = cls(p.ligne.classe_id) || cls(((S.devoirs.find(d => d.id === p.ligne.devoir_id) || {}).classe_id));
-        const autres = L.length - 1;
-        return `<div class="corbitem"><span class="corbtype">${esc(NOMS_TABLES[p.table_nom] || p.table_nom)}</span><span class="corbtx"><b>${esc(titre(p))}</b><small>${esc(c ? c.nom + " · " : "")}supprimé ${ilya(p.supprime_le)}${autres ? ` · avec ${autres} élément${autres > 1 ? "s" : ""} lié${autres > 1 ? "s" : ""} (rendus, notes…)` : ""}</small></span>
-          <button class="btn tonal sm" data-act="restaurer" data-lot="${p.lot}">${icon("restore")} Restaurer</button></div>`; }).join("")}</div>`
+        const autres = L.length - 1, n = effaces(L), non = blocageCorbeille(p);
+        return `<div class="corbitem"><span class="corbtype">${esc(NOMS_TABLES[p.table_nom] || p.table_nom)}</span><span class="corbtx"><b>${esc(titre(p))}</b><small>${esc(c ? c.nom + " · " : "")}supprimé ${ilya(p.supprime_le)}${autres ? ` · avec ${autres} élément${autres > 1 ? "s" : ""} lié${autres > 1 ? "s" : ""} (${esc(liesCorbeille(L, p))})` : ""}</small>${
+          n ? `<small class="corbalerte">${n > 1 ? n + " fichiers ont déjà été effacés du site : ils ne reviendront pas." : "1 fichier a déjà été effacé du site : il ne reviendra pas."}</small>` : ""}${
+          non ? `<small class="corbalerte">${non}</small>` : ""}</span>
+          ${non ? "" : `<button class="btn tonal sm" data-act="restaurer" data-lot="${p.lot}">${icon("restore")} Restaurer</button>`}</div>`; }).join("")}</div>`
         : `<p class="muted" style="margin:0">La corbeille est vide.</p>`}
-      <p class="muted" style="margin:0;font-size:.8rem">Un devoir restauré revient avec les travaux rendus et les notes supprimés en même temps. Les fichiers déposés par les élèves restent dans leur stockage.</p></section>
+      <p class="muted" style="margin:0;font-size:.8rem">Un devoir restauré revient avec ses travaux rendus, ses notes et ses fichiers. Ses messages privés et ses commentaires, eux, ne reviennent pas. Un thème restauré revient vide : ses éléments sont restés dans « Aucun thème ». Quand des fichiers ont déjà été effacés (envoi annulé par l'élève, travail marqué « non rendu »), c'est écrit sur la ligne.</p></section>
     <section class="edcard"><h2>${icon("down")} Sauvegardes automatiques</h2>
       <p class="muted" style="margin:0;font-size:.88rem">Une copie complète des données du site (cours, devoirs, notes, élèves, réglages) est faite automatiquement chaque semaine, quand tu ouvres le site. Les 8 dernières sont gardées.</p>
       ${S.corb.sauv.length ? `<div class="corbliste">${S.corb.sauv.map(x => `<div class="corbitem"><span class="corbtype">${icon("down")}</span><span class="corbtx"><b>${esc(fmtD(D(x.cree_le)))} à ${fmtT(D(x.cree_le))}</b><small>${Math.round((x.taille || 0) / 1024)} Ko</small></span><button class="btn ghost sm" data-act="telsauv" data-id="${x.id}">${icon("down")} Télécharger</button></div>`).join("")}</div>` : `<p class="muted" style="margin:0">Aucune sauvegarde pour l'instant.</p>`}
@@ -4586,7 +4665,16 @@ VUES_PRO.corbeille = function(){
 };
 document.addEventListener("click", async e => {
   const a = e.target.closest && e.target.closest('[data-act="restaurer"],[data-act="telsauv"],[data-act="sauvnow"]'); if (!a) return; e.preventDefault(); e.stopPropagation(); a.disabled = true;
-  if (a.dataset.act === "restaurer") { const { data, error } = await sb.rpc("pp_restaurer", { p_lot: Number(a.dataset.lot) }); if (error) { toast("Restauration impossible : " + error.message); a.disabled = false; return; } S.cache = {}; await rafraichir(); await chargerCorbeille(); render(); toast(`Restauré (${data} élément${data > 1 ? "s" : ""})`); }
+  if (a.dataset.act === "restaurer") { const lot = Number(a.dataset.lot);
+    /* Juste avant de restaurer, tout est relu dans la base (même principe que l'onglet Fichiers) : sur une page restée ouverte,
+       ce qui porte l'élément a pu être supprimé entre-temps depuis un autre appareil (son thème, son devoir, son annonce, son
+       cours). Si l'élément ne peut plus revenir, rien n'est demandé à la base : il reste dans la corbeille, et la page dit pourquoi. */
+    try { await rafraichir(); await chargerCorbeille(); } catch (er) { toast("Restauration impossible : " + (er.message || er)); a.disabled = false; return; }
+    const L = S.corb.lignes.filter(l => l.lot === lot), non = S.corb.err ? "Restauration impossible : " + S.corb.err : L.length ? blocageCorbeille(principalCorbeille(L), true) : "Cet élément n'est plus dans la corbeille.";
+    if (non) { render(); toast(non); return; }
+    const { data, error } = await sb.rpc("pp_restaurer", { p_lot: lot }); if (error) { toast("Restauration impossible : " + error.message); a.disabled = false; return; } S.cache = {}; await rafraichir(); await chargerCorbeille(); render();
+    /* la base dit combien de lignes sont vraiment revenues : zéro quand l'élément existe déjà (envoi refait par l'élève) ou que son cours n'existe plus */
+    toast(data > 0 ? `Restauré (${data} élément${data > 1 ? "s" : ""})` : "Rien n'a été restauré : cet élément existe déjà, ou son cours n'existe plus."); }
   else if (a.dataset.act === "telsauv") { const { data, error } = await sb.from("sauvegardes").select("contenu, cree_le").eq("id", Number(a.dataset.id)).single(); a.disabled = false; if (error) { toast("Téléchargement impossible : " + error.message); return; } telecharger("physiquepro-sauvegarde-" + ymd(D(data.cree_le)) + ".json", JSON.stringify(data.contenu), "application/json"); }
   else { const { error } = await sb.rpc("pp_sauvegarde", { p_forcer: true }); if (error) { toast("Sauvegarde impossible : " + error.message); a.disabled = false; return; } await chargerCorbeille(); render(); toast("Sauvegarde faite"); }
 }, true);
@@ -8873,7 +8961,7 @@ document.addEventListener("click", async e => {
     case "admreset": S.adm = null; render(); return;
     case "admdefaut": S.adm = { prof: { nom: CFG.prof.nom, titre: CFG.prof.titre }, liensUtiles: clone(CFG.liensUtiles), outils: clone(CFG.outils), remarques: R().remarques.join("\n"), busy: false, err: "", modif: true }; render(); return;
     case "admfichiers": S.fich = null; render(); return;
-    case "purge": S.modal = {kind:"confirm", action:"purge", ok:"Supprimer", titre:"Supprimer les fichiers inutilisés ?", texte:"Ces fichiers ne sont reliés à aucun devoir, questionnaire, documentation, annonce, travail rendu ou correction. Leur suppression est définitive."}; render(); return;
+    case "purge": S.modal = {kind:"confirm", action:"purge", ok:"Supprimer", titre:"Supprimer les fichiers inutilisés ?", texte:"Ces fichiers ne sont reliés à aucun devoir, questionnaire, documentation, annonce, travail rendu ou correction, ni à un élément de la corbeille. Leur suppression est définitive."}; render(); return;
     case "backup": S.backupBusy = true; render(); try { const r = await sauvegarder(); toast(r.erreurs.length ? "Sauvegarde incomplète : " + r.erreurs.join(", ") : r.od ? "Sauvegarde téléchargée et copiée dans OneDrive" : "Sauvegarde téléchargée"); } catch (err) { toast("Sauvegarde impossible : " + (err.message || err)); } S.backupBusy = false; render(); return;
     case "exportnotes": try { await exporterNotes(a.dataset.c); } catch (err) { toast("Export impossible : " + (err.message || err)); } return;
     case "exporteleves": exporterEleves(); return;
@@ -8908,7 +8996,7 @@ document.addEventListener("click", async e => {
       wks.splice(i, 1); const t = a.dataset.to, j = t === "first" ? 0 : t === "last" ? wks.length : Math.max(0, Math.min(wks.length, i + Number(t)));
       wks.splice(j, 0, a.dataset.wk); return ordonnerItems(r.a, sec.dataset.tid, wks); }
     case "placertheme": { e.preventDefault(); S.menu = null; await chargerClasse(a.dataset.c); S.modal = {kind:"placertheme", id:a.dataset.id, titre:a.dataset.titre, classe:a.dataset.c}; render(); return; }
-    case "suppr": e.preventDefault(); S.menu = null; S.modal = {kind:"confirm", action:"suppr", k:a.dataset.k, id:a.dataset.id, classe:r.a, titre:"Supprimer « " + a.dataset.titre + " » ?", texte:a.dataset.k === "devoir" ? "Les travaux rendus par les élèves, leurs notes et les commentaires privés de ce devoir seront aussi supprimés. Cette action est définitive." : a.dataset.k === "quiz" ? "Les réponses des élèves seront aussi supprimées. Cette action est définitive." : "Cette action est définitive."}; render(); return;
+    case "suppr": e.preventDefault(); S.menu = null; S.modal = {kind:"confirm", action:"suppr", k:a.dataset.k, id:a.dataset.id, classe:r.a, titre:"Supprimer « " + a.dataset.titre + " » ?", texte:a.dataset.k === "devoir" ? "Cet élément part dans la corbeille avec les travaux rendus, les notes et les fichiers : tu peux le restaurer pendant 30 jours (menu de ton prénom, « Corbeille et sauvegardes »). Ses messages privés et ses commentaires, eux, sont supprimés pour de bon." : a.dataset.k === "quiz" ? "Le questionnaire part dans la corbeille avec les réponses des élèves : tu peux le restaurer pendant 30 jours (menu de ton prénom, « Corbeille et sauvegardes »)." : "La documentation part dans la corbeille avec ses fichiers : tu peux la restaurer pendant 30 jours (menu de ton prénom, « Corbeille et sauvegardes »)."}; render(); return;
     case "publier": { e.preventDefault(); S.menu = null; const table = a.dataset.k === "devoir" ? "devoirs" : a.dataset.k === "support" ? "supports" : "quiz";
       const { error } = await sb.from(table).update({ brouillon: false, publie_le: now().toISOString() }).eq("id", a.dataset.id); if (error) { toast("Publication impossible : " + error.message); return; }
       await rafraichir(r.a); await synchroPartages(true); await rafraichir(r.a); render(); toast("Publié"); return; }

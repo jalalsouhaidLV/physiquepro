@@ -25,10 +25,11 @@ async function contexte(appareil, o = {}) {
   const ctx = await nav.newContext({ ...(dev || {}), ...(o.vue ? { viewport: o.vue } : {}), locale: "fr-FR", serviceWorkers: o.sw ? "allow" : "block", acceptDownloads: true });
   await ctx.addInitScript(([uid, flags, extra]) => {
     window.__PP_ROLE = extra.role || "eleve";
+    if (extra.long) window.__PP_LONG = 1;                                           /* textes très longs, très long lien, très long nom de fichier */
     try { if (!sessionStorage.getItem("pp_test_init")) { sessionStorage.setItem("pp_test_init", "1"); for (const [k, v] of Object.entries(flags)) localStorage.setItem("pp_tel_" + uid + "_" + k, v); } } catch (_) {}
     window.__BADGE = null; navigator.setAppBadge = n => { window.__BADGE = n; return Promise.resolve(); }; navigator.clearAppBadge = () => { window.__BADGE = 0; return Promise.resolve(); };
     if (extra.standalone) Object.defineProperty(navigator, "standalone", { get: () => true });
-  }, [UID, o.flags || { visite: "1", installvu: "1" }, { standalone: !!o.standalone, role: o.role }]);
+  }, [UID, o.flags || { visite: "1", installvu: "1" }, { standalone: !!o.standalone, role: o.role, long: !!o.long }]);
   await ctx.route("**/*", r => {
     const u = new URL(r.request().url());
     if (u.hostname === "127.0.0.1" || u.protocol === "data:" || u.protocol === "blob:") return r.continue();
@@ -590,6 +591,139 @@ async function testsOnglets() {
   }
 }
 
+/* ---------- audit du 09/12/2026, constat G : aucune page plus large que l'écran (10/12/2026) ----------
+   Une page plus large que l'écran se promène de gauche à droite sous le doigt. Chaque page du site (élève et professeur) est
+   mesurée à 21 largeurs d'écran, du petit téléphone à l'ordinateur, juste au-dessus de chaque seuil de la feuille de style
+   (là où la mise en page change), avec les données normales puis avec des textes très longs, un très long lien et un très long
+   nom de fichier écrits d'un seul bloc.
+   La largeur de la page est comparée à la VRAIE largeur de l'écran, donnée par le test : sur un téléphone simulé, une page trop
+   large agrandit d'elle-même la largeur qu'elle annonce (innerWidth, clientWidth), et le défaut passerait inaperçu.
+   Barre du haut, dans un cours, sur un écran de largeur moyenne (601 à 900 px) : rien ne dépasse, rien ne se chevauche, le logo
+   reste, le nom du cours tient sur deux lignes au plus.
+   Les quatre cas (élève / professeur, données normales / longues) sont mesurés en même temps, pour gagner du temps. */
+async function testsLargeur() {
+  console.log("\n— Aucune page plus large que l'écran (audit du 09/12/2026, constat G) —");
+  const PAGES = {
+    eleve: ["/accueil", "/classe/tle", "/classe/tle/flux", "/classe/tle/travaux", "/classe/tle/personnes", "/classe/tle/notes", "/classe/snt", "/devoir/1", "/devoir/2", "/devoir/3", "/devoir/4", "/quiz/1", "/quiz/2",
+      "/todo", "/agenda", "/semaine", "/revisions", "/outils", "/simulations", "/physique", "/rendezvous", "/admin/profil", "/donnees", "/chat", "/chat/tle", "/chat/tle/prive"],
+    prof: ["/accueil", "/classe/tle", "/classe/tle/flux", "/classe/tle/travaux", "/classe/tle/personnes", "/classe/tle/notes", "/classe/tle/corriger", "/classe/tle/parametres", "/classe/snt", "/devoir/1", "/devoir/2", "/devoir/3",
+      "/devoir/4", "/quiz/1", "/todo", "/agenda", "/semaine", "/revisions", "/programmes", "/corbeille", "/suivi", "/urgences", "/rendezvous", "/outils", "/simulations", "/physique", "/admin/profil", "/admin/site", "/admin/cours",
+      "/admin/eleves", "/admin/fichiers", "/admin/import", "/admin/sauvegarde", "/donnees", "/chat", "/chat/tle", "/chat/tle/eleves", "/chat/tle/" + UID]
+  };
+  const ECRANS = [["téléphone tenu droit (320 à 441 px)", [320, 350, 360, 381, 401, 421, 441]], ["téléphone tenu couché et tablette (481 à 900 px)", [481, 521, 561, 601, 641, 700, 761, 821, 861, 900]], ["grand écran (901 à 1280 px)", [901, 1024, 1101, 1280]]];
+  const mesurer = W => {
+    const large = document.documentElement.scrollWidth, R = { trop: null, barre: [] };
+    if (large > W + 1) {                                                             /* l'élément le plus profond qui dépasse, pour savoir où chercher */
+      const nom = x => x.tagName.toLowerCase() + (typeof x.className === "string" && x.className.trim() ? "." + x.className.trim().split(/\s+/).slice(0, 2).join(".") : "");
+      const tous = [...document.querySelectorAll("#app *")].filter(e => { const b = e.getBoundingClientRect(); if (!(b.width > 0 && b.height > 0 && b.right > W + 1) || e.closest("svg")) return false;
+        for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) { if (/auto|scroll|hidden|clip/.test(getComputedStyle(a).overflowX) && a.getBoundingClientRect().right <= W + 1) return false; } return true; });
+      const f = tous.filter(e => !tous.some(x => x !== e && e.contains(x)))[0];
+      R.trop = "+" + (large - W) + " px" + (f ? " [" + (f.parentElement ? nom(f.parentElement) + " > " : "") + nom(f) + "]" : "");
+    }
+    const tb = document.querySelector("header.topbar"), cur = tb && tb.querySelector(".crumbs .cur");
+    if (tb && cur && W >= 601 && W <= 900) {                                         /* barre du haut dans un cours, largeur moyenne */
+      const vus = [...tb.children].filter(e => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).position !== "absolute" && !e.classList.contains("pp-saut"); }).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+      vus.forEach((e, i) => { const b = e.getBoundingClientRect(); if (b.right > W + 0.5 || b.left < -0.5) R.barre.push("dépasse de l'écran : " + e.className);
+        if (i && b.left < vus[i - 1].getBoundingClientRect().right - 0.5) R.barre.push("se chevauchent : " + vus[i - 1].className + " / " + e.className); });
+      const logo = tb.querySelector(".crumbs .brand"), n = cur.querySelector(".curnom"), bn = n && n.getBoundingClientRect(), bc = cur.getBoundingClientRect(), btb = tb.getBoundingClientRect();
+      if (!logo || logo.getBoundingClientRect().width < 30) R.barre.push("le logo a disparu");
+      if (!bn || bn.width < 60) R.barre.push("nom du cours trop étroit (" + (bn ? Math.round(bn.width) : 0) + " px)");
+      else if (bn.height > 2.6 * parseFloat(getComputedStyle(n).lineHeight || 20)) R.barre.push("nom du cours sur plus de 2 lignes (" + Math.round(bn.height) + " px de haut)");
+      if (bc.top < btb.top - 0.5 || bc.bottom > btb.bottom + 0.5) R.barre.push("le nom du cours sort de la barre en hauteur");
+    }
+    return R;
+  };
+  const un = async (role, long) => {
+    const { ctx, page } = await contexte("Pixel 7", { role, long, vue: { width: 1000, height: 760 } });
+    const trop = ECRANS.map(() => []), barre = [];
+    await ouvrir(page);
+    for (const p of PAGES[role]) {
+      await page.setViewportSize({ width: 1000, height: 760 });
+      await aller(page, "#" + p, 650);
+      for (let i = 0; i < ECRANS.length; i++) for (const w of ECRANS[i][1]) {
+        await page.setViewportSize({ width: w, height: 760 }); await page.waitForTimeout(60);
+        const r = await page.evaluate(mesurer, w);
+        if (r.trop) trop[i].push(p + " à " + w + " px : " + r.trop);
+        r.barre.forEach(x => barre.push(p + " à " + w + " px : " + x));
+      }
+    }
+    const erreurs = page.erreurs.slice(); await ctx.close();
+    return { role, long, trop, barre, erreurs };
+  };
+  /* ---- La barre du haut sur de VRAIS écrans (10/12/2026) ----
+     La série ci-dessus élargit un écran tactile de 760 px de haut : elle ne voit ni le téléphone tenu couché (500 px de haut
+     au plus, où les liens rapides sont retirés), ni la fenêtre d'ordinateur réduite (sans écran tactile), ni la tablette
+     couchée. Ici, chaque écran a sa vraie taille et la page est redessinée à cette taille (comme à l'ouverture du site).
+     On vérifie : rien ne dépasse ni ne se chevauche ; les boutons de droite (Applications, cloche, +, compte) sont au bord
+     droit ; le logo est là ; dans un cours, le nom tient sur 2 lignes au plus et sa section est écrite DESSOUS (elle était
+     collée au nom, sur la même ligne) ; le texte « PhysiquePro / site de M. … » est là quand il a la place (téléphone couché,
+     plus de 900 px) et laisse sa place aux liens rapides entre 601 et 900 px dans un cours ; avec des données normales, il
+     reste au moins un lien rapide là où ils sont prévus. */
+  const VRAIS = [
+    ["téléphone tenu couché", true, [[568, 320], [640, 360], [667, 375], [740, 360], [844, 390], [932, 430]]],
+    ["tablette tenue debout", true, [[601, 962], [768, 1024], [820, 1180]]],
+    ["tablette tenue couchée", true, [[1024, 768], [1180, 820]]],
+    ["fenêtre d'ordinateur réduite", false, [[601, 800], [700, 800], [761, 800], [900, 800], [901, 800]]]
+  ];
+  const mesurerBarre = ([W, o]) => {
+    const pb = [], tb = document.querySelector("header.topbar"); if (!tb) return ["la barre du haut a disparu"];
+    const vu = e => { if (!e) return null; const cs = getComputedStyle(e); if (cs.display === "none" || cs.visibility === "hidden") return null; const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 ? b : null; };
+    const large = document.documentElement.scrollWidth; if (large > W + 1) pb.push("page plus large que l'écran (+" + (large - W) + " px)");
+    const vus = [...tb.children].filter(e => vu(e) && getComputedStyle(e).position !== "absolute" && !e.classList.contains("pp-saut")).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+    vus.forEach((e, i) => { const b = e.getBoundingClientRect(); if (b.right > W + 0.5 || b.left < -0.5) pb.push("dépasse de l'écran : " + e.className);
+      if (i && b.left < vus[i - 1].getBoundingClientRect().right - 0.5) pb.push("se chevauchent : " + vus[i - 1].className + " / " + e.className); });
+    const moi = vu(tb.querySelector(".ddme"));
+    if (!moi) pb.push("le bouton du compte a disparu"); else if (moi.right < W - 28) pb.push("les boutons de droite ne sont pas au bord droit (" + Math.round(W - moi.right) + " px vides après eux)");
+    const logo = vu(tb.querySelector(".crumbs .brand")); if (!logo || logo.width < 30) pb.push("le logo a disparu");
+    const cur = tb.querySelector(".crumbs .cur"), bc = vu(cur), btb = tb.getBoundingClientRect();
+    if (o.cours && W >= 601) {
+      const n = cur && cur.querySelector(".curnom"), bn = vu(n), bs = vu(cur && cur.querySelector("small"));
+      if (!bc || !bn) pb.push("le nom du cours a disparu");
+      else {
+        if (bn.width < 60) pb.push("nom du cours trop étroit (" + Math.round(bn.width) + " px)");
+        if (bn.height > 2.6 * parseFloat(getComputedStyle(n).lineHeight || 20)) pb.push("nom du cours sur plus de 2 lignes (" + Math.round(bn.height) + " px de haut)");
+        if (!bs) pb.push("la section du cours a disparu sous son nom"); else if (bs.top < bn.bottom - 2) pb.push("la section est collée au nom du cours, sur la même ligne");
+        if (bc.top < btb.top - 0.5 || bc.bottom > btb.bottom + 0.5) pb.push("le nom du cours sort de la barre en hauteur");
+      }
+    }
+    if (o.texte != null) { const t = !!vu(tb.querySelector(".brandtx")); if (t !== o.texte) pb.push(o.texte ? "le texte « PhysiquePro / site de M. … » a disparu à côté du logo" : "le texte « PhysiquePro / site de M. … » est resté, à la place des liens rapides"); }
+    if (o.liens != null) { const q = tb.querySelector("nav.quick"), bq = vu(q); let nb = 0;
+      if (bq) for (const a of q.querySelectorAll(":scope > a")) { const b = vu(a); if (b && b.left >= bq.left - 1 && b.right <= Math.min(bq.right, W) + 1) nb++; }
+      if (o.liens === 0 && nb) pb.push(nb + " lien(s) rapide(s) affiché(s) sur un téléphone couché");
+      if (o.liens > 0 && nb < o.liens) pb.push("aucun lien rapide visible en entier"); }
+    return pb;
+  };
+  const vrais = async (role, long) => {
+    const pb = VRAIS.map(() => []), erreurs = [];
+    for (const tactile of [true, false]) {
+      const { ctx, page } = await contexte(tactile ? "Pixel 7" : "ordinateur", { role, long, vue: { width: 1000, height: 760 } });
+      await ouvrir(page);
+      for (let i = 0; i < VRAIS.length; i++) { if (VRAIS[i][1] !== tactile) continue;
+        for (const [w, h] of VRAIS[i][2]) {
+          await page.setViewportSize({ width: w, height: h });
+          for (const p of ["/classe/tle", "/devoir/1", "/accueil"]) {
+            await aller(page, "#" + p, 420);                                         /* la page est redessinée à cette taille */
+            const couche = tactile && h <= 500, cours = p !== "/accueil";
+            const o = { cours, texte: w < 601 ? null : couche || w > 900 || !cours, liens: couche ? (w >= 601 ? 0 : null) : (cours && !long ? 1 : null) };
+            (await page.evaluate(mesurerBarre, [w, o])).forEach(x => pb[i].push(p + " à " + w + " × " + h + " : " + x));
+          }
+        } }
+      erreurs.push(...page.erreurs); await ctx.close();
+    }
+    return { pb, erreurs };
+  };
+  const CAS = [["eleve", false], ["prof", false], ["eleve", true], ["prof", true]];
+  const R = await Promise.all(CAS.map(([role, long]) => un(role, long)));
+  const V = await Promise.all(CAS.map(([role, long]) => vrais(role, long)));
+  const court = L => L.slice(0, 4).join(" ; ") + (L.length > 4 ? " … et " + (L.length - 4) + " autre(s)" : "");
+  R.forEach((r, k) => {
+    const qui = (r.role === "prof" ? "professeur" : "élève") + ", " + (r.long ? "textes et liens très longs" : "données normales");
+    ECRANS.forEach(([nom], i) => verif("G Aucune page plus large que l'écran : " + qui + ", " + nom, !r.trop[i].length, court(r.trop[i])));
+    verif("G Barre du haut dans un cours, de 601 à 900 px (" + qui + ") : rien ne dépasse ni ne se chevauche, nom du cours sur 2 lignes au plus", !r.barre.length && !r.erreurs.length, court(r.barre.concat(r.erreurs.map(e => "erreur JavaScript : " + e))));
+    VRAIS.forEach(([nom], i) => verif("G Barre du haut, " + nom + " (" + qui + ") : rien ne dépasse, boutons au bord droit, section sous le nom du cours", !V[k].pb[i].length && !V[k].erreurs.length, court(V[k].pb[i].concat(V[k].erreurs.map(e => "erreur JavaScript : " + e)))));
+  });
+}
+
 (async () => {
   const srv = await demarrer(0); base = "http://127.0.0.1:" + srv.address().port;
   nav = await chromium.launch({ headless: !VOIR });
@@ -598,7 +732,7 @@ async function testsOnglets() {
     verif("D29 Raccourcis de l'icône (À faire, Agenda, Mes notes)", (man.shortcuts || []).map(x => x.name).join(",") === "À faire,Agenda,Mes notes");
     verif("D28 L'appli accepte les partages (share_target)", man.share_target && man.share_target.method === "POST" && man.share_target.params.files[0].accept.includes("image/*"));
     const SEUL = (process.argv.find(x => x.startsWith("--seul=")) || "").slice(7);   /* ex. --seul=testsCinquieme : une seule série, pour corriger vite */
-    const SERIES = { testsIPhone, testsVisite, testsAndroid, testsPetitEcran, testsTroisieme, testsQuatrieme, testsCinquieme, testsAppli, testsOnglets };
+    const SERIES = { testsIPhone, testsVisite, testsAndroid, testsPetitEcran, testsTroisieme, testsQuatrieme, testsCinquieme, testsAppli, testsOnglets, testsLargeur };
     for (const [nom, f] of Object.entries(SERIES)) if (!SEUL || SEUL === nom) await f();
   } catch (e) { verif("Le test a planté", false, String(e && e.stack || e).slice(0, 400)); }
   finally { await nav.close(); srv.close(); }

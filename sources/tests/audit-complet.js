@@ -7,7 +7,8 @@
    et téléphone, élève ordinateur, iPhone SE/13/paysage, Pixel 7, Galaxy,
    Android 320 px, mode sombre, et données à TEXTES TRÈS LONGS), avec
    chaque menu et chaque fenêtre ouverts.
-   Familles : mot coupé en fin de ligne, texte rogné, élément qui sort de
+   Familles : mot coupé en fin de ligne, texte rogné, page plus large que
+   l'écran, élément qui sort de
    l'écran, texte < 12 px et cible < 44 px sur téléphone, boutons qui se
    chevauchent, menu hors de l'écran, accords (1 élèves…), « ... »,
    espace avant ? ! ; :, image sans alt, accessibilité axe-core (si
@@ -20,6 +21,14 @@
      PP_AUDIT_PAGES='^/chat' node sources/tests/audit-complet.js
    (expression régulière sur l'adresse de la page ; la dernière ligne dit alors
    « audit partiel » : avant une mise en ligne, c'est l'audit entier qui compte).
+   Depuis le 10/12/2026 : chaque page est descendue en entier avant d'être
+   mesurée. Les cartes qui apparaissent en douceur (39-effets.js) restent
+   transparentes tant qu'on n'est pas descendu jusqu'à elles, et ce contrôle
+   ne mesure que ce qui se voit : sans cela, le bas des longues pages
+   (accueil, flux d'un cours, simulations) n'était plus regardé. Une carte
+   encore transparente après la descente est signalée (« carte restée
+   transparente »). Un mot composé qui passe à la ligne après son trait
+   d'union n'est pas un « mot coupé ».
    Faux positifs connus déjà écartés (voir FAUX_POSITIFS plus bas).
    ===================================================================== */
 const path = require("path"), fs = require("fs");
@@ -52,8 +61,11 @@ const G = {
 const groupe = process.argv[2] || "tout";
 const OUT = path.join(__dirname, "captures", "audit", groupe); if (groupe !== "tout") fs.mkdirSync(OUT, { recursive: true });
 
-/* mesures faites dans la page ; zone = sélecteur de la partie ouverte (menu, fenêtre) ou null */
-function mesurer({ tel, zone }) {
+/* mesures faites dans la page ; zone = sélecteur de la partie ouverte (menu, fenêtre) ou null ;
+   largeur = VRAIE largeur de l'écran, donnée par le test (audit du 09/12/2026, constat G). Sur un téléphone simulé, une page
+   trop large agrandit d'elle-même la largeur que la page annonce (innerWidth, clientWidth) : mesurée contre cette largeur
+   agrandie, elle paraissait tenir dans l'écran, et le défaut passait inaperçu. */
+function mesurer({ tel, zone, largeur }) {
   const R = [];
   const nomEl = x => { let s = x.tagName.toLowerCase(); if (x.id) s += "#" + x.id; const c = [...x.classList].slice(0, 2).join("."); if (c) s += "." + c; return s; };
   const chemin = x => { const p = x.parentElement; return (p ? nomEl(p) + " > " : "") + nomEl(x); };
@@ -62,7 +74,20 @@ function mesurer({ tel, zone }) {
     for (let a = x.parentElement; a && a !== document.body; a = a.parentElement) { const sa = getComputedStyle(a); if (sa.overflow !== "visible" || sa.overflowY !== "visible") { const ra = a.getBoundingClientRect(); if (r.bottom <= ra.top + 1 || r.top >= ra.bottom - 1 || r.right <= ra.left + 1 || r.left >= ra.right - 1) return false; } }
     return true; };
   const racines = zone ? [...document.querySelectorAll(zone)].filter(vis) : [document.body];
-  const W = document.documentElement.clientWidth;
+  const W = Math.min(largeur || Infinity, document.documentElement.clientWidth);
+  /* 0. page plus large que l'écran : elle se promène de gauche à droite sous le doigt. L'élément qui dépasse le plus est nommé. */
+  if (!zone && document.documentElement.scrollWidth > W + 1) {
+    let pire = null, max = W + 1;
+    for (const x of document.body.querySelectorAll("*")) { if (!vis(x) || getComputedStyle(x).position === "fixed") continue;
+      let a = x.parentElement, dedans = false; while (a && a !== document.body) { const o = getComputedStyle(a).overflowX; if (o === "auto" || o === "scroll" || o === "hidden") { dedans = true; break; } a = a.parentElement; }
+      const d = x.getBoundingClientRect().right; if (!dedans && d >= max) { max = d; pire = x; } }
+    R.push({ f: "page plus large que l'écran", el: pire ? chemin(pire) : "page", t: document.documentElement.scrollWidth + " px pour " + W });
+  }
+  /* 0 bis. carte encore transparente : l'apparition douce (39-effets.js) ne l'a pas affichée alors que la page vient d'être
+     descendue en entier. Ce qu'elle contient ne serait pas mesuré plus bas (on ne mesure que ce qui se voit) : on le dit, au
+     lieu de se taire. Une carte rangée dans un bloc replié n'est pas affichée du tout : elle ne compte pas. */
+  if (!zone) { const tr = [...document.querySelectorAll(".rv:not(.vu)")].filter(x => !x.checkVisibility || x.checkVisibility());
+    if (tr.length) R.push({ f: "carte restée transparente", el: chemin(tr[0]), t: tr.length + " carte(s) après avoir descendu toute la page" }); }
   const EXCL = "input,textarea,select,option,script,style,noscript,[contenteditable],svg,canvas,.sr-only,.visually-hidden";
   for (const root of racines) {
     /* 1. mots coupés en fin de ligne + texte rogné */
@@ -74,7 +99,29 @@ function mesurer({ tel, zone }) {
         const w = m[0].replace(/[\u2060]/g, ""); if (w.length < 3 || /^https?:/.test(w)) continue;
         const rg = document.createRange(); rg.setStart(n, m.index); rg.setEnd(n, m.index + m[0].length);
         const rs = [...rg.getClientRects()].filter(r => r.width > 0.5); if (rs.length < 2) continue;
-        const tops = new Set(rs.map(r => Math.round(r.top / 4))); if (tops.size > 1) R.push({ f: "mot coupé", el: chemin(p), t: w.slice(0, 40) });
+        const tops = new Set(rs.map(r => Math.round(r.top / 4))); if (tops.size < 2) continue;
+        /* Un « mot » de 30 lettres ou plus (très long nom de fichier, adresse sans « https ») qui est plus large que la ligne
+           entière de son bloc ne peut pas tenir sur une ligne : il est coupé exprès, pour que la page ne devienne pas plus large
+           que l'écran (constat G de l'audit du 09/12/2026). Ce n'est pas un défaut. Un mot ordinaire coupé reste signalé, même
+           dans une colonne trop étroite pour lui (c'est alors la colonne qui est en cause) ; un long mot coupé alors qu'il
+           tiendrait sur une ligne reste signalé aussi. */
+        if (w.length >= 30) { let bloc = p; while (bloc && bloc !== document.body && /^(inline|contents)$/.test(getComputedStyle(bloc).display)) bloc = bloc.parentElement;
+          const sb = bloc ? getComputedStyle(bloc) : null, place = bloc ? bloc.clientWidth - parseFloat(sb.paddingLeft) - parseFloat(sb.paddingRight) : Infinity;
+          if (rs.reduce((a, r) => a + r.width, 0) > place - 1) continue; }
+        /* Un mot composé passe à la ligne après son trait d'union (« compte- » à la fin d'une ligne, « rendu » au début de la
+           suivante) : c'est la coupure ordinaire d'un texte, dans un livre comme dans tous les navigateurs, pas un mot coupé.
+           On regarde donc, lettre par lettre, où le mot change de ligne : seule une coupure entre deux lettres est un défaut
+           (contrôle complet du 10/12/2026 sur des textes longs : le nom de fichier « compte-rendu_TP_… » était signalé à tort
+           sur ordinateur, là où il tient sur une ligne mais commence au milieu de la précédente). */
+        let entreLettres = false, haut = null, der = -1;
+        for (let i = 0; i < m[0].length && !entreLettres; i++) {
+          const c = document.createRange(); c.setStart(n, m.index + i); c.setEnd(n, m.index + i + 1);
+          const rc = [...c.getClientRects()].filter(r => r.width > 0.5).pop(); if (!rc) continue;   /* le dernier morceau : après une césure invisible, la lettre suivante en a deux */
+          const h = Math.round(rc.top / 4);
+          if (haut !== null && h !== haut && !/[-\u2010\u00ad]/.test(m[0].slice(der, i))) entreLettres = true;
+          haut = h; der = i; }
+        if (!entreLettres) continue;
+        R.push({ f: "mot coupé", el: chemin(p), t: w.slice(0, 40) });
       }
     }
     for (const x of root.querySelectorAll("*")) {
@@ -106,16 +153,23 @@ function mesurer({ tel, zone }) {
        Discussion amène la page sur la boîte des messages, les onglets glissent sous la barre du haut). */
     const colles = [...document.querySelectorAll("body *")].filter(x => { const sx = getComputedStyle(x); if (sx.position !== "sticky" && sx.position !== "fixed") return false; const rx = x.getBoundingClientRect(); return rx.width > innerWidth * .6 && rx.height > 0 && rx.top <= 1 && rx.bottom < innerHeight / 2 && sx.visibility !== "hidden"; });
     const hautColle = Math.max(0, ...colles.map(x => x.getBoundingClientRect().bottom));
-    const rectVu = x => { const r = x.getBoundingClientRect(); let t = r.top, b = r.bottom;
+    /* Un lien écrit dans une phrase peut continuer à la ligne suivante : sa « boîte » va alors du début de la première ligne à
+       la fin de la dernière et couvre tout le paragraphe, sans que rien ne se touche. Un élément en ligne (display inline)
+       coupé en plusieurs morceaux est donc comparé morceau par morceau (audit du 09/12/2026, constat G : deux liens dans la
+       même phrase, dont un très long, étaient signalés à tort). */
+    const rectsVus = x => { const r = x.getBoundingClientRect(); let t = r.top, b = r.bottom;
       if (hautColle && !colles.some(c => c.contains(x))) t = Math.max(t, hautColle);
       for (let a = x.parentElement; a && a !== document.body; a = a.parentElement) { const sa = getComputedStyle(a);
         if (/auto|scroll|hidden/.test(sa.overflowY) && a.scrollHeight > a.clientHeight + 1) { const ra = a.getBoundingClientRect(); t = Math.max(t, ra.top); b = Math.min(b, ra.bottom); } }
-      return { left: r.left, right: r.right, top: t, bottom: b }; };
+      const m = getComputedStyle(x).display === "inline" ? [...x.getClientRects()].filter(q => q.width > 0.5 && q.height > 0.5) : [];
+      return (m.length > 1 ? m : [r]).map(q => ({ left: q.left, right: q.right, top: Math.max(q.top, t), bottom: Math.min(q.bottom, b) })); };
+    const dejaVus = new Map(), rv = x => { if (!dejaVus.has(x)) dejaVus.set(x, rectsVus(x)); return dejaVus.get(x); };
     const cl = [...root.querySelectorAll("a[href],button,select,input:not([type=hidden]),[role=button]")].filter(vis).filter(x => getComputedStyle(x).position !== "fixed" && !x.closest(".navbas,.apptuile,[aria-hidden=true]"));
     for (let i = 0; i < cl.length; i++) for (let j = i + 1; j < cl.length; j++) {
       const a = cl[i], b = cl[j]; if (a.contains(b) || b.contains(a)) continue;
-      const ra = rectVu(a), rb = rectVu(b);
-      const ix = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), iy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+      let ix = 0, iy = 0;                                                            /* le plus grand recouvrement entre un morceau de a et un morceau de b */
+      for (const ra of rv(a)) for (const rb of rv(b)) { const x = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), y = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+        if (x > 4 && y > 4 && x * y > ix * iy) { ix = x; iy = y; } }
       if (ix > 4 && iy > 4) R.push({ f: "chevauchement", el: chemin(a) + " ⟷ " + chemin(b), t: Math.round(ix) + "×" + Math.round(iy) });
     }
     /* 7. textes suspects */
@@ -141,6 +195,7 @@ async function auditGroupe() {
     await ctx.addInitScript(([uid, role, long]) => { window.__PP_ROLE = role; if (long) window.__PP_LONG = 1; try { localStorage.setItem("pp_tel_" + uid + "_visite", "1"); localStorage.setItem("pp_tel_" + uid + "_installvu", "1"); } catch (_) {} }, [UID, e.role, !!e.long]);
     await ctx.route("**/*", r => { const u = new URL(r.request().url()); if (u.hostname === "127.0.0.1" || u.protocol === "data:" || u.protocol === "blob:") return r.continue(); return r.fulfill({ status: 200, contentType: /fonts\.googleapis/.test(u.hostname) ? "text/css" : "text/plain", body: "" }); });
     const page = await ctx.newPage(); let errs = [];
+    const largeur = page.viewportSize().width;                                        /* la vraie largeur de l'écran simulé */
     page.on("pageerror", x => errs.push("JS " + x.message)); page.on("console", m => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errs.push("console " + m.text()); });
     page.on("dialog", d => d.dismiss().catch(() => {}));
     await page.goto(base + "/#/accueil", { waitUntil: "load" }); await page.waitForSelector("#app > :not(.loading)", { timeout: 15000 }); await page.waitForTimeout(800);
@@ -148,7 +203,23 @@ async function auditGroupe() {
     for (const p of PAGES[e.role]) {
       errs = [];
       await page.evaluate(h => { location.hash = h; }, "#" + p); await page.waitForTimeout(900);
-      ajoute(e, p, "page", await page.evaluate(mesurer, { tel, zone: null }));
+      /* Apparition douce (39-effets.js, 09/12/2026) : une carte placée plus bas que l'écran reste transparente tant que le
+         lecteur n'est pas descendu jusqu'à elle, et ce contrôle ne mesure que ce qui se voit. Depuis ces animations, il ne
+         regardait donc plus le bas des longues pages (accueil, flux d'un cours, liste des simulations : jusqu'à 9 mots sur 10).
+         On descend maintenant toute la page, écran par écran, comme un lecteur, puis on remonte : tout est affiché, puis
+         mesuré. Une carte encore transparente au moment de la mesure est un constat (« carte restée transparente », écrit par
+         la mesure elle-même) : soit elle ne s'afficherait jamais, soit ce contrôle ne l'a pas regardée. Ce qui se trouve dans
+         un bloc replié (<details> fermé) n'est pas affiché : ce contrôle ne l'ouvre pas et ne le mesure pas. */
+      await page.evaluate(async () => {
+        /* une carte rangée dans un bloc replié (« Découverte du jour » sur téléphone) n'est pas affichée du tout : elle ne compte pas */
+        const reste = () => [...document.querySelectorAll(".rv:not(.vu)")].filter(x => !x.checkVisibility || x.checkVisibility()).length; if (!reste()) return;
+        const image = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 25))));
+        const pas = Math.max(200, innerHeight - 120);
+        for (let y = pas, n = 0; n < 400 && reste(); y += pas, n++) { scrollTo(0, y); await image(); if (y > document.documentElement.scrollHeight) break; }
+        for (let n = 0; n < 20 && reste(); n++) await image();                     /* tout en bas : on laisse le temps aux dernières cartes */
+        scrollTo(0, 0); await new Promise(r => setTimeout(r, 450));                  /* le fondu dure 0,35 s */
+      });
+      ajoute(e, p, "page", await page.evaluate(mesurer, { tel, zone: null, largeur }));
       ajoute(e, p, "page", await axe(null));
       /* contenu caché sous la barre du bas : on descend tout en bas */
       const bas = await page.evaluate(() => { scrollTo(0, 1e6); const fix = [...document.querySelectorAll("body *")].filter(x => { const s = getComputedStyle(x); const r = x.getBoundingClientRect(); return s.position === "fixed" && r.width > innerWidth * .6 && r.bottom >= innerHeight - 2 && r.top > innerHeight / 2 && !x.hidden && s.display !== "none" && s.visibility !== "hidden"; }); const haut = Math.min(innerHeight, ...fix.map(x => x.getBoundingClientRect().top)); const der = [...document.querySelectorAll("#app a, #app button, #app p, #app h2, #app .foot, #app footer, #app img")].filter(x => x.getBoundingClientRect().height > 0 && !x.closest(".navbas,#ppRendre") && getComputedStyle(x).position !== "fixed").pop(); return der ? { b: Math.round(der.getBoundingClientRect().bottom), haut: Math.round(haut), el: der.tagName + "." + der.className, t: (der.textContent || "").trim().slice(0, 30) } : null; });
@@ -161,9 +232,9 @@ async function auditGroupe() {
         const lbl = await page.evaluate(i => { const x = [...document.querySelectorAll('[data-act="menu"],[data-act="dd"],[data-act="drawer"],[data-act="bell"],[data-act="apps"],[data-act="me"],[data-act="join"],[data-act="pasmoi"]')].filter(x => x.getBoundingClientRect().width)[i]; if (!x) return null; const l = x.dataset.act + ":" + (x.dataset.m || x.getAttribute("aria-label") || x.textContent.trim()).slice(0, 25); x.click(); return l; }, i);
         if (!lbl) break; await page.waitForTimeout(450);
         const z = await page.evaluate(() => { const c = ['.modal', '.dd-menu', '.drawer:not([hidden])', '.bellmenu', '.appsmenu', '.ddme .dd-menu', '[role=dialog]', '[role=menu]']; for (const s of c) { const x = [...document.querySelectorAll(s)].find(y => y.getBoundingClientRect().width > 0 && getComputedStyle(y).visibility !== "hidden"); if (x) return s; } return null; });
-        if (z) { ajoute(e, p, "ouvert " + lbl, await page.evaluate(mesurer, { tel, zone: z })); ajoute(e, p, "ouvert " + lbl, await axe(z));
+        if (z) { ajoute(e, p, "ouvert " + lbl, await page.evaluate(mesurer, { tel, zone: z, largeur })); ajoute(e, p, "ouvert " + lbl, await axe(z));
           /* la partie ouverte sort-elle de l'écran ? */
-          const hors = await page.evaluate(z => { const x = [...document.querySelectorAll(z)].find(y => y.getBoundingClientRect().width > 0); const r = x.getBoundingClientRect(); return r.left < -1 || r.right > innerWidth + 1 || (r.bottom > innerHeight + 1 && getComputedStyle(x).overflowY === "visible" && getComputedStyle(x).position !== "static") ? Math.round(r.left) + "," + Math.round(r.right) + "," + Math.round(r.bottom) + " / " + innerWidth + "×" + innerHeight : null; }, z);
+          const hors = await page.evaluate(([z, largeur]) => { const x = [...document.querySelectorAll(z)].find(y => y.getBoundingClientRect().width > 0); const r = x.getBoundingClientRect(); return r.left < -1 || r.right > Math.min(largeur, innerWidth) + 1 || (r.bottom > innerHeight + 1 && getComputedStyle(x).overflowY === "visible" && getComputedStyle(x).position !== "static") ? Math.round(r.left) + "," + Math.round(r.right) + "," + Math.round(r.bottom) + " / " + innerWidth + "×" + innerHeight : null; }, [z, largeur]);
           if (hors) res.push({ ecran: e.nom, page: p, etat: "ouvert " + lbl, f: "menu hors de l'écran", el: z, t: hors });
           if (i < 3) await page.screenshot({ path: path.join(OUT, e.nom + p.replace(/\//g, "_") + "__" + lbl.replace(/[^a-z0-9]+/gi, "-").slice(0, 30) + ".png") });
         }

@@ -1421,11 +1421,24 @@ html.a11y-contraste .btn,html.a11y-contraste .ib{outline:1px solid var(--line)}
 /* ---- #20 corbeille et sauvegardes ---- */
 .corbliste{display:grid;gap:6px}
 .corbitem{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:var(--r);background:var(--surface-2)}
-.corbtype{flex:none;font-size:.7rem;font-weight:700;color:var(--muted);background:var(--surface);padding:3px 8px;border-radius:999px;display:inline-flex;align-items:center}
+.corbtype{flex:none;font-size:.75rem;font-weight:700;color:var(--muted);background:var(--surface);padding:3px 8px;border-radius:999px;display:inline-flex;align-items:center}
 .corbtype .i{width:15px;height:15px}
-.corbtx{flex:1;min-width:0;display:grid}
-.corbtx b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Le titre s'écrit en entier, sur plusieurs lignes s'il le faut : on doit pouvoir lire ce que l'on va restaurer (avant
+   l'audit du 09/12/2026, un long titre était coupé par « … »). La colonne du texte ne dépasse jamais sa place. */
+.corbtx{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr)}
 .corbtx small{color:var(--muted);font-size:.78rem}
+/* précision sur une ligne de la corbeille : fichiers déjà effacés, élément qui ne peut plus revenir (audit du 09/12/2026, constat C) */
+.corbtx small.corbalerte{color:var(--warn);font-weight:600}
+/* Téléphone : l'étiquette (Devoir, Documentation…) en haut, le texte dessous sur toute la largeur, le bouton à la fin, à
+   droite. Sur une seule ligne, le bouton ne laissait que 63 px au texte (une ligne haute comme l'écran), et la ligne
+   dépassait de l'écran sous 363 px de large (audit du 09/12/2026, constat G). Dans la liste des sauvegardes, la petite
+   icône reste à gauche de la date. */
+@media (max-width:600px){
+  .corbitem{display:grid;grid-template-columns:auto minmax(0,1fr);row-gap:6px}
+  .corbitem>.btn{grid-column:1/-1;justify-self:end}
+  .corbitem>.corbtype:not(:has(.i)){grid-column:1/-1;justify-self:start}
+  .corbitem>.corbtype:not(:has(.i))+.corbtx{grid-column:1/-1}
+}
 /* ---- #15 barre de navigation en bas (téléphone) ---- */
 .navbas{display:none}
 @media (max-width:760px){
@@ -2473,6 +2486,9 @@ main.content:focus{outline:none}
    pas de logos du haut (ils sont dans Applications), pas de bande de présentation, titres plus petits pour garder de la place */
 @media (pointer:coarse) and (max-height:500px){
   .topbar .quick,.topbar .topmid{display:none!important}
+  /* 10/12/2026 : sans les logos ni la zone du milieu, plus rien ne poussait les boutons de droite (Applications, cloche, +, compte)
+     vers le bord : ils se rangeaient au milieu de la barre. Le bloc du logo les pousse maintenant jusqu'au bord droit. */
+  .topbar .crumbs{margin-right:auto}
   .page>.foot.headband{display:none}
   .dvhead h1{font-size:1.35rem}
 }
@@ -2609,7 +2625,9 @@ section.uneq.qdernier .qnavbas{padding-top:2px}
   .topbar .avatar,.dd.ddme>.avatar{width:44px;height:44px}
   .topbar .quick>a{min-height:44px}
   .topbar .crumbs .brand{min-width:44px;min-height:44px;justify-content:center}
-  .topbar .crumbs a.cur{min-height:44px;display:inline-flex;align-items:center}
+  /* 10/12/2026 : « inline-flex » rangeait le nom du cours et sa section côte à côte, collés (« Tle spé PC (test)Test ») sur tablette,
+     sur téléphone couché et sur une fenêtre de 601 à 760 px. En grille, la section revient sous le nom, toujours centrée dans les 44 px. */
+  .topbar .crumbs a.cur{min-height:44px;display:grid;align-content:center}
   .pp-saut{min-height:44px;display:inline-flex;align-items:center}
   .btn,.btn.sm,.linkbtn,.box .linkbtn,.defiopt,.ecoute,.ecoute.sm,.phyongs button,.fchips .chip,.sommaire .chip,
   .yourwork .copierow a.btn.sm,.crcard .btn.sm{min-height:44px}
@@ -3079,3 +3097,31 @@ span.chateffun{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .tdb>*{min-width:0}
 @media (max-width:359px){.tdbsearch .tdbplus{display:none}}
 .retour>*{min-width:0;overflow-wrap:anywhere}
+/* ---- Aucune page plus large que l'écran (audit du 09/12/2026, constat G) ----
+   Un très long lien ou un très long nom de fichier, écrits d'un seul bloc, élargissaient la page entière sur téléphone
+   (flux du cours, consigne d'un devoir ou d'un questionnaire, rendez-vous, messages urgents) : la page se promenait alors
+   de gauche à droite sous le doigt. Un mot qui ne tient pas sur sa ligne est maintenant coupé, partout ; un mot qui tient
+   n'est jamais coupé. */
+body{overflow-wrap:break-word}
+/* carte d'un rendez-vous, en-tête d'une page et liste déroulante de l'en-tête : jamais plus larges que leur colonne */
+.rdvcard{grid-template-columns:minmax(0,1fr)}
+.homehead>*{min-width:0;max-width:100%}
+.homehead select{min-width:0;max-width:100%}
+/* Barre du haut sur un écran de largeur moyenne (petite tablette, fenêtre d'ordinateur réduite : 601 à 900 px), dans un cours :
+   le logo, le texte « PhysiquePro / site de M. … », le nom du cours et les boutons ne tenaient pas tous (la barre du
+   professeur dépassait entre 605 et 775 px, et il ne restait de place que pour un ou deux liens rapides). Dans un cours,
+   le texte à côté du logo est caché (le logo reste) et le nom du cours tient sur deux lignes au plus : la barre ne dépasse
+   plus et montre deux liens rapides de plus. Rien ne change sur téléphone tenu droit ni au-dessus de 900 px. */
+@media (min-width:601px) and (max-width:900px){
+  .topbar .crumbs:has(.cur) .brandtx{display:none}
+  .topbar .crumbs{flex:0 1 auto!important;min-width:0}
+  .topbar .crumbs>.brand,.topbar .crumbs>.sep{flex:0 0 auto}
+  .topbar .crumbs>.cur{flex:0 1 auto;min-width:0;max-width:38vw!important}
+  .topbar .crumbs .curnom{white-space:normal!important;text-wrap:balance;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden!important}
+  .topbar .quick{flex:1 1000 auto}
+}
+/* Téléphone tenu couché (écran tactile de 500 px de haut au plus) : les liens rapides y sont déjà retirés (lots J et M), il reste
+   donc la place d'écrire « PhysiquePro / site de M. … » à côté du logo, comme avant. */
+@media (pointer:coarse) and (max-height:500px) and (min-width:601px) and (max-width:900px){
+  .topbar .crumbs:has(.cur) .brandtx{display:flex}
+}

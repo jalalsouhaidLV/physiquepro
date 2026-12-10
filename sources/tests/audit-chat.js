@@ -41,8 +41,10 @@ const aller = async (page, h) => { await page.evaluate(x => { location.hash = x;
 
 /* contrôles d'affichage de l'écran courant */
 async function controler(page, quoi) {
-  const r = await page.evaluate(() => {
-    const W = document.documentElement.clientWidth, H = innerHeight, pb = [];
+  /* la VRAIE largeur de l'écran est donnée par le test : sur un téléphone simulé, une page trop large agrandit d'elle-même la
+     largeur qu'elle annonce, et le débordement passait inaperçu (audit du 09/12/2026, constat G) */
+  const r = await page.evaluate(largeur => {
+    const W = Math.min(largeur, document.documentElement.clientWidth), H = innerHeight, pb = [];
     if (document.documentElement.scrollWidth > W + 1) pb.push("la page déborde en largeur (" + document.documentElement.scrollWidth + " px pour " + W + ")");
     const vis = el => { const s = getComputedStyle(el); const b = el.getBoundingClientRect(); return s.display !== "none" && s.visibility !== "hidden" && b.width > 0 && b.height > 0; };
     const zone = document.querySelector(".chatpage, .page");
@@ -77,7 +79,7 @@ async function controler(page, quoi) {
     if (L && !(L.getAttribute("tabindex") === "0" && L.getAttribute("role") === "log" && (L.getAttribute("aria-label") || "").length > 5)) pb.push("la liste des messages n'a pas tabindex=0, role=log et un nom");
     document.querySelectorAll(".chatbulle").forEach(b => { if (b.getBoundingClientRect().right > W) pb.push("bulle qui dépasse"); });
     return pb;
-  });
+  }, page.viewportSize().width);
   verifier(!r.length, quoi + " : " + r.join(" ; "));
 }
 /* la page a défilé, puis l'écran change de taille (barre d'adresse du téléphone qui se replie, clavier) : la boîte garde sa hauteur

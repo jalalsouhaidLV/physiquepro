@@ -27,7 +27,15 @@
        mais la réponse se perd (coupure de réseau) ;
      - window.__PP_REFUS_RETRAIT = { rendus: "regle" }   la base refuse de retirer les lignes de « rendus » comme le fait
        une règle de sécurité (aucune erreur, 0 ligne retirée) ; { rendus: "un message" } : refus avec ce message
-       d'erreur, comme le fait un verrou de la base (script 54).
+       d'erreur, comme le fait un verrou de la base (script 54) ;
+     - window.__PP_CORBEILLE = true   une ligne retirée part dans la corbeille comme dans la vraie base (script 21), avec
+       ce qui part avec elle : les travaux rendus et les notes d'un devoir, les réponses d'un questionnaire, les
+       commentaires d'une annonce (même lot) ; les messages privés et les commentaires d'un devoir sont retirés pour
+       de bon ; quand un thème est retiré, ses éléments restent, sans thème (« on delete set null »). Sans cette
+       option, un retrait n'enlève que la ligne demandée (comportement d'avant, gardé pour les autres tests). Dans
+       tous les cas, pp_restaurer remet les lignes d'un lot comme la vraie fonction : dans l'ordre parents puis
+       enfants, sans doublon, en ignorant une ligne dont le parent n'existe plus (cours, thème, devoir, annonce…),
+       en marquant quand même tout le lot « restauré », et en renvoyant le nombre de lignes vraiment remises.
    ===================================================================== */
 (function () {
   "use strict";
@@ -108,8 +116,22 @@
     rdv_creneaux: [{ id: 1, serie_id: 1, debut: jour(2), fin: new Date(T0 + 2 * J + 15 * 6e4).toISOString(), capacite: 1 }],
     rdv_reservations: [],
     notes_perso: [],
-    corbeille: [],
-    sauvegardes: [],
+    /* corbeille du site (prof seulement), trois cas (audit du 09/12/2026, constat C) :
+       lot 501 : un devoir supprimé avec un travail rendu et sa note ; ses fichiers ne sont pas dans le stockage simulé
+                 (pp_fichiers_test vide par défaut), comme pour un devoir supprimé avant le 10/12/2026 ;
+       lot 502 : un envoi annulé par l'élève, dont le fichier a été effacé tout de suite ;
+       lot 503 : ce qui reste d'un cours supprimé (ne peut plus être restauré) ;
+       lots 504 et 505 : une documentation supprimée, puis son thème : la documentation ne peut revenir qu'après son thème. */
+    corbeille: [
+      { id: 1, lot: 501, table_nom: "devoirs", ligne: { id: 90, classe_id: "tle", theme_id: 2, titre: "Devoir supprimé (test)", consigne: "Ancien devoir.", ressources: [{ type: "Fichier", label: "sujet.pdf", path: "tle/1700000000100-sujet.pdf" }], date_limite: jour(-10), mode: "individuel", formats: "", points: 20, publie_le: jour(-20), brouillon: false, eleves: null, type: "devoir", question: null, categorie: "", grille: null, retard_ok: false, position: 9, accepte: true }, supprime_le: jour(-2), restaure_le: null },
+      { id: 2, lot: 501, table_nom: "rendus", ligne: { id: 900, devoir_id: 90, auteur: ELEVE.id, auteur_email: ELEVE.email, binome_email: null, fichiers: [{ chemin: "90/" + ELEVE.id + "/1700000000101-copie.pdf", nom: "copie.pdf", taille: 1000 }], lien: null, rendu_le: jour(-11), reponse: null }, supprime_le: jour(-2), restaure_le: null },
+      { id: 3, lot: 501, table_nom: "corrections", ligne: { rendu_id: 900, note: 14, commentaire: "Bien.", publiee: true, modifie_le: jour(-9), grille: null, competences: null, annotations: null, audio: null }, supprime_le: jour(-2), restaure_le: null },
+      { id: 4, lot: 502, table_nom: "rendus", ligne: { id: 901, devoir_id: 1, auteur: ELEVE2.id, auteur_email: ELEVE2.email, binome_email: null, fichiers: [{ chemin: "1/" + ELEVE2.id + "/1700000000102-brouillon.pdf", nom: "brouillon.pdf", taille: 1000 }], lien: null, rendu_le: jour(-1.5), reponse: null }, supprime_le: jour(-1), restaure_le: null },
+      { id: 5, lot: 503, table_nom: "devoirs", ligne: { id: 91, classe_id: "cours-supprime", theme_id: null, titre: "Devoir d'un cours supprimé (test)", consigne: "", ressources: [], date_limite: jour(-30), points: 20, publie_le: jour(-40), brouillon: false, eleves: null, type: "devoir" }, supprime_le: jour(-5), restaure_le: null },
+      { id: 6, lot: 504, table_nom: "supports", ligne: { id: 92, classe_id: "tle", theme_id: 77, titre: "Documentation d'un thème supprimé (test)", description: "", ressources: [], publie_le: jour(-20), brouillon: false, eleves: null, position: 5 }, supprime_le: jour(-4), restaure_le: null },
+      { id: 7, lot: 505, table_nom: "themes", ligne: { id: 77, classe_id: "tle", titre: "Chapitre supprimé (test)", ordre: 9 }, supprime_le: jour(-3), restaure_le: null }
+    ],
+    sauvegardes: [{ id: 1, cree_le: jour(-3), taille: 184320 }],
     chat_messages: [
       { id: 1, classe_id: "tle", eleve: null, auteur: PROF.id, auteur_nom: PROF.nom, de_prof: true, texte: "Bonjour à tous : le TP de jeudi a lieu en salle B12 (message de test).", fichier_chemin: null, fichier_nom: null, fichier_type: null, fichier_taille: null, oral_secondes: null, fichier_efface: false, cree_le: jour(-0.2) },
       { id: 2, classe_id: "tle", eleve: null, auteur: ELEVE2.id, auteur_nom: ELEVE2.nom, de_prof: false, texte: "Merci monsieur ! https://example.org/tp", fichier_chemin: null, fichier_nom: null, fichier_type: null, fichier_taille: null, oral_secondes: null, fichier_efface: false, cree_le: jour(-0.1) },
@@ -132,6 +154,16 @@
     const NOMS = { [ELEVE.email]: "Marie-Christine ABOU-KHALIL EL-HAJJ", [ELEVE2.email]: "Jean-Baptiste FRANCO-LIBANAIS" };
     DB.profiles.forEach(p => { if (NOMS[p.email]) p.nom = NOMS[p.email]; }); DB.inscriptions.forEach(i => { if (NOMS[i.email]) i.nom = NOMS[i.email]; });
     DB.annonces.forEach(a => { a.texte += " Pensez à apporter votre calculatrice, votre blouse et le polycopié distribué la semaine dernière."; });
+    DB.corbeille.forEach(l => { if (l.ligne.titre) l.ligne.titre += L1; });
+    /* un très long lien et un très long nom de fichier, écrits d'un seul bloc (audit du 09/12/2026, constat G) : ils ne
+       doivent élargir aucune page. Adresse fictive. Ajoutés à la fin des textes libres ; un champ vide reste vide, sauf la
+       consigne d'un questionnaire et la consigne d'un rendez-vous, qui doivent être essayées aussi. */
+    const LIEN = " https://exemple-my.sharepoint.com/:w:/g/personal/prof_exemple_edu_lb/EXaMpLeDeLienTresLongQuiNeSeCoupePas0123456789?e=AbCdEf", FICHIER = " compte-rendu_TP_titrage_pH-metrique_version_finale_corrigee_par_le_binome.docx";
+    const plus = (t, ch, meme_vide) => (DB[t] || []).forEach(x => ch.forEach(c => { if (meme_vide ? x[c] == null || typeof x[c] === "string" : typeof x[c] === "string" && x[c]) x[c] = (x[c] || "") + LIEN + FICHIER; }));
+    plus("corrections", ["commentaire"]); plus("annonces", ["texte"]); plus("commentaires", ["texte"]); plus("commentaires_devoirs", ["texte"]); plus("commentaires_prives", ["texte"]);
+    plus("messages_urgents", ["texte", "reponse"]); plus("chat_messages", ["texte"]); plus("supports", ["description"]); plus("classes", ["description"]); plus("flashcards", ["recto", "verso"]);
+    plus("quiz", ["consigne"], true); plus("rdv_series", ["consigne", "lieu"], true);
+    DB.devoirs.forEach(d => { d.consigne = (d.consigne || "") + "<p>Voir " + LIEN.trim() + " et" + FICHIER + "</p>"; });
   }
   /* un élève ne voit que ses données (comme les règles RLS) */
   if (role === "eleve") {
@@ -174,7 +206,22 @@
     pp_fin_appareil: () => null,
     pp_eleves_deconnectes: () => [{ email: "eleve.absent@lycee-verdun.edu.lb", nom: "Élève Absent", classes: "Tle spé PC (test)", derniere_visite: jour(-2) }],
     pp_quitter_cours: () => null,
-    pp_restaurer: () => null,
+    /* comme la vraie fonction (scripts 21 et 28) : parents puis enfants, pas de doublon, une ligne dont le parent n'existe
+       plus (cours, thème, devoir, travail rendu, annonce, questionnaire, compte de l'élève pour un travail rendu ou un résultat
+       de questionnaire) est ignorée, tout le lot est marqué restauré, et la réponse compte les lignes vraiment remises
+       (vérifié sur la maquette de la base le 10/12/2026). Une annonce ou un commentaire reviennent même sans le compte de
+       leur auteur (dans la vraie base, le professeur qui restaure en devient l'auteur). */
+    pp_restaurer: a => { let n = 0; const lot = a && a.p_lot;
+      ["themes", "supports", "devoirs", "quiz", "quiz_solutions", "annonces", "commentaires", "rendus", "corrections", "resultats_quiz", "flashcards"].forEach(t =>
+        DB.corbeille.filter(l => l.lot === lot && l.table_nom === t && !l.restaure_le).sort((x, y) => x.id - y.id).forEach(l => {
+          const g = l.ligne, T = DB[t] = DB[t] || [], a_ = (table, id) => (DB[table] || []).some(x => egal(x.id, id));
+          const parent = t === "rendus" ? a_("devoirs", g.devoir_id) && a_("profiles", g.auteur) : t === "corrections" ? a_("rendus", g.rendu_id) : t === "commentaires" ? a_("annonces", g.annonce_id)
+            : t === "quiz_solutions" ? a_("quiz", g.quiz_id) : t === "resultats_quiz" ? a_("quiz", g.quiz_id) && a_("profiles", g.eleve) : (g.classe_id == null || a_("classes", g.classe_id)) && (g.theme_id == null || a_("themes", g.theme_id));
+          const deja = t === "corrections" ? T.some(x => egal(x.rendu_id, g.rendu_id)) : t === "quiz_solutions" ? T.some(x => egal(x.quiz_id, g.quiz_id))
+            : t === "resultats_quiz" ? T.some(x => egal(x.quiz_id, g.quiz_id) && egal(x.eleve, g.eleve)) : t === "rendus" ? T.some(x => egal(x.id, g.id) || (egal(x.devoir_id, g.devoir_id) && egal(x.auteur, g.auteur))) : T.some(x => egal(x.id, g.id));
+          if (parent && !deja) { T.push(copie(g)); n++; }
+          l.restaure_le = new Date().toISOString(); }));
+      return n; },
     pp_sauvegarde: () => ({}),
     pp_supprimer_compte: () => null,
     rejoindre_classe: () => "tle",
@@ -239,6 +286,25 @@
       else { const inverse = table.replace(/s$/, "") + "_id"; ligne[autre] = copie(DB[autre].filter(r => egal(r[inverse], ligne.id))); }
     }
     return ligne;
+  }
+
+  /* ---------- option window.__PP_CORBEILLE : un retrait se passe comme dans la vraie base ----------
+     Les lignes retirées d'une table suivie partent dans la corbeille (script 21), avec ce que la base retire en même temps
+     (clés étrangères « on delete cascade »), sous le même numéro de lot. Les tables non suivies sont retirées pour de bon. */
+  const SUIVIES = ["themes", "supports", "devoirs", "quiz", "quiz_solutions", "annonces", "commentaires", "rendus", "corrections", "resultats_quiz", "flashcards"];
+  const ENFANTS = { devoirs: [["rendus", "devoir_id"], ["commentaires_prives", "devoir_id"], ["commentaires_devoirs", "devoir_id"]], rendus: [["corrections", "rendu_id"]],
+    quiz: [["quiz_solutions", "quiz_id"], ["resultats_quiz", "quiz_id"]], annonces: [["commentaires", "annonce_id"]] };
+  let lotSuivant = 9000;
+  function versCorbeille(table, lignes, lot) {
+    lot = lot || ++lotSuivant;
+    for (const r of lignes) {
+      if (SUIVIES.includes(table)) DB.corbeille.push({ id: Math.max(0, ...DB.corbeille.map(x => x.id)) + 1, lot, table_nom: table, ligne: copie(r), supprime_le: new Date().toISOString(), restaure_le: null });
+      if (table === "themes") ["supports", "devoirs", "quiz", "flashcards"].forEach(t => (DB[t] || []).forEach(x => { if (egal(x.theme_id, r.id)) x.theme_id = null; }));
+      for (const [enfant, cle] of ENFANTS[table] || []) {
+        const E = (DB[enfant] || []).filter(x => egal(x[cle], r.id));
+        if (E.length) { DB[enfant] = DB[enfant].filter(x => !E.includes(x)); versCorbeille(enfant, E, lot); }
+      }
+    }
   }
 
   /* ---------- requêtes sur les tables : from("…") ---------- */
@@ -307,6 +373,7 @@
         const refus = window.__PP_REFUS_RETRAIT && window.__PP_REFUS_RETRAIT[this.t];
         if (refus && refus !== "regle") return ko(refus, "P0001");
         const L = refus ? [] : this.lignes(); DB[this.t] = DB[this.t].filter(r => !L.includes(r));
+        if (window.__PP_CORBEILLE && L.length) versCorbeille(this.t, L);
         res = ok(this.renvoyer ? L : null);
       }
       if (this.un) {

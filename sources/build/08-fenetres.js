@@ -214,12 +214,16 @@ async function modalOk(){
     }
     if (m.kind === "confirm") {
       if (m.action === "suppr") {
+        /* Un devoir, une documentation ou un questionnaire supprimés partent dans la corbeille du site (script 21), d'où le
+           professeur peut les restaurer pendant 30 jours avec tout ce qui est parti avec eux. Plus AUCUN fichier n'est donc
+           retiré du stockage ici (audit du 09/12/2026, constat C ; choix de Jalal du 10/12/2026) : avant, les pièces jointes
+           du professeur et les fichiers des élèves encore stockés sur le site étaient effacés tout de suite, et l'élément
+           restauré revenait avec des fichiers qui ne s'ouvraient plus. Tant que l'élément est dans la corbeille, ses fichiers
+           comptent comme utilisés (onglet Fichiers, 10-admin.js) ; ensuite ils apparaissent dans « Fichiers inutilisés »,
+           où le bouton du professeur les efface. */
         const table = m.k === "devoir" ? "devoirs" : m.k === "support" ? "supports" : "quiz";
-        const rec = m.k === "devoir" ? S.devoirs.find(d => String(d.id) === m.id) : m.k === "support" ? ((S.cache[m.classe] || {supports:[]}).supports.find(x => String(x.id) === m.id)) : null;
         const { error } = await sb.from(table).delete().eq("id", m.id); if (error) throw error;
-        const paths = ((rec && rec.ressources) || []).filter(x => x.path).map(x => x.path); if (paths.length) await sb.storage.from("documents").remove(paths);
-        if (m.k === "devoir") { const f = S.rendus.filter(r => String(r.devoir_id) === m.id).flatMap(r => (r.fichiers || []).filter(x => fichierRenduSur(r, x)).map(x => x.chemin)).filter(Boolean); if (f.length) await sb.storage.from("rendus").remove(f); }
-        return done("Élément supprimé", m.classe);
+        return done("Mis à la corbeille : tu peux le restaurer pendant 30 jours", m.classe);
       }
       if (m.action === "supprtheme") { const { error } = await sb.from("themes").delete().eq("id", m.id); if (error) throw error; return done("Thème supprimé", m.classe); }
       if (m.action === "retirer") { const { error } = await sb.from("inscriptions").delete().eq("classe_id", m.classe).in("email", m.emails); if (error) throw error; m.emails.forEach(x => S.pick.delete(x)); return done(m.emails.length > 1 ? "Élèves retirés du cours" : "Élève retiré du cours", m.classe); }

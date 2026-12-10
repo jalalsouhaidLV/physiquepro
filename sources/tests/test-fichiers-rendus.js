@@ -7,11 +7,16 @@
    Ce test vérifie que le site n'utilise que les fichiers rangés dans le dossier de l'auteur du travail, pour ce
    devoir, et les fichiers OneDrive dont l'adresse est chez Microsoft (fichierRenduSur, 01-core.js) :
      A. la règle elle-même, cas par cas ;
-     B. professeur sans OneDrive : affichage, visionneuse, page Fichiers, « Marquer comme non rendu », suppression du devoir ;
+     B. professeur sans OneDrive : affichage, visionneuse, page Fichiers, « Marquer comme non rendu », suppression du devoir
+        (plus aucun fichier retiré du stockage : voir F) ;
      C. professeur avec OneDrive (faux Microsoft Graph) : le rangement automatique ne copie, ne partage et ne
         retire que les bons fichiers ;
      D. élève : sa page du devoir, et l'annulation de son envoi ;
-     E. travaux normaux (fichier du stockage, fichier OneDrive) : rien n'est mis de côté, aucune carte d'alerte.
+     E. travaux normaux (fichier du stockage, fichier OneDrive) : rien n'est mis de côté, aucune carte d'alerte ;
+     F. corbeille du site (audit du 09/12/2026, constat C ; choix de Jalal du 10/12/2026) : un devoir ou une documentation
+        supprimés gardent leurs fichiers tant qu'ils sont dans la corbeille ; restaurés, ils reviennent complets et leurs
+        fichiers s'ouvrent ; la corbeille dit quand un fichier a déjà été effacé, et ne propose pas de restaurer ce qui
+        ne peut plus revenir ; quand l'élément a quitté la corbeille, ses fichiers deviennent « Fichiers inutilisés ».
    Faux Supabase et faux OneDrive : aucune vraie donnée, aucun vrai appel.
    Lancer depuis la racine du dépôt : NODE_PATH=$(npm root -g) node sources/tests/test-fichiers-rendus.js
    ===================================================================== */
@@ -27,16 +32,27 @@ const EMAIL_A = "lv.eleve.test@lycee-verdun.edu.lb", EMAIL_B = "lv.binome.test@l
 const NOM_B = "1700000000001-devoirB-fiche-test.pdf";
 const BON_A = "1/" + A + "/1700000000002-devoirA-fiche-test.pdf", BON_B = "1/" + B + "/" + NOM_B;
 const FAUX_OD = "https://faux-onedrive.example.net/connexion";
+/* F : pièces jointes du professeur rangées dans le stockage du site (dossier « documents ») */
+const SUJET = "tle/1700000000200-sujet.pdf", COURS = "tle/1700000000201-cours.pdf";
 
 /* exécuté dans la page AVANT le site : rôle, OneDrive, et deux travaux rendus pour le devoir 1 */
 function preparer(o) {
   window.__PP_ROLE = o.role;
+  if (o.corbeille) window.__PP_CORBEILLE = true;                /* un retrait se passe comme dans la vraie base : corbeille et lignes liées */
   if (o.od) { window.__PP_OD = true; try { const t = String(Date.now()); ["pp_conf_copies", "pp_conf_dossiers", "pp_menage_orig"].forEach(k => localStorage.setItem(k, t)); } catch (_) {} }
   window.__PP_DONNEES = DB => {
     const A = o.A, B = o.B, hier = new Date(Date.now() - 864e5).toISOString();
     if (o.od) DB.reglages[0].data = Object.assign({}, DB.reglages[0].data, { onedrive: true });
     DB.copies = [];                                             /* pas de copie Word : le test ne regarde que les travaux rendus */
     DB.devoirs.forEach(d => { d.ressources = []; });
+    if (o.corbeille) {                                          /* F : pièces jointes rangées dans le stockage du site, note du camarade, liste des fichiers du stockage */
+      const vieux = new Date(Date.now() - 8 * 864e5).toISOString();
+      DB.devoirs.find(d => d.id === 1).ressources = [{ type: "Fichier", label: "sujet.pdf", path: o.sujet }];
+      DB.supports.find(x => x.id === 1).ressources = [{ type: "Fichier", label: "cours.pdf", path: o.cours }];
+      DB.corrections.push({ rendu_id: 801, note: 12, commentaire: "Travail du camarade.", publiee: true, modifie_le: hier, grille: null, competences: null, annotations: null, audio: null });
+      DB.pp_fichiers_test = [{ bucket: "documents", chemin: o.sujet, taille: 3000, cree_le: vieux }, { bucket: "documents", chemin: o.cours, taille: 4000, cree_le: vieux },
+        { bucket: "rendus", chemin: o.bonA, taille: 1000, cree_le: vieux }, { bucket: "rendus", chemin: o.bonB, taille: 2000, cree_le: vieux }];
+    }
     DB.rendus.push({ id: 801, devoir_id: 1, auteur: B, auteur_email: o.emailB, binome_email: null, lien: null, rendu_le: hier, reponse: null,
       fichiers: [{ chemin: o.bonB, nom: "devoirB.pdf", taille: 2000 }] });
     DB.rendus.push({ id: 802, devoir_id: 1, auteur: A, auteur_email: o.emailA, binome_email: null, lien: null, rendu_le: hier, reponse: null,
@@ -73,7 +89,7 @@ function fauxGraph(route, G) {
 
 async function ouvrir(nav, base, o) {
   const ctx = await nav.newContext({ serviceWorkers: "block", locale: "fr-FR", viewport: { width: 1280, height: 860 } });
-  await ctx.addInitScript(preparer, Object.assign({ A, B, emailA: EMAIL_A, emailB: EMAIL_B, bonA: BON_A, bonB: BON_B, nomB: NOM_B, fauxOD: FAUX_OD }, o));
+  await ctx.addInitScript(preparer, Object.assign({ A, B, emailA: EMAIL_A, emailB: EMAIL_B, bonA: BON_A, bonB: BON_B, nomB: NOM_B, fauxOD: FAUX_OD, sujet: SUJET, cours: COURS }, o));
   const page = await ctx.newPage(), G = { appels: [], envois: [], invitations: [], suppressions: [], dehors: [] };
   await page.route("**/*", r => { const u = new URL(r.request().url());
     if (["127.0.0.1", "localhost"].includes(u.hostname) || /^(data|blob):/.test(u.protocol)) return r.continue();
@@ -90,6 +106,11 @@ const aller = async (page, h, ms) => { await page.evaluate(x => { location.hash 
 /* chemins demandés au stockage « rendus » depuis le repère n, pour une opération donnée */
 const chemins = (page, op, n) => page.evaluate(([op, n]) => window.__PP_APPELS.slice(n || 0).filter(a => a.bucket === "rendus" && a.op === op).flatMap(a => a.chemins || []), [op, n]);
 const repere = page => page.evaluate(() => window.__PP_APPELS.length);
+/* tous les retraits demandés au stockage depuis le repère n, tous dossiers confondus (« dossier:chemin ») */
+const retraits = (page, n) => page.evaluate(n => window.__PP_APPELS.slice(n || 0).filter(a => a.op === "remove" && a.bucket).flatMap(a => (a.chemins || []).map(c => a.bucket + ":" + c)), n);
+const toastDit = page => page.evaluate(() => ((document.getElementById("toast") || {}).textContent || "").replace(/[\u00a0\u202f]/g, " "));
+/* lignes de la corbeille affichées (sans celles des sauvegardes, plus bas dans la page) : titre, texte entier, bouton Restaurer présent ou non */
+const lignesCorbeille = page => page.evaluate(() => [...document.querySelectorAll(".corbitem")].filter(x => !x.querySelector('[data-act="telsauv"]')).map(x => ({ titre: (x.querySelector(".corbtx b") || {}).textContent || "", texte: x.innerText.replace(/[\u00a0\u202f]/g, " ").replace(/\s+/g, " ").trim(), bouton: !!x.querySelector('[data-act="restaurer"]'), lot: (x.querySelector('[data-act="restaurer"]') || { dataset: {} }).dataset.lot || "" })));
 const memes = (L, attendu) => L.length === attendu.length && attendu.every(x => L.includes(x));
 const sansFauxLien = page => page.evaluate(faux => { const h = [...document.querySelectorAll("a[href], iframe[src], img[src]")].map(x => x.getAttribute("href") || x.getAttribute("src") || ""); return !h.some(x => x.indexOf("faux-onedrive") >= 0 || x === faux); }, FAUX_OD);
 
@@ -196,14 +217,16 @@ const sansFauxLien = page => page.evaluate(faux => { const h = [...document.quer
       verifier(memes(r1, [BON_A]), "non rendu : seul le fichier de l'élève devrait être retiré du stockage", r1.join(" | "));
       verifier(!reste.includes(802) && reste.includes(801), "non rendu : le travail de l'élève devrait être retiré, celui du camarade gardé", reste.join(","));
       await ctx.close(); }
-    /* suppression du devoir : les fichiers retirés sont ceux des dossiers des auteurs, rien d'autre */
+    /* suppression du devoir : plus AUCUN fichier n'est retiré du stockage, ni les bons ni les douteux (constat C : le devoir
+       part dans la corbeille, ses fichiers restent avec lui ; la suite est contrôlée en F) */
     { const { ctx, page } = await ouvrir(nav, base, { nom: "prof, suppression du devoir", role: "prof" });
       await aller(page, "#/classe/tle");
       const n0 = await repere(page);
       await page.evaluate(() => { const a = document.createElement("a"); a.href = "#"; a.dataset.act = "suppr"; a.dataset.k = "devoir"; a.dataset.id = "1"; a.dataset.titre = "Exercices"; a.textContent = "x"; document.querySelector("#app").appendChild(a); a.click(); });
       await page.waitForTimeout(400); await page.click('[data-act="mok"]'); await page.waitForTimeout(1000);
-      const r2 = await chemins(page, "remove", n0);
-      verifier(memes(r2, [BON_A, BON_B]), "suppression du devoir : seuls les deux bons fichiers devraient être retirés du stockage", r2.join(" | "));
+      const r2 = await retraits(page, n0);
+      verifier(!r2.length, "suppression du devoir : aucun fichier ne devrait être retiré du stockage", r2.join(" | "));
+      verifier(await page.evaluate(() => !window.__PP_BOUCHON.DB.devoirs.some(d => d.id === 1)), "suppression du devoir : le devoir est encore dans la base");
       await ctx.close(); }
 
     /* ================= C. professeur, OneDrive allumé : rangement automatique ================= */
@@ -263,6 +286,282 @@ const sansFauxLien = page => page.evaluate(faux => { const h = [...document.quer
       await aller(page, "#/devoir/1", 1000);
       const v = await page.evaluate(() => { const z = document.querySelector(".yourwork") || document.querySelector("#app"); return { cartes: z.querySelectorAll(".rcard").length, ecartes: document.querySelectorAll(".rcard.ecarte, .fecartes").length, od: !!z.querySelector('a[href="https://exemple.sharepoint.com/personal/prof/Documents/ancien.docx"]') }; });
       verifier(v.cartes === 2 && v.ecartes === 0 && v.od, "travail normal (élève) : ses 2 fichiers affichés, dont celui rangé dans OneDrive, et aucun mis de côté", JSON.stringify(v));
+      await ctx.close(); }
+
+    /* ================= F. corbeille du site (constat C) ================= */
+    /* F1. la corbeille d'exemple : ce qui est dit sur chaque ligne */
+    { const { ctx, page } = await ouvrir(nav, base, { nom: "prof, corbeille d'exemple", role: "prof", propre: true });
+      await aller(page, "#/corbeille", 1500);
+      let L = await lignesCorbeille(page);
+      const dev = L.find(x => /^Devoir supprimé \(test\)/.test(x.titre)), env = L.find(x => /^de lv\.binome/.test(x.titre)), mort = L.find(x => /cours supprimé/.test(x.titre));
+      let doc = L.find(x => /^Documentation d'un thème supprimé/.test(x.titre)), theme = L.find(x => /^Chapitre supprimé/.test(x.titre));
+      verifier(L.length === 5 && dev && env && mort && doc && theme, "corbeille : 5 lignes attendues (devoir, envoi annulé, reste d'un cours supprimé, documentation d'un thème supprimé, ce thème)", L.map(x => x.titre).join(" | "));
+      /* la suppression la plus récente en haut (avant le 10/12/2026 : par numéro de lot, donc la plus ancienne en haut) */
+      { const quand = L.map(x => (x.texte.match(/supprimé (aujourd'hui|hier|il y a \d+ jours)/) || [])[1] || "?").join(" | ");
+        verifier(quand === "hier | il y a 2 jours | il y a 3 jours | il y a 4 jours | il y a 5 jours", "corbeille : les lignes devraient aller de la suppression la plus récente à la plus ancienne", quand); }
+      if (dev && env && mort) {
+        verifier(/avec 2 éléments liés \(1 travail rendu, 1 note\)/.test(dev.texte) && dev.bouton, "corbeille : le devoir supprimé devrait annoncer ses 2 éléments liés (1 travail rendu, 1 note) et pouvoir être restauré", dev.texte);
+        verifier(/2 fichiers ont déjà été effacés du site : ils ne reviendront pas\./.test(dev.texte), "corbeille : le devoir dont les fichiers ne sont plus dans le stockage devrait le dire (2 fichiers)", dev.texte);
+        verifier(/1 fichier a déjà été effacé du site : il ne reviendra pas\./.test(env.texte) && env.bouton, "corbeille : l'envoi annulé devrait dire que son fichier a été effacé, et rester restaurable", env.texte);
+        verifier(/Son cours a été supprimé : il ne peut plus être restauré\./.test(mort.texte) && !mort.bouton, "corbeille : ce qui reste d'un cours supprimé ne devrait pas proposer « Restaurer », et dire pourquoi", mort.texte + " / bouton " + mort.bouton);
+      }
+      const bas = await page.evaluate(() => document.querySelector(".page").innerText.replace(/[\u00a0\u202f]/g, " "));
+      verifier(/revient avec ses travaux rendus, ses notes et ses fichiers/.test(bas) && /c'est écrit sur la ligne/.test(bas) && !/restent dans leur stockage/.test(bas)
+        && /Un thème restauré revient vide : ses éléments sont restés dans « Aucun thème »\./.test(bas), "corbeille : la phrase d'explication n'est pas la bonne", bas.slice(-520));
+      /* restaurer le devoir d'exemple : le devoir, le travail et la note reviennent (3 lignes) */
+      if (dev) { const n0 = await repere(page);
+        await page.click('[data-act="restaurer"][data-lot="' + dev.lot + '"]'); await page.waitForTimeout(1200);
+        const etat = await page.evaluate(() => { const D = window.__PP_BOUCHON.DB; return { devoir: D.devoirs.some(d => d.id === 90), rendu: D.rendus.some(r => r.id === 900), note: D.corrections.some(c => c.rendu_id === 900 && c.note === 14) }; });
+        verifier(etat.devoir && etat.rendu && etat.note, "corbeille : le devoir d'exemple, son travail et sa note devraient être revenus", JSON.stringify(etat));
+        verifier(/Restauré \(3 éléments\)/.test(await toastDit(page)), "corbeille : le message devrait dire « Restauré (3 éléments) »", await toastDit(page));
+        L = await lignesCorbeille(page);
+        verifier(L.length === 4 && !L.some(x => /^Devoir supprimé \(test\)/.test(x.titre)), "corbeille : la ligne restaurée devrait quitter la liste", L.map(x => x.titre).join(" | "));
+        verifier(!(await retraits(page, n0)).length, "corbeille : restaurer ne doit rien retirer du stockage", (await retraits(page, n0)).join(" | ")); }
+      /* une documentation supprimée, puis son thème : elle ne peut revenir qu'après son thème (sinon la base ne ferait rien
+         revenir et la retirerait quand même de la corbeille) ; la ligne le dit, et le bouton n'est proposé qu'ensuite */
+      if (doc && theme) {
+        verifier(!doc.bouton && /Son thème est dans la corbeille : restaure d'abord le thème\./.test(doc.texte), "corbeille : un élément dont le thème est dans la corbeille ne devrait pas proposer « Restaurer », et demander de restaurer d'abord le thème", doc.texte + " / bouton " + doc.bouton);
+        verifier(theme.bouton && /^Thème /.test(theme.texte), "corbeille : le thème supprimé devrait être restaurable, avec l'étiquette « Thème »", theme.texte + " / bouton " + theme.bouton);
+        await page.click('[data-act="restaurer"][data-lot="' + theme.lot + '"]'); await page.waitForTimeout(1200);
+        verifier(/Restauré \(1 élément\)/.test(await toastDit(page)) && await page.evaluate(() => window.__PP_BOUCHON.DB.themes.some(t => t.id === 77)), "corbeille : le thème devrait être revenu (« Restauré (1 élément) »)", await toastDit(page));
+        L = await lignesCorbeille(page); doc = L.find(x => /^Documentation d'un thème supprimé/.test(x.titre));
+        verifier(!!doc && doc.bouton && !/thème/.test(doc.texte.replace(doc.titre, "")), "corbeille : une fois le thème revenu, la documentation devrait proposer « Restaurer », sans remarque", doc ? doc.texte : "ligne absente");
+        if (doc && doc.bouton) { await page.click('[data-act="restaurer"][data-lot="' + doc.lot + '"]'); await page.waitForTimeout(1200);
+          verifier(/Restauré \(1 élément\)/.test(await toastDit(page)) && await page.evaluate(() => window.__PP_BOUCHON.DB.supports.some(x => x.id === 92 && x.theme_id === 77)), "corbeille : la documentation devrait être revenue, rangée dans son thème", await toastDit(page));
+          L = await lignesCorbeille(page);
+          verifier(L.length === 2, "corbeille : il ne devrait rester que l'envoi annulé et le reste du cours supprimé", L.map(x => x.titre).join(" | ")); }
+      }
+      await ctx.close(); }
+
+    /* F2. du début à la fin, comme dans la vraie base : supprimer, regarder les fichiers, restaurer, ouvrir ; puis la fin des 30 jours */
+    { const { ctx, page } = await ouvrir(nav, base, { nom: "prof, corbeille de bout en bout", role: "prof", propre: true, corbeille: true });
+      await aller(page, "#/classe/tle/travaux", 900);
+      /* supprimer le devoir par son menu, comme le professeur */
+      let n0 = await repere(page);
+      await page.click('[data-act="menu"][data-m="id1"]'); await page.waitForTimeout(300);
+      await page.click('a[data-act="suppr"][data-k="devoir"][data-id="1"]'); await page.waitForTimeout(400);
+      const fenetre = await page.evaluate(() => (document.querySelector(".modal") || {}).innerText.replace(/[\u00a0\u202f]/g, " "));
+      verifier(/part dans la corbeille avec les travaux rendus, les notes et les fichiers/.test(fenetre) && /pendant 30 jours/.test(fenetre) && /Corbeille et sauvegardes/.test(fenetre) && !/définitive/.test(fenetre),
+        "supprimer un devoir : la fenêtre devrait annoncer la corbeille (30 jours) et ne plus dire « définitive »", fenetre.replace(/\s+/g, " ").slice(0, 400));
+      verifier(/messages privés et ses commentaires, eux, sont supprimés pour de bon/.test(fenetre), "supprimer un devoir : la fenêtre devrait dire que messages privés et commentaires ne reviennent pas", fenetre.replace(/\s+/g, " ").slice(0, 400));
+      await page.click('[data-act="mok"]'); await page.waitForTimeout(1100);
+      let r = await retraits(page, n0);
+      verifier(!r.length, "supprimer un devoir : aucun fichier ne devrait être retiré du stockage (ni pièce jointe, ni travail d'élève)", r.join(" | "));
+      verifier(/corbeille/.test(await toastDit(page)) && /30 jours/.test(await toastDit(page)), "supprimer un devoir : le message devrait parler de la corbeille et des 30 jours", await toastDit(page));
+      let etat = await page.evaluate(() => { const D = window.__PP_BOUCHON.DB, lot = (D.corbeille.find(l => l.table_nom === "devoirs" && l.ligne.id === 1) || {}).lot;
+        return { devoir: D.devoirs.some(d => d.id === 1), rendus: D.rendus.filter(x => x.devoir_id === 1).length, lot, tables: D.corbeille.filter(l => l.lot === lot).map(l => l.table_nom).sort().join(",") }; });
+      verifier(!etat.devoir && etat.rendus === 0 && etat.tables === "corrections,devoirs,rendus,rendus", "supprimer un devoir : le devoir, ses 2 travaux et la note devraient être dans la corbeille, sous le même lot", JSON.stringify(etat));
+      /* onglet Fichiers : tant que le devoir est dans la corbeille, ses fichiers ne sont pas « inutilisés » */
+      await aller(page, "#/admin/fichiers", 1600);
+      let fich = await page.evaluate(() => document.querySelector(".adm, .page, #app").innerText.replace(/[\u00a0\u202f]/g, " "));
+      verifier(/Aucun fichier inutilisé/.test(fich) && !(await page.$('[data-act="purge"]')), "onglet Fichiers : les fichiers d'un devoir dans la corbeille ne devraient pas être « inutilisés »", (fich.match(/Fichiers inutilisés[\s\S]{0,200}/) || [""])[0].replace(/\s+/g, " "));
+      /* corbeille : la ligne du devoir, sans fichier effacé, puis la restauration */
+      await aller(page, "#/corbeille", 1500);
+      let L = await lignesCorbeille(page), dev = L.find(x => /^Exercices sur les ondes/.test(x.titre));
+      verifier(!!dev && /avec 3 éléments liés/.test(dev.texte) && dev.bouton && !/effacé/.test(dev.texte), "corbeille : le devoir supprimé devrait apparaître avec ses 3 éléments liés, sans fichier effacé, et pouvoir être restauré", dev ? dev.texte : L.map(x => x.titre).join(" | "));
+      /* l'envoi annulé d'exemple (même élève, même devoir) attend que le devoir revienne */
+      const env = L.find(x => /^de lv\.binome/.test(x.titre));
+      verifier(!!env && !env.bouton && /Son devoir est dans la corbeille : restaure d'abord le devoir\./.test(env.texte), "corbeille : un travail dont le devoir est dans la corbeille devrait demander de restaurer d'abord le devoir", env ? env.texte : "ligne absente");
+      n0 = await repere(page);
+      if (dev) { await page.click('[data-act="restaurer"][data-lot="' + dev.lot + '"]'); await page.waitForTimeout(1300); }
+      etat = await page.evaluate(([bonA, bonB, sujet]) => { const D = window.__PP_BOUCHON.DB, d = D.devoirs.find(x => x.id === 1), a = D.rendus.find(x => x.id === 802), b = D.rendus.find(x => x.id === 801);
+        return { devoir: !!d, piece: !!d && (d.ressources || []).some(x => x.path === sujet), a: !!a && a.fichiers.length === 2 && a.fichiers[0].chemin === bonA && !!a.fichiers[1].od, b: !!b && b.fichiers.length === 1 && b.fichiers[0].chemin === bonB,
+          note: D.corrections.some(c => c.rendu_id === 801 && c.note === 12), commentaires: D.commentaires_devoirs.filter(c => c.devoir_id === 1).length }; }, [BON_A, BON_B, SUJET]);
+      verifier(etat.devoir && etat.piece && etat.a && etat.b && etat.note, "restaurer un devoir : le devoir, sa pièce jointe, les 2 travaux avec la même liste de fichiers et la note devraient être revenus", JSON.stringify(etat));
+      verifier(etat.commentaires === 0, "restaurer un devoir : les commentaires du devoir ne passent pas par la corbeille, ils ne devraient pas revenir", etat.commentaires + " revenu(s)");
+      verifier(/Restauré \(4 éléments\)/.test(await toastDit(page)), "restaurer un devoir : le message devrait dire « Restauré (4 éléments) »", await toastDit(page));
+      verifier(!(await retraits(page, n0)).length, "restaurer un devoir : rien ne doit être retiré du stockage", (await retraits(page, n0)).join(" | "));
+      /* l'envoi annulé d'exemple : le camarade a déjà un travail pour ce devoir, rien ne revient et le message le dit */
+      L = await lignesCorbeille(page); const env2 = L.find(x => /^de lv\.binome/.test(x.titre));
+      verifier(!!env2 && env2.bouton, "corbeille : une fois le devoir revenu, l'ancien envoi annulé redevient restaurable", env2 ? env2.texte : "ligne absente");
+      if (env2) { await page.click('[data-act="restaurer"][data-lot="' + env2.lot + '"]'); await page.waitForTimeout(1200);
+        verifier(/Rien n'a été restauré : cet élément existe déjà, ou son cours n'existe plus\./.test(await toastDit(page)), "corbeille : restaurer un envoi que l'élève a déjà refait devrait dire que rien n'est revenu", await toastDit(page));
+        verifier(await page.evaluate(() => window.__PP_BOUCHON.DB.rendus.filter(x => x.devoir_id === 1).length === 2), "corbeille : l'ancien envoi ne doit pas s'ajouter au travail que l'élève a déjà rendu"); }
+      /* le devoir restauré : pièce jointe affichée, fichiers de l'élève affichés, et le fichier s'ouvre */
+      await aller(page, "#/devoir/1", 900);
+      await page.click('[data-act="ptab"][data-t="instructions"]'); await page.waitForTimeout(500);
+      verifier(!!(await page.$('[data-act="openfile"][data-path="' + SUJET + '"]')), "devoir restauré : sa pièce jointe devrait être affichée dans l'onglet Instructions");
+      await page.click('[data-act="ptab"][data-t="travaux"]'); await page.waitForTimeout(500);
+      await page.click('button.st[data-n="' + EMAIL_A + '"]'); await page.waitForTimeout(500);
+      const cartes = await page.evaluate(() => document.querySelectorAll(".att.rcards .rcard:not(.ecarte)").length);
+      verifier(cartes === 2, "devoir restauré : les 2 fichiers de l'élève devraient être affichés", cartes + " cartes");
+      n0 = await repere(page);
+      await page.click('.att.rcards .rcard:not(.ecarte) a[data-act="voir"]'); await page.waitForTimeout(900);
+      verifier(memes(await chemins(page, "createSignedUrl", n0), [BON_A]), "devoir restauré : le fichier de l'élève devrait s'ouvrir dans la visionneuse", (await chemins(page, "createSignedUrl", n0)).join(" | "));
+      await page.click('[data-act="vclose"]'); await page.waitForTimeout(400);
+      /* une documentation : même règle */
+      await aller(page, "#/classe/tle/travaux", 900);
+      n0 = await repere(page);
+      await page.click('[data-act="menu"][data-m="is1"]'); await page.waitForTimeout(300);
+      await page.click('a[data-act="suppr"][data-k="support"][data-id="1"]'); await page.waitForTimeout(400);
+      const fenetre2 = await page.evaluate(() => (document.querySelector(".modal") || {}).innerText.replace(/[\u00a0\u202f]/g, " "));
+      verifier(/La documentation part dans la corbeille avec ses fichiers/.test(fenetre2) && /pendant 30 jours/.test(fenetre2) && !/définitive/.test(fenetre2), "supprimer une documentation : la fenêtre devrait annoncer la corbeille (30 jours)", fenetre2.replace(/\s+/g, " ").slice(0, 300));
+      await page.click('[data-act="mok"]'); await page.waitForTimeout(1100);
+      r = await retraits(page, n0);
+      verifier(!r.length, "supprimer une documentation : aucun fichier ne devrait être retiré du stockage", r.join(" | "));
+      verifier(await page.evaluate(() => { const D = window.__PP_BOUCHON.DB; return !D.supports.some(x => x.id === 1) && D.corbeille.some(l => l.table_nom === "supports" && l.ligne.id === 1 && !l.restaure_le); }), "supprimer une documentation : elle devrait être dans la corbeille");
+      await aller(page, "#/admin/fichiers", 1600);
+      verifier(!(await page.$('[data-act="purge"]')), "onglet Fichiers : le fichier d'une documentation dans la corbeille ne devrait pas être « inutilisé »");
+      /* fin des 30 jours : la base vide la corbeille (pp_menage_corbeille) ; le fichier devient « inutilisé » et le bouton du professeur l'efface, lui seul */
+      await aller(page, "#/accueil", 500);
+      await page.evaluate(() => { const D = window.__PP_BOUCHON.DB; D.corbeille = D.corbeille.filter(l => !(l.table_nom === "supports" && l.ligne.id === 1)); });
+      await aller(page, "#/admin/fichiers", 1600);
+      fich = await page.evaluate(() => document.querySelector("#app").innerText.replace(/[\u00a0\u202f]/g, " "));
+      verifier(/1 fichier n'est plus utilisé par aucun devoir, questionnaire, documentation, annonce, travail rendu ou correction, ni par un élément de la corbeille/.test(fich) && !!(await page.$('[data-act="purge"]')),
+        "onglet Fichiers : après la corbeille, le fichier de la documentation devrait être le seul « inutilisé »", (fich.match(/Fichiers inutilisés[\s\S]{0,260}/) || [""])[0].replace(/\s+/g, " "));
+      n0 = await repere(page);
+      if (await page.$('[data-act="purge"]')) { await page.click('[data-act="purge"]'); await page.waitForTimeout(400); await page.click('[data-act="mok"]'); await page.waitForTimeout(1300); }
+      r = await retraits(page, n0);
+      verifier(memes(r, ["documents:" + COURS]), "onglet Fichiers : le bouton devrait effacer le fichier de la documentation, et lui seul", r.join(" | "));
+      await ctx.close(); }
+
+    /* F3. rien ne se perd au moment de restaurer : page restée ouverte, liste illisible, commentaire dont l'annonce est partie,
+       élève qui a supprimé son compte, résultat de questionnaire ou note restés seuls.
+       Sur la vraie base (essai du 10/12/2026 sur la maquette), restaurer un élément dont le thème, le devoir ou l'annonce
+       n'existe plus ne fait rien revenir, et l'élément quitte quand même la corbeille : il serait perdu. Le site relit donc
+       tout juste avant, et ne demande rien à la base quand l'élément ne peut pas revenir. */
+    { const { ctx, page } = await ouvrir(nav, base, { nom: "prof, corbeille : page restée ouverte", role: "prof", propre: true, corbeille: true });
+      const appelsRestaurer = n => page.evaluate(n => window.__PP_APPELS.slice(n).filter(a => a.rpc === "pp_restaurer").length, n);
+      /* le numéro de lot lu sur le bouton est un texte : il est comparé comme tel */
+      const marque = lot => page.evaluate(lot => { const L = window.__PP_BOUCHON.DB.corbeille.filter(l => String(l.lot) === String(lot)); return !L.length || L.some(l => l.restaure_le); }, lot);
+      await aller(page, "#/corbeille", 1500);
+      let L = await lignesCorbeille(page), dev = L.find(x => /^Devoir supprimé \(test\)/.test(x.titre));
+      verifier(!!dev && dev.bouton, "page restée ouverte : au départ, le devoir d'exemple devrait être restaurable", dev ? dev.texte : "ligne absente");
+      if (dev) {
+        /* (a) la liste des thèmes ne peut pas être relue au moment du clic : rien n'est demandé à la base */
+        let n0 = await repere(page);
+        await page.evaluate(() => { window.__PP_PANNE_TABLES = { themes: 1 }; });
+        await page.click('[data-act="restaurer"][data-lot="' + dev.lot + '"]'); await page.waitForTimeout(1300);
+        verifier(/n'a pas pu être relue en entier/.test(await toastDit(page)) && (await appelsRestaurer(n0)) === 0 && !(await marque(dev.lot)), "liste des thèmes illisible au moment de restaurer : rien ne devrait être demandé à la base, et le message devrait le dire",
+          (await toastDit(page)) + " / appels " + (await appelsRestaurer(n0)) + " / marqué " + (await marque(dev.lot)));
+        /* (b) depuis un autre appareil, le thème du devoir est supprimé ; la page, restée ouverte, propose encore « Restaurer » */
+        await page.evaluate(() => { const D = window.__PP_BOUCHON.DB, t = D.themes.find(x => x.id === 2);
+          D.themes = D.themes.filter(x => x.id !== 2); ["supports", "devoirs", "quiz", "flashcards"].forEach(k => (D[k] || []).forEach(x => { if (x.theme_id === 2) x.theme_id = null; }));
+          D.corbeille.push({ id: 9901, lot: 9901, table_nom: "themes", ligne: t, supprime_le: new Date().toISOString(), restaure_le: null }); });
+        verifier(!!(await page.$('[data-act="restaurer"][data-lot="' + dev.lot + '"]')), "page restée ouverte : le bouton « Restaurer » du devoir est encore affiché (la page n'a pas été relue)");
+        n0 = await repere(page);
+        await page.click('[data-act="restaurer"][data-lot="' + dev.lot + '"]'); await page.waitForTimeout(1300);
+        verifier(/Son thème est dans la corbeille : restaure d'abord le thème\./.test(await toastDit(page)), "page restée ouverte : le message devrait demander de restaurer d'abord le thème", await toastDit(page));
+        verifier((await appelsRestaurer(n0)) === 0 && !(await marque(dev.lot)) && !(await page.evaluate(() => window.__PP_BOUCHON.DB.devoirs.some(d => d.id === 90))),
+          "page restée ouverte : rien ne devrait être demandé à la base, et le devoir devrait rester dans la corbeille (sinon il serait perdu)", "appels " + (await appelsRestaurer(n0)) + " / marqué " + (await marque(dev.lot)));
+        L = await lignesCorbeille(page); dev = L.find(x => /^Devoir supprimé \(test\)/.test(x.titre));
+        const th = L.find(x => /^Chapitre 2/.test(x.titre));
+        verifier(!!dev && !dev.bouton && /restaure d'abord le thème/.test(dev.texte) && !!th && th.bouton, "page restée ouverte : après le clic, la ligne du devoir devrait dire quoi restaurer d'abord, et le thème être restaurable",
+          (dev ? dev.texte + " / bouton " + dev.bouton : "devoir absent") + " || " + (th ? th.texte : "thème absent"));
+        /* dans le bon ordre, tout revient : le thème, puis le devoir avec son travail et sa note, rangé dans son thème */
+        if (th && th.bouton) { await page.click('[data-act="restaurer"][data-lot="' + th.lot + '"]'); await page.waitForTimeout(1300);
+          L = await lignesCorbeille(page); dev = L.find(x => /^Devoir supprimé \(test\)/.test(x.titre));
+          if (dev && dev.bouton) { await page.click('[data-act="restaurer"][data-lot="' + dev.lot + '"]'); await page.waitForTimeout(1300); }
+          const etat = await page.evaluate(() => { const D = window.__PP_BOUCHON.DB, d = D.devoirs.find(x => x.id === 90); return { theme: D.themes.some(t => t.id === 2), devoir: !!d && d.theme_id === 2, rendu: D.rendus.some(r => r.id === 900), note: D.corrections.some(c => c.rendu_id === 900) }; });
+          verifier(etat.theme && etat.devoir && etat.rendu && etat.note && /Restauré \(3 éléments\)/.test(await toastDit(page)), "page restée ouverte : le thème restauré d'abord, le devoir devrait revenir dans son thème avec son travail et sa note", JSON.stringify(etat) + " / " + (await toastDit(page))); }
+      }
+      /* (c) un commentaire supprimé seul, puis son annonce : même règle, l'annonce d'abord */
+      await page.evaluate(([prof, eleve]) => { const D = window.__PP_BOUCHON.DB, il = j => new Date(Date.now() - j * 864e5).toISOString();
+        D.corbeille.push({ id: 9911, lot: 9911, table_nom: "commentaires", ligne: { id: 95, annonce_id: 96, auteur: eleve, auteur_nom: "Élève Test", texte: "Commentaire d'une annonce supprimée (test)", cree_le: il(6) }, supprime_le: il(3), restaure_le: null },
+          { id: 9912, lot: 9912, table_nom: "annonces", ligne: { id: 96, classe_id: "tle", auteur: prof, auteur_nom: "Professeur Test", texte: "Annonce supprimée (test)", ressources: [], cree_le: il(8), publie_le: il(8), epingle: false }, supprime_le: il(2), restaure_le: null },
+          { id: 9913, lot: 9912, table_nom: "commentaires", ligne: { id: 98, annonce_id: 96, auteur: eleve, auteur_nom: "Élève Test", texte: "Commentaire parti avec son annonce (test)", cree_le: il(7) }, supprime_le: il(2), restaure_le: null }); },
+        ["00000000-0000-4000-8000-000000000001", A]);
+      await aller(page, "#/accueil", 600); await aller(page, "#/corbeille", 1500);
+      L = await lignesCorbeille(page);
+      let com = L.find(x => /^Commentaire d'une annonce supprimée/.test(x.titre)), ann = L.find(x => /^Annonce supprimée/.test(x.titre));
+      verifier(!!ann && /avec 1 élément lié \(1 commentaire\)/.test(ann.texte), "corbeille : une annonce supprimée devrait annoncer le commentaire parti avec elle (« avec 1 élément lié (1 commentaire) »)", ann ? ann.texte : "annonce absente");
+      verifier(!!com && !com.bouton && /Son annonce est dans la corbeille : restaure d'abord l'annonce\./.test(com.texte) && !!ann && ann.bouton, "corbeille : un commentaire dont l'annonce est dans la corbeille devrait demander de restaurer d'abord l'annonce",
+        (com ? com.texte + " / bouton " + com.bouton : "commentaire absent") + " || " + (ann ? ann.texte : "annonce absente"));
+      if (ann && ann.bouton) { await page.click('[data-act="restaurer"][data-lot="' + ann.lot + '"]'); await page.waitForTimeout(1300);
+        L = await lignesCorbeille(page); com = L.find(x => /^Commentaire d'une annonce supprimée/.test(x.titre));
+        verifier(!!com && com.bouton, "corbeille : une fois l'annonce revenue, le commentaire devrait proposer « Restaurer »", com ? com.texte : "ligne absente");
+        if (com && com.bouton) { await page.click('[data-act="restaurer"][data-lot="' + com.lot + '"]'); await page.waitForTimeout(1300);
+          verifier(/Restauré \(1 élément\)/.test(await toastDit(page)) && await page.evaluate(() => window.__PP_BOUCHON.DB.commentaires.some(c => c.id === 95 && c.annonce_id === 96)), "corbeille : le commentaire devrait être revenu sous son annonce", await toastDit(page)); } }
+      /* (d) l'élément a déjà été restauré depuis un autre appareil : la page le dit, et ne demande rien à la base */
+      L = await lignesCorbeille(page); const env = L.find(x => /^de lv\.binome/.test(x.titre));
+      if (env && env.bouton) { const faits = await page.evaluate(lot => { const L = window.__PP_BOUCHON.DB.corbeille.filter(l => String(l.lot) === String(lot)); L.forEach(l => { l.restaure_le = new Date().toISOString(); }); return L.length; }, env.lot);
+        verifier(faits === 1, "préparation : la ligne de l'envoi annulé devrait être marquée « restaurée » comme depuis un autre appareil", faits + " ligne(s)");
+        const n0 = await repere(page);
+        await page.click('[data-act="restaurer"][data-lot="' + env.lot + '"]'); await page.waitForTimeout(1300);
+        verifier(/n'est plus dans la corbeille/.test(await toastDit(page)) && (await appelsRestaurer(n0)) === 0, "corbeille : un élément déjà restauré ailleurs devrait donner « n'est plus dans la corbeille », sans rien demander à la base", (await toastDit(page)) + " / appels " + (await appelsRestaurer(n0)));
+        verifier(!(await lignesCorbeille(page)).some(x => /^de lv\.binome/.test(x.titre)), "corbeille : la ligne déjà restaurée ailleurs devrait quitter la liste"); }
+      else verifier(false, "corbeille : l'envoi annulé d'exemple devrait être restaurable ici", env ? env.texte : "ligne absente");
+      /* (e) un élève a supprimé son compte : ses travaux rendus, ses notes et ses résultats de questionnaire sont partis d'un coup
+         dans la corbeille (un seul lot). Rien de cela ne peut revenir, car un compte supprimé ne revient jamais (essai du 10/12/2026
+         sur la maquette de la base : 0 ligne remise, et le lot quittait la corbeille). La page ne propose pas « Restaurer » et dit
+         pourquoi. Un commentaire dont l'auteur n'a plus de compte, lui, reste restaurable : la base le remet. */
+      await page.evaluate(() => { const D = window.__PP_BOUCHON.DB, il = j => new Date(Date.now() - j * 864e5).toISOString();
+        const parti = "00000000-0000-4000-8000-0000000000a1", parti2 = "00000000-0000-4000-8000-0000000000a2";
+        D.corbeille.push(
+          { id: 9921, lot: 9921, table_nom: "rendus", ligne: { id: 910, devoir_id: 1, auteur: parti, auteur_email: "lv.parti.test@lycee-verdun.edu.lb", binome_email: null, fichiers: [], lien: "https://example.org/travail", rendu_le: il(9), reponse: null }, supprime_le: il(1), restaure_le: null },
+          { id: 9922, lot: 9921, table_nom: "corrections", ligne: { rendu_id: 910, note: 12, commentaire: "", publiee: true, modifie_le: il(8), grille: null, competences: null, annotations: null, audio: null }, supprime_le: il(1), restaure_le: null },
+          { id: 9923, lot: 9921, table_nom: "resultats_quiz", ligne: { quiz_id: 1, eleve: parti, reponses: [], score: 3, sur: 4, fait_le: il(7) }, supprime_le: il(1), restaure_le: null },
+          { id: 9924, lot: 9924, table_nom: "resultats_quiz", ligne: { quiz_id: 1, eleve: parti2, reponses: [], score: 2, sur: 4, fait_le: il(6) }, supprime_le: il(1.2), restaure_le: null },
+          { id: 9925, lot: 9925, table_nom: "commentaires", ligne: { id: 97, annonce_id: 1, auteur: parti, auteur_nom: "Élève Parti", texte: "Commentaire d'un élève parti (test)", cree_le: il(5) }, supprime_le: il(2), restaure_le: null }); });
+      await aller(page, "#/accueil", 600); await aller(page, "#/corbeille", 1500);
+      L = await lignesCorbeille(page);
+      const parti = L.find(x => /^de lv\.parti/.test(x.titre)), seul = L.find(x => /^Résultat de questionnaire/.test(x.texte)), comP = L.find(x => /^Commentaire d'un élève parti/.test(x.titre));
+      verifier(!!parti && !parti.bouton && /avec 2 éléments liés \(1 note, 1 résultat de questionnaire\)/.test(parti.texte) && /Le compte de l'élève a été supprimé : il ne peut plus être restauré\./.test(parti.texte),
+        "corbeille : les travaux d'un élève qui a supprimé son compte ne devraient pas proposer « Restaurer », et dire pourquoi", parti ? parti.texte + " / bouton " + parti.bouton : "ligne absente");
+      verifier(!!seul && !seul.bouton && /Le compte de l'élève a été supprimé : il ne peut plus être restauré\./.test(seul.texte),
+        "corbeille : un résultat de questionnaire resté seul, d'un élève qui a supprimé son compte, ne devrait pas proposer « Restaurer », et dire pourquoi", seul ? seul.texte + " / bouton " + seul.bouton : "ligne absente");
+      verifier(!!comP && comP.bouton && !/Le compte/.test(comP.texte), "corbeille : un commentaire dont l'auteur n'a plus de compte devrait rester restaurable, sans remarque", comP ? comP.texte + " / bouton " + comP.bouton : "ligne absente");
+      if (comP && comP.bouton) { await page.click('[data-act="restaurer"][data-lot="' + comP.lot + '"]'); await page.waitForTimeout(1300);
+        verifier(/Restauré \(1 élément\)/.test(await toastDit(page)) && await page.evaluate(() => window.__PP_BOUCHON.DB.commentaires.some(c => c.id === 97 && c.annonce_id === 1)), "corbeille : le commentaire d'un élève parti devrait revenir sous son annonce", await toastDit(page)); }
+      /* (f) page restée ouverte : l'élève supprime son compte pendant que la page propose encore « Restaurer » pour son ancien envoi */
+      await page.evaluate(([b, mail]) => { const D = window.__PP_BOUCHON.DB, il = j => new Date(Date.now() - j * 864e5).toISOString();
+        D.corbeille.push({ id: 9931, lot: 9931, table_nom: "rendus", ligne: { id: 911, devoir_id: 4, auteur: b, auteur_email: mail, binome_email: null, fichiers: [], lien: "https://example.org/essai", rendu_le: il(3), reponse: null }, supprime_le: il(0.5), restaure_le: null }); }, [B, EMAIL_B]);
+      await aller(page, "#/accueil", 600); await aller(page, "#/corbeille", 1500);
+      L = await lignesCorbeille(page); let env3 = L.find(x => /^de lv\.binome/.test(x.titre));
+      verifier(!!env3 && env3.bouton, "préparation : l'ancien envoi d'un élève devrait être restaurable tant que son compte existe", env3 ? env3.texte + " / bouton " + env3.bouton : "ligne absente");
+      if (env3 && env3.bouton) { const lot3 = env3.lot;
+        await page.evaluate(([b, mail]) => { const D = window.__PP_BOUCHON.DB; D.profiles = D.profiles.filter(p => p.id !== b); D.inscriptions = D.inscriptions.filter(i => i.email !== mail); }, [B, EMAIL_B]);
+        const n0 = await repere(page);
+        await page.click('[data-act="restaurer"][data-lot="' + lot3 + '"]'); await page.waitForTimeout(1300);
+        verifier(/Le compte de l'élève a été supprimé : il ne peut plus être restauré\./.test(await toastDit(page)) && (await appelsRestaurer(n0)) === 0 && !(await marque(lot3)),
+          "page restée ouverte : si l'élève a supprimé son compte entre-temps, rien ne devrait être demandé à la base, et le message devrait le dire", (await toastDit(page)) + " / appels " + (await appelsRestaurer(n0)) + " / marqué " + (await marque(lot3)));
+        L = await lignesCorbeille(page); env3 = L.find(x => /^de lv\.binome/.test(x.titre));
+        verifier(!!env3 && !env3.bouton && /Le compte de l'élève a été supprimé : il ne peut plus être restauré\./.test(env3.texte), "page restée ouverte : après le clic, la ligne devrait rester dans la corbeille, sans bouton, avec la raison", env3 ? env3.texte + " / bouton " + env3.bouton : "ligne absente"); }
+      /* (g) un résultat de questionnaire ou une note restés seuls dans un lot (le site ne les supprime jamais seuls) : même règle,
+         le questionnaire d'abord ; une note dont le travail rendu n'existe plus ne peut pas revenir */
+      await page.evaluate(a => { const D = window.__PP_BOUCHON.DB, il = j => new Date(Date.now() - j * 864e5).toISOString();
+        D.corbeille.push(
+          { id: 9941, lot: 9941, table_nom: "resultats_quiz", ligne: { quiz_id: 77, eleve: a, reponses: [], score: 1, sur: 4, fait_le: il(6) }, supprime_le: il(3), restaure_le: null },
+          { id: 9942, lot: 9942, table_nom: "quiz", ligne: { id: 77, classe_id: "tle", theme_id: 1, titre: "Questionnaire supprimé (test)", mode: "note", consigne: "", points: 4, date_limite: il(-5), publie_le: il(9), brouillon: false, eleves: null, montrer_correction: true, categorie: "", melanger: false, position: 7, questions: [] }, supprime_le: il(2.5), restaure_le: null },
+          { id: 9943, lot: 9943, table_nom: "corrections", ligne: { rendu_id: 999, note: 9, commentaire: "", publiee: false, modifie_le: il(4), grille: null, competences: null, annotations: null, audio: null }, supprime_le: il(4), restaure_le: null }); }, A);
+      await aller(page, "#/accueil", 600); await aller(page, "#/corbeille", 1500);
+      L = await lignesCorbeille(page);
+      let resQ = L.find(x => /^Résultat de questionnaire/.test(x.texte) && /questionnaire/.test(x.texte.replace(/^Résultat de questionnaire/, ""))); const note = L.find(x => /^Correction/.test(x.texte)), quizS = L.find(x => /^Questionnaire supprimé/.test(x.titre));
+      verifier(!!resQ && !resQ.bouton && /Son questionnaire est dans la corbeille : restaure d'abord le questionnaire\./.test(resQ.texte) && !!quizS && quizS.bouton,
+        "corbeille : un résultat dont le questionnaire est dans la corbeille devrait demander de restaurer d'abord le questionnaire", (resQ ? resQ.texte + " / bouton " + resQ.bouton : "résultat absent") + " || " + (quizS ? quizS.texte : "questionnaire absent"));
+      verifier(!!note && !note.bouton && /Son travail rendu n'existe plus : elle ne peut plus être restaurée\./.test(note.texte), "corbeille : une note dont le travail rendu n'existe plus ne devrait pas proposer « Restaurer », et dire pourquoi", note ? note.texte + " / bouton " + note.bouton : "ligne absente");
+      if (quizS && quizS.bouton) { await page.click('[data-act="restaurer"][data-lot="' + quizS.lot + '"]'); await page.waitForTimeout(1300);
+        L = await lignesCorbeille(page); resQ = L.find(x => /^Résultat de questionnaire/.test(x.texte) && x.bouton);
+        if (resQ) { await page.click('[data-act="restaurer"][data-lot="' + resQ.lot + '"]'); await page.waitForTimeout(1300); }
+        verifier(!!resQ && /Restauré \(1 élément\)/.test(await toastDit(page)) && await page.evaluate(a => { const D = window.__PP_BOUCHON.DB; return D.quiz.some(q => q.id === 77) && D.resultats_quiz.some(r => r.quiz_id === 77 && r.eleve === a); }, A),
+          "corbeille : le questionnaire restauré d'abord, le résultat devrait revenir", (resQ ? "bouton présent" : "le résultat n'est pas devenu restaurable") + " / " + (await toastDit(page))); }
+      await ctx.close(); }
+
+    /* F4. corbeille très remplie : plus de lignes que le serveur n'en donne d'un coup (1000). Avant le 10/12/2026, la page ne lisait
+       que les 800 lignes les plus récentes : après de grosses suppressions (un devoir et ses 30 travaux notés font 61 lignes), un
+       élément supprimé avant n'était plus affiché, donc plus restaurable depuis le site, alors que la base le garde 30 jours. */
+    { const { ctx, page } = await ouvrir(nav, base, { nom: "prof, corbeille très remplie", role: "prof", propre: true });
+      await page.evaluate(() => { const D = window.__PP_BOUCHON.DB, il = j => new Date(Date.now() - j * 864e5).toISOString(); let id = 20000;
+        const devoir = (n, titre) => ({ id: n, classe_id: "tle", theme_id: 1, titre, consigne: "", ressources: [], date_limite: il(12), mode: "individuel", formats: "", points: 20, publie_le: il(40), brouillon: false, eleves: null, type: "devoir", question: null, categorie: "", grille: null, retard_ok: false, position: 8, accepte: true });
+        /* un devoir supprimé il y a 20 jours, seul */
+        D.corbeille.push({ id: ++id, lot: 300, table_nom: "devoirs", ligne: devoir(300, "Devoir ancien (test)"), supprime_le: il(20), restaure_le: null });
+        /* puis trois grosses suppressions, plus récentes : un devoir et 400 travaux rendus chacune (1 203 lignes) */
+        for (let k = 1; k <= 3; k++) { const lot = 300 + k;
+          D.corbeille.push({ id: ++id, lot, table_nom: "devoirs", ligne: devoir(lot, "Gros devoir " + k + " (test)"), supprime_le: il(10 - k), restaure_le: null });
+          for (let i = 1; i <= 400; i++) D.corbeille.push({ id: ++id, lot, table_nom: "rendus", ligne: { id: lot * 1000 + i, devoir_id: lot, auteur: "00000000-0000-4000-8000-" + String(100000 + i).padStart(12, "0"), auteur_email: "lv.e" + i + ".test@lycee-verdun.edu.lb", binome_email: null, fichiers: [], lien: "https://example.org/t" + i, rendu_le: il(11), reponse: null }, supprime_le: il(10 - k), restaure_le: null }); } });
+      await aller(page, "#/corbeille", 1500);
+      await page.waitForFunction(() => /Devoir ancien \(test\)/.test(document.body.innerText), null, { timeout: 8000 }).catch(() => {});
+      let L = await lignesCorbeille(page);
+      const ancien = L.find(x => /^Devoir ancien \(test\)/.test(x.titre)), gros = L.filter(x => /^Gros devoir \d \(test\)/.test(x.titre));
+      verifier(!!ancien && ancien.bouton && /supprimé il y a 20 jours/.test(ancien.texte), "corbeille très remplie : un devoir supprimé avant de grosses suppressions devrait encore être affiché et restaurable", ancien ? ancien.texte + " / bouton " + ancien.bouton : L.length + " lignes : " + L.map(x => x.titre).join(" | "));
+      verifier(gros.length === 3 && gros.every(x => /avec 400 éléments liés \(400 travaux rendus\)/.test(x.texte) && x.bouton), "corbeille très remplie : les trois gros devoirs devraient apparaître chacun en une ligne, avec leurs 400 travaux rendus", gros.map(x => x.texte).join(" || "));
+      verifier(L.length === 9 && !!ancien && L[L.length - 1] === ancien, "corbeille très remplie : 9 lignes attendues (5 d'exemple, 3 gros devoirs, le devoir ancien), le plus ancien en dernier", L.length + " lignes : " + L.map(x => x.titre).join(" | "));
+      if (ancien && ancien.bouton) { await page.click('[data-act="restaurer"][data-lot="' + ancien.lot + '"]');
+        await page.waitForFunction(() => /Restauré|Rien n'a été|impossible/.test((document.getElementById("toast") || {}).textContent || ""), null, { timeout: 8000 }).catch(() => {});
+        await page.waitForTimeout(600);
+        verifier(/Restauré \(1 élément\)/.test(await toastDit(page)) && await page.evaluate(() => window.__PP_BOUCHON.DB.devoirs.some(d => d.id === 300)), "corbeille très remplie : le devoir ancien devrait revenir (« Restauré (1 élément) »)", await toastDit(page));
+        L = await lignesCorbeille(page);
+        verifier(L.length === 8 && !L.some(x => /^Devoir ancien/.test(x.titre)), "corbeille très remplie : la ligne restaurée devrait quitter la liste, les autres rester", L.length + " lignes : " + L.map(x => x.titre).join(" | ")); }
       await ctx.close(); }
   } catch (e) { erreurs.push("le test s'est arrêté : " + (e && e.stack || e)); }
   await nav.close(); serveur.close();
