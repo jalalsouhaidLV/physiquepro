@@ -120,7 +120,9 @@ function carteRes(r, ctx = {}){
   /* X3 (9e évaluation) : un lien sans titre s'affiche « site » + « chemin », plus d'adresse coupée au milieu d'un mot */
   let vu = nom, vuSous = sous;
   if (/^https?:\/\//i.test(nom)) { try { const u = new URL(nom); vu = u.hostname.replace(/^www\./, ""); vuSous = (u.pathname + u.search).replace(/^\/$/, "") || "Lien"; } catch (_) {} }
-  return `<div class="rcard${copie ? " macopie" : ""}"><a class="rtxt" ${lien} ${tip2}><b>${esc(vu)}</b><small>${esc(vuSous)}${etat}</small></a>${dl}<a class="rthumb-l" ${lien} tabindex="-1" aria-hidden="true">${vignetteRes(r, fam)}</a></div>`;
+  /* 10/12/2026 : une carte dont la ligne du bas porte une explication (« ta copie à ton nom se prépare : touche ici pour l'ouvrir »)
+     la montre en entier : la ligne passe à la ligne et la carte grandit (classe « etatlong ») au lieu de couper la phrase par « … » */
+  return `<div class="rcard${copie ? " macopie" : etat ? " etatlong" : ""}"><a class="rtxt" ${lien} ${tip2}><b>${esc(vu)}</b><small>${esc(vuSous)}${etat}</small></a>${dl}<a class="rthumb-l" ${lien} tabindex="-1" aria-hidden="true">${vignetteRes(r, fam)}</a></div>`;
 }
 const carteYoutube = r => carteRes(r);
 function ressources(list, ctx = {}, cls = ""){

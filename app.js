@@ -604,7 +604,9 @@ function carteRes(r, ctx = {}){
   /* X3 (9e évaluation) : un lien sans titre s'affiche « site » + « chemin », plus d'adresse coupée au milieu d'un mot */
   let vu = nom, vuSous = sous;
   if (/^https?:\/\//i.test(nom)) { try { const u = new URL(nom); vu = u.hostname.replace(/^www\./, ""); vuSous = (u.pathname + u.search).replace(/^\/$/, "") || "Lien"; } catch (_) {} }
-  return `<div class="rcard${copie ? " macopie" : ""}"><a class="rtxt" ${lien} ${tip2}><b>${esc(vu)}</b><small>${esc(vuSous)}${etat}</small></a>${dl}<a class="rthumb-l" ${lien} tabindex="-1" aria-hidden="true">${vignetteRes(r, fam)}</a></div>`;
+  /* 10/12/2026 : une carte dont la ligne du bas porte une explication (« ta copie à ton nom se prépare : touche ici pour l'ouvrir »)
+     la montre en entier : la ligne passe à la ligne et la carte grandit (classe « etatlong ») au lieu de couper la phrase par « … » */
+  return `<div class="rcard${copie ? " macopie" : etat ? " etatlong" : ""}"><a class="rtxt" ${lien} ${tip2}><b>${esc(vu)}</b><small>${esc(vuSous)}${etat}</small></a>${dl}<a class="rthumb-l" ${lien} tabindex="-1" aria-hidden="true">${vignetteRes(r, fam)}</a></div>`;
 }
 const carteYoutube = r => carteRes(r);
 function ressources(list, ctx = {}, cls = ""){
@@ -4108,7 +4110,7 @@ async function ouvrirCoinPerso(){
   setTimeout(() => { ed.focus(); const s = window.getSelection(), r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); s.removeAllRanges(); s.addRange(r); cpGarderSel(); }, 30);
   document.querySelectorAll('.drawer [data-act="coinperso"]').forEach(x => x.setAttribute("aria-current", "page"));
 }
-function fermerCoinPerso(){ const ov = document.getElementById("coinPerso"); if (!ov) return; if (CP.t) sauverCoin(); ov.remove(); document.documentElement.classList.remove("cp-open"); CP.sel = null; document.querySelectorAll('.drawer [data-act="coinperso"]').forEach(x => x.removeAttribute("aria-current")); }
+function fermerCoinPerso(){ const ov = document.getElementById("coinPerso"); if (!ov) return; if (CP.t) sauverCoin(); ov.remove(); document.documentElement.classList.remove("cp-open"); ajusterPanneaux(); CP.sel = null; document.querySelectorAll('.drawer [data-act="coinperso"]').forEach(x => x.removeAttribute("aria-current")); }
 window.addEventListener("beforeunload", () => { if (CP.t) { try { localStorage.setItem("pp_coin_" + S.user.id, CP.html); } catch (_) {} sauverCoin(); } });
 
 /* ---------- Écran partagé : NumWorks, Pronote, ChatGPT, Claude, WhatsApp Web s'ouvrent à côté de la page ----------
@@ -4137,7 +4139,7 @@ function spAppliquer(){
   const g = spGeo(), w = Math.round(Math.min(Math.max(g.w, 300), window.innerWidth - 320));
   document.documentElement.style.setProperty("--side-w", w + "px");
   document.documentElement.classList.toggle("side-gauche", g.cote === "gauche"); document.documentElement.classList.toggle("side-droite", g.cote !== "gauche");
-  spEchelle();
+  ajusterPanneaux(); spEchelle();
 }
 /* site trop large pour le panneau (Pronote) : on l'affiche à sa largeur normale, réduit pour tenir dans le cadre */
 function spEchelle(){
@@ -4192,7 +4194,7 @@ function fermerCote(){
   clearInterval(SP.veille); SP.veille = null;
   if (SP.fen && !SP.fen.closed) { try { SP.fen.close(); } catch (_) {} } SP.fen = null;
   const p = document.getElementById("sidePanel"); if (p) p.remove(); SP.cle = null;
-  document.documentElement.classList.remove("side-open", "side-gauche", "side-droite");
+  document.documentElement.classList.remove("side-open", "side-gauche", "side-droite"); ajusterPanneaux();
   document.querySelectorAll("a.qside").forEach(a => a.classList.remove("on"));
 }
 window.addEventListener("resize", () => { if (document.getElementById("sidePanel")) { if (window.innerWidth <= 760) fermerCote(); else spAppliquer(); } });
@@ -4201,7 +4203,27 @@ document.addEventListener("click", e => { const a = e.target.closest && e.target
 
 /* Coin Perso ancré à droite, sur toute la hauteur : la page se resserre, rien n'est caché */
 const cpLargeur = () => { let w = 400; try { w = Number(localStorage.getItem("pp_cp_w")) || 400; } catch (_) {} return Math.round(Math.min(Math.max(w, 280), Math.max(300, window.innerWidth - 360))); };
-function appliquerLargeurCoin(){ document.documentElement.style.setProperty("--cp-w", cpLargeur() + "px"); }
+function appliquerLargeurCoin(){ document.documentElement.style.setProperty("--cp-w", cpLargeur() + "px"); ajusterPanneaux(); }
+/* 10/12/2026. Un panneau (Coin Perso, écran partagé) ne resserre la page que si elle garde au moins PAGE_MIN px de large.
+   Sinon (tablette tenue debout, téléphone couché, panneau très élargi, les deux panneaux ouverts ensemble) il se pose
+   par-dessus la page, comme le Coin Perso sur un téléphone : serrée dans une colonne trop étroite, la page gardait la mise
+   en page d'un grand écran (les règles de app.css suivent la largeur de l'écran, pas celle de la page) et ses textes
+   étaient coupés lettre par lettre, la barre du haut se chevauchait. Classes posées sur <html> : side-serre et cp-serre
+   (ce sont elles, et non plus side-open et cp-open, qui resserrent la page et allègent la barre du haut dans app.css).
+   --bas-pris : hauteur de la barre de navigation du bas quand elle est affichée (téléphone, tablette tactile) ;
+   les deux panneaux s'arrêtent au-dessus d'elle au lieu de cacher la moitié de ses boutons. */
+const PAGE_MIN = 560;
+function ajusterPanneaux(){
+  /* la barre du bas n'existe pas sur toutes les pages : on recompte après chaque dessin de page tant qu'un panneau est ouvert */
+  if (!ajusterPanneaux.suivi) { ajusterPanneaux.suivi = true; APRES_RENDU.push(() => { if (document.getElementById("coinPerso") || document.getElementById("sidePanel")) ajusterPanneaux(); }); }
+  const de = document.documentElement, W = window.innerWidth;
+  const sp = document.getElementById("sidePanel") ? Math.round(Math.min(Math.max(spGeo().w, 300), W - 320)) : 0;
+  const cp = document.getElementById("coinPerso") && W > 600 ? cpLargeur() : 0;
+  const spSerre = sp > 0 && W - sp >= PAGE_MIN, cpSerre = cp > 0 && (!sp || spSerre) && W - sp - cp >= PAGE_MIN;
+  de.classList.toggle("side-serre", spSerre); de.classList.toggle("cp-serre", cpSerre);
+  const nb = document.querySelector(".navbas"), cs = nb && getComputedStyle(nb);
+  de.style.setProperty("--bas-pris", (cs && cs.display !== "none" && cs.position === "fixed" ? Math.round(nb.getBoundingClientRect().height) : 0) + "px");
+}
 function dockerCoin(ov){
   appliquerLargeurCoin(); document.documentElement.classList.add("cp-open");
   if (window.innerWidth > 600 && S.drawer && window.innerWidth - cpLargeur() - (document.getElementById("sidePanel") ? spGeo().w : 0) < 1000) { S.drawer = false; render(); }
@@ -4331,7 +4353,7 @@ function ouvrirRecherche(){
   const box = document.createElement("div"); box.id = "rechBox";
   box.innerHTML = `<div class="rechvoile"></div><div class="rech" role="dialog" aria-modal="true" aria-label="Recherche">
     <div class="rechin">${icon("search")}<input type="search" placeholder="Rechercher un cours, un devoir${S.prof ? ", un élève" : ""}, une page, une application…" aria-label="Rechercher" autocomplete="off" spellcheck="false"><kbd>Échap</kbd></div>
-    <div class="rechres" role="listbox"></div>
+    <div class="rechres" role="listbox" aria-label="Résultats"></div>
     <div class="rechpied"><span><kbd>↑</kbd><kbd>↓</kbd> naviguer</span><span><kbd>Entrée</kbd> ouvrir</span><span><kbd>Ctrl</kbd><kbd>K</kbd> partout sur le site</span></div></div>`;
   document.body.appendChild(box);
   const inp = box.querySelector("input"), zone = box.querySelector(".rechres");
@@ -4457,7 +4479,8 @@ function appliquerA11y(){ const a = a11y(), de = document.documentElement;
 /* Lot C (audit sur 20) : ces polices sont maintenant rangées dans le dépôt (dossier polices/, déclarées en tête de app.css) : le navigateur ne les télécharge que si elles servent, sans appel à Google */
 function policeA11y(){}
 appliquerA11y();
-function panneauA11y(){
+/* k, v, haut : la fenêtre vient d'être redessinée après un réglage (voir maj) : on reste sur la même commande et au même endroit */
+function panneauA11y(k, v, haut){
   if (document.getElementById("a11yBox")) return; const a = a11y();
   const box = document.createElement("div"); box.id = "a11yBox";
   box.innerHTML = `<div class="rechvoile"></div><div class="a11y" role="dialog" aria-modal="true" aria-labelledby="a11yT"><div class="a11ytete"><h2 id="a11yT">${icon("access")} Accessibilité</h2><button class="ib" data-a11y="fermer" aria-label="Fermer">${icon("x")}</button></div>
@@ -4467,12 +4490,17 @@ function panneauA11y(){
     <label class="a11ycheck"><input type="checkbox" data-a11y="calme" ${a.calme ? "checked" : ""}><span><b>Réduire les animations</b><small>Aucun mouvement ni effet de transition.</small></span></label>
     <p class="muted" style="margin:0;font-size:.8rem">Ces réglages sont gardés sur cet appareil.</p></div>`;
   document.body.appendChild(box);
-  const maj = (k, v) => { const x = a11y(); x[k] = v; try { localStorage.setItem("pp_a11y", JSON.stringify(x)); } catch (_) {} appliquerA11y(); box.remove(); panneauA11y(); };
+  const maj = (k, v) => { const x = a11y(); x[k] = v; try { localStorage.setItem("pp_a11y", JSON.stringify(x)); } catch (_) {} appliquerA11y();
+    /* 10/12/2026 : sur un écran peu haut (téléphone couché) la fenêtre défile ; redessinée, elle ne remonte plus en haut */
+    const h = box.querySelector(".a11y").scrollTop; box.remove(); panneauA11y(k, v, h); };
   box.addEventListener("click", e => { const b = e.target.closest("[data-a11y]"); if (e.target.classList.contains("rechvoile") || (b && b.dataset.a11y === "fermer")) { box.remove(); return; }
     if (b && b.tagName === "BUTTON") maj(b.dataset.a11y, b.dataset.a11y === "taille" ? Number(b.dataset.v) : b.dataset.v); });
   box.addEventListener("change", e => { const b = e.target.closest("[data-a11y]"); if (b) maj(b.dataset.a11y, b.checked); });
   box.addEventListener("keydown", e => { if (e.key === "Escape") box.remove(); });
-  setTimeout(() => { const f = box.querySelector(".thbtn.on"); if (f) f.focus(); }, 30);
+  const memePlace = () => { if (haut) box.querySelector(".a11y").scrollTop = haut; };
+  memePlace();
+  setTimeout(() => { const f = (typeof k === "string" && box.querySelector(k === "taille" || k === "police" ? `[data-a11y="${k}"][data-v="${v}"]` : `[data-a11y="${k}"]`)) || box.querySelector(".thbtn.on");
+    if (f) f.focus({ preventScroll: typeof k === "string" }); memePlace(); }, 30);
 }
 document.addEventListener("click", e => { const a = e.target.closest && e.target.closest('[data-act="accessib"]'); if (!a) return; e.preventDefault(); e.stopPropagation(); fermerMenus(); render(); panneauA11y(); }, true);
 
@@ -7391,7 +7419,14 @@ const ETAPES_VISITE = [
   { sel: '.topbar .avatar[data-act="me"]', t: "Ton compte", x: "Ici, ton nom. Vérifie toujours que c'est bien toi avant de rendre un travail." }
 ];
 const VIS = { i: 0, on: false };
-function lancerVisite(){ VIS.i = 0; VIS.on = true; fermerMenus(); if (typeof ajouterCouche === "function") ajouterCouche(); if (route().v !== "accueil") { go("/"); setTimeout(etapeVisite, 600); } else etapeVisite(); }
+/* 10/12/2026 : lancée depuis une autre page (« Revoir la visite guidée » dans Mon profil ou « Mon téléphone est-il prêt ? »),
+   la visite ne s'affichait jamais. Aller à l'accueil change l'adresse, ce qui est aussi un événement « Retour » pour le
+   navigateur, et Retour pendant la visite la ferme (lot N). La visite ne commence donc qu'une fois arrivé sur l'accueil. */
+function lancerVisite(){
+  VIS.i = 0; fermerMenus();
+  const partir = () => { if (route().v !== "accueil") return; VIS.on = true; if (typeof ajouterCouche === "function") ajouterCouche(); etapeVisite(); };
+  if (route().v !== "accueil") { VIS.on = false; go("/"); setTimeout(partir, 600); } else partir();
+}
 function finirVisite(){ VIS.on = false; ecrireLS(cleTel("visite"), 1); document.getElementById("ppVisite")?.remove(); }
 function etapeVisite(){
   if (!VIS.on) return;

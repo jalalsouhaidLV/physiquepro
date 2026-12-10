@@ -155,7 +155,7 @@ async function ouvrirCoinPerso(){
   setTimeout(() => { ed.focus(); const s = window.getSelection(), r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); s.removeAllRanges(); s.addRange(r); cpGarderSel(); }, 30);
   document.querySelectorAll('.drawer [data-act="coinperso"]').forEach(x => x.setAttribute("aria-current", "page"));
 }
-function fermerCoinPerso(){ const ov = document.getElementById("coinPerso"); if (!ov) return; if (CP.t) sauverCoin(); ov.remove(); document.documentElement.classList.remove("cp-open"); CP.sel = null; document.querySelectorAll('.drawer [data-act="coinperso"]').forEach(x => x.removeAttribute("aria-current")); }
+function fermerCoinPerso(){ const ov = document.getElementById("coinPerso"); if (!ov) return; if (CP.t) sauverCoin(); ov.remove(); document.documentElement.classList.remove("cp-open"); ajusterPanneaux(); CP.sel = null; document.querySelectorAll('.drawer [data-act="coinperso"]').forEach(x => x.removeAttribute("aria-current")); }
 window.addEventListener("beforeunload", () => { if (CP.t) { try { localStorage.setItem("pp_coin_" + S.user.id, CP.html); } catch (_) {} sauverCoin(); } });
 
 /* ---------- Écran partagé : NumWorks, Pronote, ChatGPT, Claude, WhatsApp Web s'ouvrent à côté de la page ----------
@@ -184,7 +184,7 @@ function spAppliquer(){
   const g = spGeo(), w = Math.round(Math.min(Math.max(g.w, 300), window.innerWidth - 320));
   document.documentElement.style.setProperty("--side-w", w + "px");
   document.documentElement.classList.toggle("side-gauche", g.cote === "gauche"); document.documentElement.classList.toggle("side-droite", g.cote !== "gauche");
-  spEchelle();
+  ajusterPanneaux(); spEchelle();
 }
 /* site trop large pour le panneau (Pronote) : on l'affiche à sa largeur normale, réduit pour tenir dans le cadre */
 function spEchelle(){
@@ -239,7 +239,7 @@ function fermerCote(){
   clearInterval(SP.veille); SP.veille = null;
   if (SP.fen && !SP.fen.closed) { try { SP.fen.close(); } catch (_) {} } SP.fen = null;
   const p = document.getElementById("sidePanel"); if (p) p.remove(); SP.cle = null;
-  document.documentElement.classList.remove("side-open", "side-gauche", "side-droite");
+  document.documentElement.classList.remove("side-open", "side-gauche", "side-droite"); ajusterPanneaux();
   document.querySelectorAll("a.qside").forEach(a => a.classList.remove("on"));
 }
 window.addEventListener("resize", () => { if (document.getElementById("sidePanel")) { if (window.innerWidth <= 760) fermerCote(); else spAppliquer(); } });
@@ -248,7 +248,27 @@ document.addEventListener("click", e => { const a = e.target.closest && e.target
 
 /* Coin Perso ancré à droite, sur toute la hauteur : la page se resserre, rien n'est caché */
 const cpLargeur = () => { let w = 400; try { w = Number(localStorage.getItem("pp_cp_w")) || 400; } catch (_) {} return Math.round(Math.min(Math.max(w, 280), Math.max(300, window.innerWidth - 360))); };
-function appliquerLargeurCoin(){ document.documentElement.style.setProperty("--cp-w", cpLargeur() + "px"); }
+function appliquerLargeurCoin(){ document.documentElement.style.setProperty("--cp-w", cpLargeur() + "px"); ajusterPanneaux(); }
+/* 10/12/2026. Un panneau (Coin Perso, écran partagé) ne resserre la page que si elle garde au moins PAGE_MIN px de large.
+   Sinon (tablette tenue debout, téléphone couché, panneau très élargi, les deux panneaux ouverts ensemble) il se pose
+   par-dessus la page, comme le Coin Perso sur un téléphone : serrée dans une colonne trop étroite, la page gardait la mise
+   en page d'un grand écran (les règles de app.css suivent la largeur de l'écran, pas celle de la page) et ses textes
+   étaient coupés lettre par lettre, la barre du haut se chevauchait. Classes posées sur <html> : side-serre et cp-serre
+   (ce sont elles, et non plus side-open et cp-open, qui resserrent la page et allègent la barre du haut dans app.css).
+   --bas-pris : hauteur de la barre de navigation du bas quand elle est affichée (téléphone, tablette tactile) ;
+   les deux panneaux s'arrêtent au-dessus d'elle au lieu de cacher la moitié de ses boutons. */
+const PAGE_MIN = 560;
+function ajusterPanneaux(){
+  /* la barre du bas n'existe pas sur toutes les pages : on recompte après chaque dessin de page tant qu'un panneau est ouvert */
+  if (!ajusterPanneaux.suivi) { ajusterPanneaux.suivi = true; APRES_RENDU.push(() => { if (document.getElementById("coinPerso") || document.getElementById("sidePanel")) ajusterPanneaux(); }); }
+  const de = document.documentElement, W = window.innerWidth;
+  const sp = document.getElementById("sidePanel") ? Math.round(Math.min(Math.max(spGeo().w, 300), W - 320)) : 0;
+  const cp = document.getElementById("coinPerso") && W > 600 ? cpLargeur() : 0;
+  const spSerre = sp > 0 && W - sp >= PAGE_MIN, cpSerre = cp > 0 && (!sp || spSerre) && W - sp - cp >= PAGE_MIN;
+  de.classList.toggle("side-serre", spSerre); de.classList.toggle("cp-serre", cpSerre);
+  const nb = document.querySelector(".navbas"), cs = nb && getComputedStyle(nb);
+  de.style.setProperty("--bas-pris", (cs && cs.display !== "none" && cs.position === "fixed" ? Math.round(nb.getBoundingClientRect().height) : 0) + "px");
+}
 function dockerCoin(ov){
   appliquerLargeurCoin(); document.documentElement.classList.add("cp-open");
   if (window.innerWidth > 600 && S.drawer && window.innerWidth - cpLargeur() - (document.getElementById("sidePanel") ? spGeo().w : 0) < 1000) { S.drawer = false; render(); }

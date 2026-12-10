@@ -9,11 +9,12 @@
    quelle famille (chiffre seul d'une pastille, exemple en gris d'un champ
    vide, texte tapé dans un champ, dégradé clair ou foncé, photo, quadrillage
    léger, texte adouci, grand texte, bouton éteint, texte pour lecteur
-   d'écran, fond dessiné par ::before, image posée derrière le texte…).
+   d'écran, fond dessiné par ::before, image posée derrière le texte, texte
+   écrit par la feuille de style elle-même…).
    Lancer depuis la racine du dépôt (quelques secondes) :
      NODE_PATH=$(npm root -g) node sources/tests/essai-contraste.js
    (un autre fichier à essayer peut être donné en argument).
-   Doit finir par « BILAN : 28 cas justes, 0 faux, sur 28 ».
+   Doit finir par « BILAN : 33 cas justes, 0 faux, sur 33 ».
    À relancer chaque fois que la mesure 9 change ; un nouveau cas de figure
    se décrit par une ligne de plus dans CAS.
    ===================================================================== */
@@ -53,11 +54,22 @@ const CAS = [
   ["c25", `<div style="background:#B3500C;padding:8px"><small id="c25" style="color:#fff;opacity:.85;font-size:13px">Petit texte adouci sur l'ocre</small></div>`, "contraste mesuré"],
   ["c26", `<textarea id="c26" placeholder="Écris ici" style="background:#F0F4F9;border:1px solid #ccc"></textarea>`, "contraste mesuré (exemple en gris)"],
   ["c27", `<textarea id="c27" style="background:#F0F4F9;border:1px solid #ccc;color:#0B1F28">Texte tapé</textarea>`, null],
+  /* textes écrits par la feuille de style (::before, ::after) : mesurés depuis le 10/12/2026 au soir */
+  ["c28", `<div id="c28" class="psfaible" style="background:#fff;padding:8px;min-height:20px"></div>`, "contraste mesuré (texte de la feuille de style)"],
+  ["c29", `<div id="c29" class="psbon" style="background:#fff;padding:8px;min-height:20px"></div>`, null],
+  ["c30", `<div id="c30" class="psattr" data-ph="Ajoute les consignes pour les élèves" style="background:#FFF59D;padding:8px;min-height:20px"></div>`, "contraste mesuré (texte de la feuille de style)"],
+  ["c31", `<span id="c31" class="psicone" style="background:#fff;color:#0B1F28">Fait</span>`, null],
+  ["c32", `<div id="c32" class="psadouci" style="background:#fff;padding:8px;min-height:20px"></div>`, "contraste mesuré (texte de la feuille de style)"],
 ];
 const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
   body{margin:0;padding:12px;background:#fff;color:#0B1F28;font:16px/1.4 sans-serif} body>*{margin:6px 0}
   .ph::placeholder{color:#8FA8B2;opacity:1}
   .fondavant::before{content:"";position:absolute;left:0;top:0;width:100%;height:100%;background:#333}
+  .psfaible::before{content:"Écris ici ta réponse";color:#bbb}
+  .psbon::before{content:"Écris ici ta réponse";color:#555}
+  .psattr::before{content:attr(data-ph);color:#CDBE55}
+  .psicone::before{content:"✓ ";color:#ddd}
+  .psadouci::after{content:"glisse vers la droite";color:#000;opacity:.4}
 </style></head><body>${CAS.map(c => "<div>" + c[1] + "</div>").join("\n")}</body></html>`;
 (async () => {
   const nav = await chromium.launch(), page = await nav.newPage({ viewport: { width: 900, height: 2400 } });

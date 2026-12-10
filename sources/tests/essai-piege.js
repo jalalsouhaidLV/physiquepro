@@ -5,13 +5,18 @@
    Le contrôle complet (audit-complet.js) ouvre ce qui est replié dans les
    pages (blocs repliables, autres onglets, lignes à déplier, texte d'une
    annonce, fenêtre « Écrire dans ta copie », travail d'un élève côté
-   professeur) et repeint chaque page dans les cinq couleurs de cours.
+   professeur), repeint chaque page dans les cinq couleurs de cours et,
+   depuis le 10/12/2026 au soir, ouvre chaque fenêtre qu'un bouton ouvre
+   (fenêtres ordinaires, Coin Perso et ses palettes, écran partagé,
+   recherche, accessibilité, laboratoires, visite guidée étape par étape,
+   image agrandie, simulation en plein écran).
    Ce script prouve qu'il le fait vraiment : il glisse un défaut connu, un
    « piège », dans chacun de ces contenus, puis lance le VRAI contrôle, sans
    le modifier. Chaque contenu que le contrôle dit avoir ouvert doit rendre
    son piège : sinon il l'a ouvert sans le mesurer.
    - Piège de texte : le mot « undefined », que la mesure signale comme
-     « valeur brute », posé dans chaque contenu replié.
+     « valeur brute », posé dans chaque contenu replié et au bout de chaque
+     fenêtre (les racines de fenêtre sont lues dans le contrôle : FENETRES).
    - Piège de couleur : un texte écrit dans la couleur du cours sur un fond
      de la même couleur (contraste 1), posé dans le premier bloc coloré
      affiché de la page. Chacune des cinq couleurs de cours doit le
@@ -20,17 +25,20 @@
    ordinateur d'élève, ordinateur de professeur ; la durée est écrite à la fin) :
      NODE_PATH=$(npm root -g) node sources/tests/essai-piege.js
    PP_AUDIT_PAGES='^/devoir' ne rejoue que certaines pages (preuve partielle).
-   Code de sortie 1 si un contenu ouvert n'a pas rendu son piège, ou si une
-   sorte de contenu replié n'a été ouverte sur aucun des trois écrans.
+   Code de sortie 1 si un contenu ouvert n'a pas rendu son piège, si une
+   sorte de contenu replié n'a été ouverte sur aucun des trois écrans, ou si
+   moins de 56 sortes de fenêtres ont été ouvertes (59 le 10/12/2026).
    À relancer chaque fois que le contrôle complet apprend à ouvrir autre chose
    (ajouter alors son piège dans « poser », plus bas).
    ===================================================================== */
 const path = require("path"), fs = require("fs");
 const AUDIT = path.join(__dirname, "audit-complet.js");
-const fils = /^--groupe=([a-d])$/.exec(process.argv[2] || "");
+const fils = /^--ecran=([\w-]+)$/.exec(process.argv[2] || "");
+/* les racines des fenêtres que le contrôle sait reconnaître : lues dans le contrôle lui-même */
+const RACINES = Object.keys(JSON.parse(/const FENETRES = (\{[\s\S]*?\});/.exec(fs.readFileSync(AUDIT, "utf8"))[1])).join(", ");
 
 /* ----- le piège : ce script est exécuté dans chaque page, avant le site ----- */
-const PIEGE = () => {
+const PIEGE = RACINES => {
   const COURS = /^var\(--(pc|snt|si|tech|pix)\)$/, BANNIERE = /^var\(--b-(pc|snt|si|tech|pix)\)$/;
   const affiche = x => x.getBoundingClientRect().width > 0 && (!x.checkVisibility || x.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
   const poser = () => {
@@ -42,6 +50,8 @@ const PIEGE = () => {
     document.querySelectorAll("#app .suividetail").forEach(d => mk(d, "ligne suivi"));
     document.querySelectorAll("#app .post.composer").forEach(d => mk(d, "annonce"));
     document.querySelectorAll(".modal").forEach(d => { if (d.querySelector(".wordaide")) mk(d, "fenêtre copie Word"); });
+    /* fenêtres ouvertes par un bouton : un piège au bout de chacune (la fenêtre « Écrire dans ta copie » garde le sien, posé juste au-dessus) */
+    document.querySelectorAll(RACINES).forEach(d => mk(d, "fenêtre"));
     /* autre onglet, travail d'un élève : la page entière est mesurée dans cet état ; le piège est posé au bout de la page tant
        que l'état dure, et retiré quand la page revient à son état de départ */
     let S = null; try { S = window.__ppTest.etat(); } catch (_) {}
@@ -68,29 +78,30 @@ if (fils) {
   const pw = require("playwright");
   const lancer = pw.chromium.launch.bind(pw.chromium);
   pw.chromium.launch = async (...a) => { const nav = await lancer(...a), nc = nav.newContext.bind(nav);
-    nav.newContext = async o => { const ctx = await nc(o); await ctx.addInitScript(PIEGE); return ctx; }; return nav; };
-  process.argv = [process.argv[0], AUDIT, fils[1]];
+    nav.newContext = async o => { const ctx = await nc(o); await ctx.addInitScript(PIEGE, RACINES); return ctx; }; return nav; };
+  process.argv = [process.argv[0], AUDIT, "@" + fils[1]];
   require(AUDIT);
 } else {
   const DEBUT = Date.now();
-  const ECRANS = [["b", "iphone-13"], ["c", "eleve-1280"], ["d", "prof-1280"]];
+  const ECRANS = ["iphone-13", "eleve-1280", "prof-1280"];
   const { execFile } = require("child_process");
-  const un = ([g, ecran]) => new Promise(ok => execFile(process.execPath, [__filename, "--groupe=" + g], { maxBuffer: 1 << 28, env: { ...process.env, PP_AUDIT_ECRANS: "^" + ecran + "$" } },
+  const un = ecran => new Promise(ok => execFile(process.execPath, [__filename, "--ecran=" + ecran], { maxBuffer: 1 << 28, env: process.env },
     (e, out) => { try { ok(JSON.parse(out.slice(out.indexOf("[")))); } catch (_) { console.error("écran " + ecran + " : échec", e || ""); ok(null); } }));
   /* les sortes de contenu replié que le contrôle doit ouvrir : lues dans le contrôle lui-même */
   const ATTENDUS = JSON.parse(/const REPLIES_ATTENDUS = (\[[\s\S]*?\]);/.exec(fs.readFileSync(AUDIT, "utf8"))[1]);
-  const sorte = el => el.replace(/^(élève|ligne travaux) .*/, "$1");
+  const sorte = el => el.replace(/^(élève|ligne travaux) .*/, "$1").replace(/^fenêtre (?!copie Word$).*/, "fenêtre");
+  const fenetres = new Set();                                                           /* les noms des fenêtres ouvertes, tous écrans confondus */
   Promise.all(ECRANS.map(un)).then(ls => {
     let faux = 0; const ouvertes = new Set();
     ls.forEach((l, i) => {
-      const ecran = ECRANS[i][1];
+      const ecran = ECRANS[i];
       if (!l) { faux++; console.log("== écran " + ecran + " : le contrôle n'a pas rendu de résultat"); return; }
       const texte = l.filter(r => r.f === "valeur brute" && /piège undefined/.test(r.t));
-      const nomPiege = r => (/piège undefined (details\.[\w?-]+|onglet \w+|ligne \w+|fenêtre copie Word|annonce|élève)/.exec(r.t) || [])[1] || "?";
+      const nomPiege = r => (/piège undefined (details\.[\w?-]+|onglet \w+|ligne \w+|fenêtre copie Word|fenêtre|annonce|élève)/.exec(r.t) || [])[1] || "?";
       const ouverts = l.filter(r => r.f === "(ouvert)" && !/^couleur de cours /.test(r.el));
       /* un contenu ouvert a rendu son piège si la même page, dans le même état, signale le piège de sa sorte */
       const rendu = o => texte.some(r => r.page === o.page && r.etat === o.etat && nomPiege(r) === sorte(o.el));
-      const k = {}; ouverts.forEach(o => { const n = sorte(o.el); ouvertes.add(n); k[n] = k[n] || [0, 0]; k[n][0]++; if (rendu(o)) k[n][1]++; });
+      const k = {}; ouverts.forEach(o => { const n = sorte(o.el); ouvertes.add(n); k[n] = k[n] || [0, 0]; k[n][0]++; if (rendu(o)) k[n][1]++; if (n === "fenêtre") fenetres.add(o.el.slice(8).replace(/ > .*| étape$/, "")); });
       const manque = ouverts.filter(o => !rendu(o)); faux += manque.length;
       console.log("== écran " + ecran + " : " + ouverts.length + " contenus ouverts, " + (ouverts.length - manque.length) + " pièges rendus");
       Object.keys(k).sort().forEach(n => console.log("   " + n.padEnd(22) + " ouvert ×" + String(k[n][0]).padEnd(4) + " piège rendu ×" + k[n][1]));
@@ -113,7 +124,10 @@ if (fils) {
     });
     const jamais = process.env.PP_AUDIT_PAGES ? [] : ATTENDUS.filter(n => !ouvertes.has(n));
     jamais.forEach(n => console.log("XX sorte de contenu replié ouverte sur aucun des trois écrans : " + n)); faux += jamais.length;
-    console.log("\nDurée : " + Math.round((Date.now() - DEBUT) / 60000) + " min.");
+    console.log("\nFenêtres ouvertes sur ces trois écrans : " + fenetres.size + " sortes (" + [...fenetres].sort().join(", ") + ").");
+    /* 59 sortes le 10/12/2026 : en dessous de 56, le contrôle a cessé d'ouvrir des fenêtres qu'il ouvrait (relever ce plancher quand il en ouvre de nouvelles) */
+    if (!process.env.PP_AUDIT_PAGES && fenetres.size < 56) { faux++; console.log("XX moins de 56 sortes de fenêtres ouvertes : le contrôle n'ouvre plus tout ce qu'il ouvrait"); }
+    console.log("Durée : " + Math.round((Date.now() - DEBUT) / 60000) + " min.");
     console.log("BILAN : " + (faux ? faux + " défaut(s) de preuve : le contrôle ne mesure pas tout ce qu'il ouvre." : "chaque contenu ouvert a rendu son piège" + (process.env.PP_AUDIT_PAGES ? " (preuve partielle : pages « " + process.env.PP_AUDIT_PAGES + " » seulement)." : ", et les " + ATTENDUS.length + " sortes de contenu replié ont été ouvertes.")));
     process.exit(faux ? 1 : 0);
   });

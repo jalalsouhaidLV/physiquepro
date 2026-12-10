@@ -1095,7 +1095,7 @@ select[data-urgf]{max-width:100%;padding:8px 10px;border-radius:8px;border:1px s
 .drawer a.it[href="#/urgences"] .i{color:var(--bad)}
 /* ---- Coin Perso : bloc-notes jaune, déplaçable et redimensionnable ---- */
 #coinPerso{position:fixed;z-index:60;top:84px;left:max(16px,calc(var(--drawer-w,280px) + 24px));width:min(660px,calc(100vw - 32px));height:min(660px,calc(100vh - 100px));min-width:300px;min-height:240px;
-  background:#fff59d;color:#3b3200;border-radius:6px 6px 6px 28px;box-shadow:0 14px 40px rgba(60,50,0,.35),inset 0 -6px 0 rgba(0,0,0,.04);display:flex;flex-direction:column;overflow:hidden;resize:both;animation:cpin .18s ease-out;transform-origin:top left}
+  background:#fff59d;color:#3b3200;color-scheme:light;border-radius:6px 6px 6px 28px;box-shadow:0 14px 40px rgba(60,50,0,.35),inset 0 -6px 0 rgba(0,0,0,.04);display:flex;flex-direction:column;overflow:hidden;resize:both;animation:cpin .18s ease-out;transform-origin:top left}
 #coinPerso.drag{opacity:.92;box-shadow:0 22px 50px rgba(60,50,0,.45);user-select:none}
 #coinPerso .cphead{display:flex;align-items:center;gap:8px;padding:10px 10px 8px 14px;background:#fde962;border-bottom:1px solid #e6d040;cursor:move;touch-action:none;user-select:none}
 #coinPerso .cphead b{font-size:1rem}
@@ -1121,9 +1121,10 @@ select[data-urgf]{max-width:100%;padding:8px 10px;border-radius:8px;border:1px s
 #coinPerso .cpcol.aucune{background:linear-gradient(135deg,#fff 45%,#c5221f 45%,#c5221f 55%,#fff 55%)}
 #coinPerso .cplienbox{display:flex;gap:6px;align-items:center;padding:6px 8px;background:#fff9c4;border-bottom:1px solid #eadb6a}
 #coinPerso .cplienbox[hidden]{display:none}
-#coinPerso .cplienbox input{flex:1;min-width:0;height:30px;border:1px solid #e0cf5a;border-radius:6px;padding:0 8px;font:14px var(--body)}
+#coinPerso .cplienbox input{flex:1;min-width:0;height:30px;border:1px solid #e0cf5a;border-radius:6px;padding:0 8px;font:14px var(--body);background:#fffde7;color:#3b3200}
+#coinPerso .cplienbox input::placeholder{color:#6b5d00}
 #coinPerso .cptxt{flex:1;overflow:auto;outline:0;background:transparent;color:inherit;padding:14px 18px;font:400 15px/1.55 var(--body);word-wrap:break-word;cursor:text}
-#coinPerso .cptxt.vide::before{content:attr(data-ph);color:#8a7a1a;pointer-events:none;display:block;position:absolute;max-width:calc(100% - 60px)}
+#coinPerso .cptxt.vide::before{content:attr(data-ph);color:#6b5d00;pointer-events:none;display:block;position:absolute;max-width:calc(100% - 60px)}
 #coinPerso .cptxt ul,#coinPerso .cptxt ol{margin:.3em 0;padding-left:1.6em}
 #coinPerso .cptxt a{color:#174ea6;text-decoration:underline}
 #coinPerso .cptxt p,#coinPerso .cptxt div{margin:0}
@@ -1134,7 +1135,8 @@ select[data-urgf]{max-width:100%;padding:8px 10px;border-radius:8px;border:1px s
 .drawer a.coinit .i{color:#c9a400}
 @keyframes cpin{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}
 @media (max-width:1100px){#coinPerso{left:16px}}
-@media (max-width:600px){#coinPerso{left:8px!important;right:8px;top:70px!important;width:auto!important;height:min(78vh,620px)!important;resize:none;min-width:0}#coinPerso .cphead{cursor:default}#coinPerso .cpdrag{display:none}#coinPerso .cppol{width:112px}}
+/* 10/12/2026 : sur un petit téléphone (568 px de haut), le Coin Perso recouvrait 8 px de la barre du bas ; sa hauteur s'arrête maintenant 8 px au-dessus d'elle (--bas-pris : hauteur de la barre, mesurée par ajusterPanneaux) */
+@media (max-width:600px){#coinPerso{left:8px!important;right:8px;top:70px!important;width:auto!important;height:min(78vh,620px,calc(100vh - 78px - var(--bas-pris,0px)))!important;height:min(78dvh,620px,calc(100dvh - 78px - var(--bas-pris,0px)))!important;resize:none;min-width:0}#coinPerso .cphead{cursor:default}#coinPerso .cpdrag{display:none}#coinPerso .cppol{width:112px}}
 @media (max-width:600px){.quick a.qordi{display:none}}
 /* compteur « À corriger » dans l'onglet du cours */
 .tabs .tcount{display:inline-block;min-width:20px;padding:0 6px;margin-left:4px;border-radius:10px;background:#d93025;color:#fff;font-size:.72rem;font-weight:700;line-height:18px;text-align:center;vertical-align:1px}
@@ -1157,14 +1159,15 @@ select[data-urgf]{max-width:100%;padding:8px 10px;border-radius:8px;border:1px s
 @media (max-width:760px){.quick .qi,.quick .qi:has(.qlogo),.quick a.main .qi,.quick a.main .qi:has(.qlogo){width:44px;min-width:44px;height:30px;padding:3px}.quick .qlogo,.quick a.main .qlogo{height:22px;width:36px}}
 @media (max-width:400px){.quick .qi,.quick .qi:has(.qlogo),.quick a.main .qi,.quick a.main .qi:has(.qlogo){width:38px;min-width:38px;height:28px;padding:2px}.quick .qlogo,.quick a.main .qlogo{height:20px;width:32px}}
 .urgchoix{display:grid;gap:8px;margin:4px 0}
-.urgchoix .btn{justify-content:flex-start;text-align:left;border-left:4px solid var(--c);white-space:normal;height:auto;min-height:40px;padding:8px 14px}
+.urgchoix .btn{justify-content:flex-start;text-align:left;border-left:4px solid var(--c);white-space:normal;height:auto;min-height:44px;padding:8px 14px}
 
 /* ---- Écran partagé : la page d'un côté, le panneau (calculatrice, Pronote, IA, WhatsApp) de l'autre ---- */
 :root{--side-w:460px}
-html.side-open.side-droite body{margin-right:var(--side-w)}
-html.side-open.side-gauche body{margin-left:var(--side-w)}
+/* side-serre, cp-serre (10/12/2026) : posées par ajusterPanneaux (20-coinperso.js) quand la page garde assez de place pour être resserrée ; sinon le panneau se pose par-dessus la page */
+html.side-serre.side-droite body{margin-right:var(--side-w)}
+html.side-serre.side-gauche body{margin-left:var(--side-w)}
 html.side-drag,html.side-drag *{cursor:col-resize!important;user-select:none}
-#sidePanel{position:fixed;z-index:70;top:0;bottom:0;width:var(--side-w);display:flex;flex-direction:column;background:var(--surface);box-shadow:0 0 24px rgba(0,0,0,.12)}
+#sidePanel{position:fixed;z-index:70;top:0;bottom:var(--bas-pris,0px);width:var(--side-w);display:flex;flex-direction:column;background:var(--surface);box-shadow:0 0 24px rgba(0,0,0,.12)}
 html.side-droite #sidePanel{right:0;border-left:1px solid var(--line)}
 html.side-gauche #sidePanel{left:0;border-right:1px solid var(--line)}
 #sidePanel .sidegrip{position:absolute;top:0;bottom:0;width:12px;z-index:2;cursor:col-resize;touch-action:none}
@@ -1181,20 +1184,20 @@ html.side-gauche #sidePanel .sidegrip{right:-6px}
 #sidePanel .sidefen b{color:var(--ink);font-size:1.05rem}
 #sidePanel .sidefen p{margin:0;font-size:.9rem;max-width:340px}
 .quick a.qside.on .qi{box-shadow:0 0 0 3px #FFB531}
-html.side-open .toplogo{display:none}
-html.side-open .quick .ql{display:none}
-html.side-open .quick a{min-width:0;padding:4px 3px}
-html.side-open .quick .qi,html.side-open .quick .qi:has(.qlogo){width:46px;min-width:46px;height:30px;padding:3px}
-html.side-open .quick .qlogo{height:22px;width:38px}
+html.side-serre .toplogo{display:none}
+html.side-serre .quick .ql{display:none}
+html.side-serre .quick a{min-width:0;padding:4px 3px}
+html.side-serre .quick .qi,html.side-serre .quick .qi:has(.qlogo){width:46px;min-width:46px;height:30px;padding:3px}
+html.side-serre .quick .qlogo{height:22px;width:38px}
 #coinPerso .cpbar{gap:1px}
 #coinPerso .cpbtn{width:30px}
 #coinPerso .cppol{width:128px}
-html.side-open .crumbs .sep,html.side-open .crumbs .cur{display:none}
-html.side-open .topbar .crumbs{flex:0 0 auto}
-html.side-open .quick{scrollbar-width:thin;padding-bottom:2px}
-html.side-open .quick::-webkit-scrollbar{display:block;height:4px}
-html.side-open .quick .qi,html.side-open .quick .qi:has(.qlogo){width:40px;min-width:40px;height:28px;padding:2px}
-html.side-open .quick .qlogo{height:20px;width:34px}
+html.side-serre .crumbs .sep,html.side-serre .crumbs .cur{display:none}
+html.side-serre .topbar .crumbs{flex:0 0 auto}
+html.side-serre .quick{scrollbar-width:thin;padding-bottom:2px}
+html.side-serre .quick::-webkit-scrollbar{display:block;height:4px}
+html.side-serre .quick .qi,html.side-serre .quick .qi:has(.qlogo){width:40px;min-width:40px;height:28px;padding:2px}
+html.side-serre .quick .qlogo{height:20px;width:34px}
 @media (max-width:1440px){
   .quick a{padding:4px 2px}
   .quick .ql{font-size:.6rem;letter-spacing:-.01em}
@@ -1281,11 +1284,11 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line);border-bot
 .rechic img{width:24px;height:24px;object-fit:contain}
 .rechic .i{width:18px;height:18px}
 .rechtx{flex:1;min-width:0;display:grid}
-.rechtx b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rechtx small{color:var(--muted);font-size:.78rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rechtype{flex:none;font-size:.7rem;font-weight:600;color:var(--muted);background:var(--surface-2);padding:2px 8px;border-radius:999px}
+.rechtx b{font-weight:600;overflow-wrap:anywhere}
+.rechtx small{color:var(--muted);font-size:.78rem;overflow-wrap:anywhere}
+.rechtype{flex:none;font-size:.75rem;font-weight:600;color:var(--muted);background:var(--surface-2);padding:2px 8px;border-radius:999px}
 .rechvide{padding:24px;text-align:center;color:var(--muted);margin:0}
-.rechpied{display:flex;gap:16px;padding:8px 14px;border-top:1px solid var(--line);font-size:.72rem;color:var(--muted);flex-wrap:wrap}
+.rechpied{display:flex;gap:16px;padding:8px 14px;border-top:1px solid var(--line);font-size:.75rem;color:var(--muted);flex-wrap:wrap}
 @media (max-width:600px){.rech{top:8px;max-height:calc(100vh - 16px)}.rechpied{display:none}}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 @keyframes popin{from{opacity:0;transform:translate(-50%,-8px) scale(.98)}to{opacity:1;transform:translate(-50%,0)}}
@@ -1382,7 +1385,9 @@ html.a11y-contraste .btn,html.a11y-contraste .ib{outline:1px solid var(--line)}
 .thbtn .i{width:15px;height:15px}
 .thbtn.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 #a11yBox{position:fixed;inset:0;z-index:210}
-.a11y{position:absolute;left:50%;top:10vh;transform:translateX(-50%);width:min(480px,calc(100vw - 24px));display:grid;gap:16px;padding:20px;background:var(--surface);border-radius:var(--r-xl);box-shadow:var(--shadow-3)}
+.a11y{position:absolute;left:50%;top:10vh;transform:translateX(-50%);width:min(480px,calc(100vw - 24px));display:grid;gap:16px;padding:20px;background:var(--surface);border-radius:var(--r-xl);box-shadow:var(--shadow-3);max-height:calc(90vh - 12px);overflow-y:auto;overscroll-behavior:contain}
+/* écran peu haut (téléphone couché) : la fenêtre monte presque en haut et défile à l'intérieur, son bas n'est plus hors de l'écran (10/12/2026) */
+@media (max-height:520px){.a11y{top:8px;max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}}
 .a11ytete{display:flex;justify-content:space-between;align-items:center}
 .a11ytete h2{margin:0;display:flex;gap:8px;align-items:center;font-size:1.2rem}
 .a11yrow{display:grid;gap:8px}
@@ -1587,17 +1592,17 @@ html.a11y-contraste .btn,html.a11y-contraste .ib{outline:1px solid var(--line)}
 /* ---- Coin Perso ancré à droite, toute la hauteur (ordinateur) ---- */
 :root{--cp-w:400px}
 @media (min-width:601px){
-  #coinPerso{top:0!important;bottom:0;right:0;left:auto!important;width:var(--cp-w)!important;height:auto!important;min-width:0;max-width:none;border-radius:0;resize:none;box-shadow:-8px 0 24px rgba(60,50,0,.18);border-left:1px solid #e6d040;animation:cpslide .22s var(--ease);z-index:65}
-  html.cp-open body{margin-right:var(--cp-w)}
-  html.cp-open.side-open.side-droite body{margin-right:calc(var(--cp-w) + var(--side-w))}
+  #coinPerso{top:0!important;bottom:var(--bas-pris,0px);right:0;left:auto!important;width:var(--cp-w)!important;height:auto!important;min-width:0;max-width:none;border-radius:0;resize:none;box-shadow:-8px 0 24px rgba(60,50,0,.18);border-left:1px solid #e6d040;animation:cpslide .22s var(--ease);z-index:65}
+  html.cp-serre body{margin-right:var(--cp-w)}
+  html.cp-serre.side-serre.side-droite body{margin-right:calc(var(--cp-w) + var(--side-w))}
   html.side-open.side-droite #coinPerso{right:var(--side-w)}
   #coinPerso .cphead{cursor:default}
-  html.cp-open .toplogo{display:none}
-  html.cp-open .quick .ql{display:none}
-  html.cp-open .quick a{min-width:0;padding:4px 3px}
-  html.cp-open .quick{scrollbar-width:thin}
-  html.cp-open .topbar .crumbs .sep,html.cp-open .topbar .crumbs .cur{display:none}
-  html.cp-open .topbar .crumbs{flex:0 0 auto}
+  html.cp-serre .toplogo{display:none}
+  html.cp-serre .quick .ql{display:none}
+  html.cp-serre .quick a{min-width:0;padding:4px 3px}
+  html.cp-serre .quick{scrollbar-width:thin}
+  html.cp-serre .topbar .crumbs .sep,html.cp-serre .topbar .crumbs .cur{display:none}
+  html.cp-serre .topbar .crumbs{flex:0 0 auto}
 }
 #coinPerso .cpgrip{position:absolute;top:0;bottom:0;left:-5px;width:10px;z-index:3;cursor:col-resize;touch-action:none}
 #coinPerso .cpgrip::after{content:"";position:absolute;top:50%;left:3px;width:4px;height:44px;margin-top:-22px;border-radius:2px;background:#d8c235;opacity:.7}
@@ -1800,7 +1805,7 @@ html.a11y-contraste .btn,html.a11y-contraste .ib{outline:1px solid var(--line)}
 .azhead .ib{color:#fff}
 .azbarre{padding:10px 12px;border-bottom:1px solid var(--line,#dadce0);display:flex;flex-direction:column;gap:6px}
 .azbarre input{border:1px solid var(--line,#dadce0);border-radius:9px;padding:7px 10px;font:inherit;background:var(--bg,#fff);color:var(--ink)}
-.azbarre small{color:var(--muted);font-size:.74rem;line-height:1.35}
+.azbarre small{color:var(--muted);font-size:.75rem;line-height:1.35}
 .azcorps{overflow-y:auto;padding:4px 12px 12px}
 .azcorps h4{margin:12px 0 6px;font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}
 .azl{display:flex;align-items:center;gap:10px;padding:4px 0;border-bottom:1px dashed var(--line,#e5e7eb)}
@@ -1808,7 +1813,7 @@ html.a11y-contraste .btn,html.a11y-contraste .ib{outline:1px solid var(--line)}
 .azc:hover{border-color:var(--accent);background:var(--accent-soft)}
 .azt{flex:none;width:150px;font-size:.88rem;font-weight:600}
 .azk{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:.85rem}
-.azk small{width:100%;color:var(--muted);font-size:.72rem}
+.azk small{width:100%;color:var(--muted);font-size:.75rem}
 .azk i{font-style:normal;color:var(--muted);font-size:.78rem}
 kbd{display:inline-block;min-width:22px;text-align:center;padding:2px 7px;border-radius:6px;border:1px solid var(--line,#c8ccd0);border-bottom-width:2px;background:var(--bg,#fff);font-family:inherit;font-size:.82rem;font-weight:600}
 .vl{position:relative;display:inline-block;padding-top:.35em;line-height:1}
@@ -1840,7 +1845,7 @@ button.cpt.jour:hover{box-shadow:0 0 0 2px var(--accent),var(--shadow)}
 .sesl .avatar{flex:none;width:38px;height:38px;font-size:.85rem}
 .sesinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .sesinfo small{font-size:.78rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sest{flex:none;font-size:.74rem;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.sest{flex:none;font-size:.75rem;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
 .sest.on{background:#e6f4ea;color:#137333}
 .sest.off{background:#fde8e8;color:#a50e0e}
 @media (max-width:600px){.sesl{flex-wrap:wrap}.sesl .sesinfo{flex:1 1 calc(100% - 52px);min-width:0}.sest{order:3}.sesl .btn{order:4;margin-left:auto}}
@@ -1946,7 +1951,7 @@ body .brandtx small{font-weight:600!important}
 .prl{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--line,#e5e7eb);border-radius:10px;background:var(--surface);padding:8px 12px;font:inherit;color:var(--ink);cursor:pointer}
 .prl>.i{flex:none;width:18px;height:18px;color:var(--accent)}
 .prl span{flex:1;min-width:0;display:flex;flex-direction:column}
-.prl small{color:var(--muted);font-size:.76rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prl small{color:var(--muted);font-size:.76rem;overflow-wrap:anywhere}
 .prl i{font-style:normal;font-size:.78rem;color:var(--accent);white-space:nowrap}
 .prl.on{border-color:#34a853;background:#e6f4ea}
 .prl.on i{color:#137333}
@@ -2021,7 +2026,7 @@ main.content.entree :is(.ccard,.kpi,.decarte,.simcarte,.labcarte,.fcchap,.etape,
 .fccarte.glisse{transition:none;cursor:grabbing;animation:none}
 .fccarte[data-vers="oui"] .fcverso{box-shadow:0 0 0 4px rgba(30,142,62,.35),var(--shadow-2)}
 .fccarte[data-vers="non"] .fcverso{box-shadow:0 0 0 4px rgba(217,48,37,.35),var(--shadow-2)}
-.fccarte.retournee .fcverso::after{content:"← À revoir · glisse · Je savais →";position:absolute;bottom:12px;left:0;right:0;font-size:.72rem;color:var(--muted)}
+.fccarte.retournee .fcverso::after{content:"← À revoir · glisse · Je savais →";position:absolute;bottom:12px;left:0;right:0;font-size:.75rem;color:var(--muted)}
 .fcsortie{animation:fcOut .5s cubic-bezier(.4,0,.6,1) forwards!important}
 @keyframes fcOut{to{opacity:0;transform:translateX(calc(var(--sens) * 120vw)) rotate(calc(var(--sens) * 18deg))}}
 /* labo animé */
@@ -2063,7 +2068,7 @@ main.content.entree :is(.ccard,.kpi,.decarte,.simcarte,.labcarte,.fcchap,.etape,
 .labinfo{display:grid;gap:8px}
 .labmesures{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px}
 .labmesures span{display:grid;padding:6px 8px;border-radius:10px;background:var(--surface);box-shadow:var(--shadow)}
-.labmesures small{font-size:.7rem;color:var(--muted)}
+.labmesures small{font-size:.75rem;color:var(--muted)}
 .labmesures b{font-variant-numeric:tabular-nums}
 .labeq{margin:0;font-size:.83rem;line-height:1.45}
 .labscene{min-height:0;display:grid;grid-template-columns:minmax(220px,.75fr) 1.4fr;gap:12px}
@@ -2103,7 +2108,7 @@ body.labouvert{overflow:hidden}
 .binbit.on{background:#FEF7E0;border-color:#F9AB00}
 .binbit.on i{background:#F9AB00;box-shadow:0 0 0 5px rgba(249,171,0,.25),0 0 18px rgba(249,171,0,.7)}
 .binbit b{font:800 1.4rem var(--code)}
-.binbit small{font-size:.68rem;color:var(--muted);white-space:nowrap}
+.binbit small{font-size:.75rem;color:var(--muted);white-space:nowrap}
 .bincalc{text-align:center;font-size:1.05rem;color:var(--muted)}
 .bincalc span{color:var(--ink);font-weight:700}
 .bincalc b{font:800 1.6rem var(--display);color:var(--accent)}
@@ -2370,9 +2375,9 @@ html.concentre .shell{padding-top:0!important;margin-top:0!important}
 .cpphotobtn{cursor:pointer}
 img.cpphoto{display:block;max-width:min(260px,100%);max-height:220px;border-radius:10px;margin-top:6px;border:1px solid var(--line);cursor:zoom-in;background:var(--surface-2);min-height:40px}
 /* C23. simulation sur téléphone */
-#ppSimu{position:fixed;inset:0;z-index:310;display:grid;grid-template-rows:auto auto 1fr;background:var(--surface)}
+#ppSimu{position:fixed;inset:0;z-index:310;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 1fr;background:var(--surface)}
 #ppSimu header{display:flex;gap:4px;align-items:center;padding:calc(6px + env(safe-area-inset-top,0px)) 6px 6px 12px;border-bottom:1px solid var(--line)}
-#ppSimu header b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ppSimu header b{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.25}
 #ppSimu iframe{width:100%;height:100%;border:0;background:#fff}
 #ppSimu .simtelrot{display:flex;gap:8px;align-items:center;justify-content:center;padding:6px;background:var(--accent-soft);color:var(--accent);font-size:.85rem;font-weight:600}
 #ppSimu.rotvu .simtelrot{display:none}
@@ -2473,7 +2478,7 @@ main.content:focus{outline:none}
   .navbas a .i{width:20px;height:20px}
   .navbas a.on{color:var(--accent);background:var(--accent-soft)}
   main.content{padding-bottom:calc(56px + env(safe-area-inset-bottom,0px))}
-  #coinPerso{bottom:calc(52px + env(safe-area-inset-bottom,0px))}
+  /* le Coin Perso s'arrête au-dessus de la barre du bas : sa hauteur exacte est donnée par --bas-pris (ajusterPanneaux, 20-coinperso.js) */
 }
 @media (max-width:600px){
   /* K : la pastille rouge se met au coin de la cloche, sans la cacher */
@@ -2954,6 +2959,8 @@ html.a11y-calme .rv{opacity:1;translate:none}
 .chatboite{position:relative}
 .chatnouv{position:absolute;left:50%;transform:translateX(-50%);z-index:3;min-height:40px;padding:8px 16px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.18);white-space:nowrap}
 .chatoralprep,.chatoralko{margin:2px 0;font-size:.88rem}
+/* sur un écran tactile, le bouton « Nouveaux messages » a la hauteur d'un doigt (44 px), comme les autres boutons du site */
+@media (max-width:760px),(pointer:coarse){.chatnouv{min-height:44px}}
 .chatfichier{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);text-decoration:none;margin:2px 0;max-width:280px}
 .chatfichier svg{width:22px;height:22px;flex:none;color:var(--accent)}
 .chatfichier span{display:flex;flex-direction:column;min-width:0}
@@ -3230,3 +3237,63 @@ button.cpt.actifs b{color:#8A5F00}
 /* 7. Emploi du temps de la semaine : la petite ligne d'un événement (cours et heure) était adoucie à 85 %, soit 4,06 sur la
    bannière verte et 4,18 sur l'ocre. Elle est déjà plus petite que le titre : elle reste en blanc plein (5,2 au moins). */
 .week .ev small{opacity:1}
+
+/* ============ Fenêtres ouvertes par un bouton (10/12/2026, soir) ============
+   Le contrôle complet ouvre maintenant chaque fenêtre qu'un bouton ouvre et la mesure comme une page. Ce qu'il a trouvé :
+   1. Simulation en plein écran sur téléphone : la fenêtre prenait la largeur de son titre (règle #ppSimu plus haut, colonne
+      limitée à l'écran) : avec un long titre, la croix pour fermer sortait de l'écran.
+   2. Recherche : le titre d'un résultat passe à la ligne au lieu d'être coupé par « … » (règles .rechtx plus haut).
+   3. Sur téléphone et écran tactile : zones à toucher de 44 px dans « Raccourcis AZERTY », le Coin Perso, les cartes de
+      pièces jointes de l'éditeur ; textes de 12 px au moins (changés à leur place : recherche, AZERTY, laboratoires, élèves
+      connectés).
+   4. Coin Perso en mode sombre : le texte d'exemple et le champ de l'adresse d'un lien étaient peu lisibles (règles
+      #coinPerso plus haut : le Coin Perso reste jaune clair, ses champs aussi).
+   5. Accessibilité sur un téléphone couché : la fenêtre était plus haute que l'écran (règle .a11y plus haut).
+   6. Coin Perso et écran partagé : ils ne resserrent la page que si elle garde 560 px (classes side-serre et cp-serre posées
+      par ajusterPanneaux, 20-coinperso.js) ; sinon ils se posent par-dessus. Ils s'arrêtent au-dessus de la barre du bas. */
+#ppSimu .simtelrot .linkbtn{min-width:44px;min-height:44px}
+.labboite sup,.labboite sub{font-size:max(12px,.75em)}
+/* la liste des liens du Coin Perso est cachée quand elle est vide (son display:flex annulait l'attribut hidden : il restait une bande vide) */
+#coinPerso .cpliens[hidden]{display:none}
+@media (max-width:760px),(pointer:coarse){
+  .azc{min-width:44px;height:44px}
+  #coinPerso .cpbtn{width:44px;height:44px}
+  #coinPerso .cpsel{height:44px}
+  #coinPerso .cpsep{display:none}
+  #coinPerso .cpbar{position:relative}
+  #coinPerso .cpgrp{position:static}
+  #coinPerso .cppal{top:100%;left:8px;grid-template-columns:repeat(5,44px);gap:2px}
+  #coinPerso .cpcol{width:44px;height:44px;border:6px solid #fff;outline:1px solid rgba(0,0,0,.25);outline-offset:-6px}
+  #coinPerso .cplienbox input,#coinPerso .cplienbox .btn{height:44px;min-height:44px}
+  #coinPerso .cpliens a{min-height:44px;padding:3px 14px}
+  .att.rcards .rrm,.att.rcards.mini .rrm{width:44px;height:44px;margin-right:2px}
+  .emptystate>a:not(.btn){display:inline-flex;align-items:center;justify-content:center;justify-self:center;min-height:44px;padding-inline:12px}
+}
+/* carte d'un document Word sans copie au nom de l'élève (« ta copie à ton nom se prépare : touche ici pour l'ouvrir ») : la
+   phrase s'affiche en entier, la carte grandit s'il le faut */
+.att.rcards .rcard.etatlong{height:auto;min-height:122px}
+.att.rcards .rcard.etatlong .rtxt small{white-space:normal;overflow-wrap:anywhere}
+.att.rcards .rcard.etatlong .rthumb-l,.att.rcards .rcard.etatlong a.rthumb{align-self:stretch;height:auto;display:flex;flex-direction:column}
+.att.rcards .rcard.etatlong .rthumb-l>.rthumb{flex:1;height:auto;min-height:120px}
+@media (max-width:520px){.att.rcards .rcard.etatlong{min-height:96px}.att.rcards .rcard.etatlong .rthumb-l>.rthumb{min-height:94px}}
+/* carte d'une pièce jointe dans l'éditeur, sur téléphone : la ligne du bas (« Microsoft Word · OneDrive ») passe à la ligne
+   au lieu d'être coupée, et la carte grandit s'il le faut (comme la carte « Ma copie » de l'élève) */
+@media (max-width:520px){
+  .att.rcards .rcard.redit{height:auto;min-height:96px}
+  .att.rcards .rcard.redit .rthumb-l,.att.rcards .rcard.redit a.rthumb,.att.rcards .rcard.redit .rthumb{align-self:stretch;height:auto;min-height:96px}
+  .att.rcards .rcard.redit .rthumb-l{display:flex;flex-direction:column}
+  .att.rcards .rcard.redit .rthumb-l>.rthumb{flex:1}
+  .att.rcards .rcard.redit .rtxt small{white-space:normal;overflow-wrap:anywhere}
+}
+/* Coin Perso sur un téléphone couché (tactile, écran peu haut) : il reste peu de hauteur pour écrire. L'en-tête est plus bas
+   et la barre d'outils tient sur une seule ligne, qui glisse de côté ; les palettes de couleurs s'ouvrent sous elle (elles
+   se placent par rapport au Coin Perso, pas par rapport à la barre, sinon la barre qui glisse les couperait). */
+@media (pointer:coarse) and (max-height:500px) and (min-width:601px){
+  #coinPerso .cphead{padding-top:0;padding-bottom:0;min-height:45px;box-sizing:border-box}
+  #coinPerso .cpbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;position:static;height:57px;box-sizing:border-box;flex:none;scrollbar-width:none;overscroll-behavior-x:contain}
+  #coinPerso .cpbar::-webkit-scrollbar{display:none}
+  #coinPerso .cpbar>*{flex:none}
+  /* une ombre au bord dit qu'il reste des boutons de ce côté ; elle disparaît quand on est arrivé au bout */
+  #coinPerso .cpbar{background:linear-gradient(to right,#fff9c4 40%,rgba(255,249,196,0)) 0 0/36px 100% no-repeat local,linear-gradient(to left,#fff9c4 40%,rgba(255,249,196,0)) 100% 0/36px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,rgba(60,50,0,.4),rgba(60,50,0,0)) 0 0/14px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(60,50,0,.4),rgba(60,50,0,0)) 100% 0/14px 100% no-repeat scroll,#fff9c4}
+  #coinPerso .cppal{top:102px;left:8px}
+}

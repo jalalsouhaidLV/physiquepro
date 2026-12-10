@@ -243,7 +243,14 @@ const ETAPES_VISITE = [
   { sel: '.topbar .avatar[data-act="me"]', t: "Ton compte", x: "Ici, ton nom. Vérifie toujours que c'est bien toi avant de rendre un travail." }
 ];
 const VIS = { i: 0, on: false };
-function lancerVisite(){ VIS.i = 0; VIS.on = true; fermerMenus(); if (typeof ajouterCouche === "function") ajouterCouche(); if (route().v !== "accueil") { go("/"); setTimeout(etapeVisite, 600); } else etapeVisite(); }
+/* 10/12/2026 : lancée depuis une autre page (« Revoir la visite guidée » dans Mon profil ou « Mon téléphone est-il prêt ? »),
+   la visite ne s'affichait jamais. Aller à l'accueil change l'adresse, ce qui est aussi un événement « Retour » pour le
+   navigateur, et Retour pendant la visite la ferme (lot N). La visite ne commence donc qu'une fois arrivé sur l'accueil. */
+function lancerVisite(){
+  VIS.i = 0; fermerMenus();
+  const partir = () => { if (route().v !== "accueil") return; VIS.on = true; if (typeof ajouterCouche === "function") ajouterCouche(); etapeVisite(); };
+  if (route().v !== "accueil") { VIS.on = false; go("/"); setTimeout(partir, 600); } else partir();
+}
 function finirVisite(){ VIS.on = false; ecrireLS(cleTel("visite"), 1); document.getElementById("ppVisite")?.remove(); }
 function etapeVisite(){
   if (!VIS.on) return;

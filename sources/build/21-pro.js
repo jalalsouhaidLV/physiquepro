@@ -116,7 +116,7 @@ function ouvrirRecherche(){
   const box = document.createElement("div"); box.id = "rechBox";
   box.innerHTML = `<div class="rechvoile"></div><div class="rech" role="dialog" aria-modal="true" aria-label="Recherche">
     <div class="rechin">${icon("search")}<input type="search" placeholder="Rechercher un cours, un devoir${S.prof ? ", un élève" : ""}, une page, une application…" aria-label="Rechercher" autocomplete="off" spellcheck="false"><kbd>Échap</kbd></div>
-    <div class="rechres" role="listbox"></div>
+    <div class="rechres" role="listbox" aria-label="Résultats"></div>
     <div class="rechpied"><span><kbd>↑</kbd><kbd>↓</kbd> naviguer</span><span><kbd>Entrée</kbd> ouvrir</span><span><kbd>Ctrl</kbd><kbd>K</kbd> partout sur le site</span></div></div>`;
   document.body.appendChild(box);
   const inp = box.querySelector("input"), zone = box.querySelector(".rechres");
@@ -242,7 +242,8 @@ function appliquerA11y(){ const a = a11y(), de = document.documentElement;
 /* Lot C (audit sur 20) : ces polices sont maintenant rangées dans le dépôt (dossier polices/, déclarées en tête de app.css) : le navigateur ne les télécharge que si elles servent, sans appel à Google */
 function policeA11y(){}
 appliquerA11y();
-function panneauA11y(){
+/* k, v, haut : la fenêtre vient d'être redessinée après un réglage (voir maj) : on reste sur la même commande et au même endroit */
+function panneauA11y(k, v, haut){
   if (document.getElementById("a11yBox")) return; const a = a11y();
   const box = document.createElement("div"); box.id = "a11yBox";
   box.innerHTML = `<div class="rechvoile"></div><div class="a11y" role="dialog" aria-modal="true" aria-labelledby="a11yT"><div class="a11ytete"><h2 id="a11yT">${icon("access")} Accessibilité</h2><button class="ib" data-a11y="fermer" aria-label="Fermer">${icon("x")}</button></div>
@@ -252,12 +253,17 @@ function panneauA11y(){
     <label class="a11ycheck"><input type="checkbox" data-a11y="calme" ${a.calme ? "checked" : ""}><span><b>Réduire les animations</b><small>Aucun mouvement ni effet de transition.</small></span></label>
     <p class="muted" style="margin:0;font-size:.8rem">Ces réglages sont gardés sur cet appareil.</p></div>`;
   document.body.appendChild(box);
-  const maj = (k, v) => { const x = a11y(); x[k] = v; try { localStorage.setItem("pp_a11y", JSON.stringify(x)); } catch (_) {} appliquerA11y(); box.remove(); panneauA11y(); };
+  const maj = (k, v) => { const x = a11y(); x[k] = v; try { localStorage.setItem("pp_a11y", JSON.stringify(x)); } catch (_) {} appliquerA11y();
+    /* 10/12/2026 : sur un écran peu haut (téléphone couché) la fenêtre défile ; redessinée, elle ne remonte plus en haut */
+    const h = box.querySelector(".a11y").scrollTop; box.remove(); panneauA11y(k, v, h); };
   box.addEventListener("click", e => { const b = e.target.closest("[data-a11y]"); if (e.target.classList.contains("rechvoile") || (b && b.dataset.a11y === "fermer")) { box.remove(); return; }
     if (b && b.tagName === "BUTTON") maj(b.dataset.a11y, b.dataset.a11y === "taille" ? Number(b.dataset.v) : b.dataset.v); });
   box.addEventListener("change", e => { const b = e.target.closest("[data-a11y]"); if (b) maj(b.dataset.a11y, b.checked); });
   box.addEventListener("keydown", e => { if (e.key === "Escape") box.remove(); });
-  setTimeout(() => { const f = box.querySelector(".thbtn.on"); if (f) f.focus(); }, 30);
+  const memePlace = () => { if (haut) box.querySelector(".a11y").scrollTop = haut; };
+  memePlace();
+  setTimeout(() => { const f = (typeof k === "string" && box.querySelector(k === "taille" || k === "police" ? `[data-a11y="${k}"][data-v="${v}"]` : `[data-a11y="${k}"]`)) || box.querySelector(".thbtn.on");
+    if (f) f.focus({ preventScroll: typeof k === "string" }); memePlace(); }, 30);
 }
 document.addEventListener("click", e => { const a = e.target.closest && e.target.closest('[data-act="accessib"]'); if (!a) return; e.preventDefault(); e.stopPropagation(); fermerMenus(); render(); panneauA11y(); }, true);
 
