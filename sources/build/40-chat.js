@@ -12,7 +12,7 @@ IC.camera = '<path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13" r="3
 IC.clip = '<path d="M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>';
 IC.lock = '<rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>';
 
-const CHAT = { msgs: {}, charge: {}, enCours: {}, nonlus: [], url: {}, canal: null, envoi: false, rec: null, aSuppr: null, plus: {}, sel: null, effConv: null, place: "" };
+const CHAT = { msgs: {}, wav: {}, vue: null, charge: {}, enCours: {}, nonlus: [], url: {}, canal: null, envoi: false, rec: null, aSuppr: null, plus: {}, sel: null, effConv: null, place: "" };
 const CHAT_MAX_ELEVE = 10 * 1024 * 1024, CHAT_MAX_PROF = 50 * 1024 * 1024;
 const chatOralMax = () => S.prof ? 300 : 120;
 const cleConv = (cid, conv) => cid + "|" + (conv || "classe");
@@ -86,7 +86,7 @@ async function recuDirect(m, maj){
     else { const x = CHAT.nonlus.find(y => y.classe_id === m.classe_id && y.conv === conv); if (x) x.n = Number(x.n || 0) + 1; else CHAT.nonlus.push({ classe_id: m.classe_id, conv, n: 1, dernier: m.cree_le }); }
   }
   if (r.v === "chat" && r.a === m.classe_id && chatConv(r) === "eleves") { render(); return; }
-  if (ici) majListeChat(true);
+  if (ici) majListeChat(m.auteur === S.user.id ? true : "autre");
   majPastillesChat();
 }
 function retireDirect(o){
@@ -102,18 +102,56 @@ function majPastillesChat(){
   });
   if (typeof ResizeObserver !== "function") montrerOngletActif();   /* très ancien navigateur : pas de veille des tailles (voir montrerOngletActif) */
 }
+/* Défilement de la liste (10/12/2026, demande de Jalal) : un élève remonté lire les anciens messages n'est plus ramené en bas.
+   - un message qui arrive ne fait descendre la liste que si on était déjà en bas (ou si c'est son propre message) ; sinon un
+     bouton « ↓ Nouveaux messages » apparaît au-dessus de la zone pour écrire ;
+   - un message qui arrive est AJOUTÉ à la fin, sans redessiner les autres : ce qu'on lit ne bouge pas, et un message oral en
+     cours d'écoute n'est pas coupé ;
+   - quand il faut tout redessiner (message effacé, retour sur l'onglet, page redessinée), on remet à la même place à l'écran
+     le premier message qu'on voyait (« repère ») ;
+   - une photo qui finit d'arriver au-dessus fait grandir la liste : on remet le repère en place (Safari sur iPhone ne le fait
+     pas tout seul, Chrome sur Android si). */
+const chatDistBas = box => box.scrollHeight - box.scrollTop - box.clientHeight;
+function vueChat(box){
+  const h = box.getBoundingClientRect().top, v = { bas: box.scrollHeight - box.scrollTop };
+  for (const el of box.querySelectorAll(".chatmsg[data-id]")) { const r = el.getBoundingClientRect(); if (r.bottom > h + 1) { v.id = el.dataset.id; v.d = r.top - h; break; } }
+  return v;
+}
+function remettreVue(box, v){
+  if (!v) return;
+  const el = v.id && box.querySelector(`.chatmsg[data-id="${v.id}"]`);
+  if (el) box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - v.d; else box.scrollTop = box.scrollHeight - v.bas;
+}
 function majListeChat(enBas){
   const box = document.getElementById("chatListe"); if (!box) return;
   const r = route(), conv = chatConv(r); if (r.v !== "chat" || !r.a || conv === "eleves") return;
-  const bas = enBas || box.scrollHeight - box.scrollTop - box.clientHeight < 120;
-  box.innerHTML = listeChat(r.a, conv);
-  if (bas) box.scrollTop = box.scrollHeight;
-  collerEnBas(box);
+  const k = cleConv(r.a, conv), html = listeChat(r.a, conv), meme = box.dataset.k === k, ancien = meme ? box._html || "" : "";
+  const bas = enBas === true || chatDistBas(box) < 120;
+  if (meme && ancien === html) { if (bas) box.scrollTop = box.scrollHeight; return; }
+  const v = bas ? null : (CHAT.vue && CHAT.vue.k === k ? CHAT.vue : vueChat(box));
+  const ajout = ancien && html.length > ancien.length && html.startsWith(ancien) && /^\s*<div class="chat(msg|jour)/.test(html.slice(ancien.length));
+  if (ajout) box.insertAdjacentHTML("beforeend", html.slice(ancien.length)); else box.innerHTML = html;
+  box._html = html; box.dataset.k = k;
+  if (bas) { box.scrollTop = box.scrollHeight; cacherNouveaux(); }
+  else { remettreVue(box, v); if (ajout && enBas === "autre") montrerNouveaux(box); }
+  collerEnBas(box); preparerOraux(box);
 }
-/* les photos arrivent après le texte : on reste collé en bas tant que l'élève n'est pas remonté lire */
+function montrerNouveaux(box){
+  const b = box.closest(".chatboite"); if (!b) return;
+  let x = b.querySelector(".chatnouv"); if (!x) { b.insertAdjacentHTML("beforeend", `<button class="btn chatnouv" data-act="chatbas" aria-label="Descendre aux nouveaux messages">↓ Nouveaux messages</button>`); x = b.querySelector(".chatnouv"); }
+  const s = b.querySelector(".chatsaisie, .chatferme"); x.style.bottom = ((s ? s.offsetHeight : 0) + 10) + "px";
+}
+function cacherNouveaux(){ document.querySelectorAll(".chatnouv").forEach(x => x.remove()); }
+/* on retient où en est la lecture (à chaque geste, une fois par image affichée) */
 function collerEnBas(box){
-  if (!box.dataset.suivi) { box.dataset.suivi = "1"; box.addEventListener("scroll", () => { box.dataset.haut = box.scrollHeight - box.scrollTop - box.clientHeight > 120 ? "1" : ""; }, { passive: true }); }
-  box.querySelectorAll("img").forEach(im => { if (!im.complete) im.addEventListener("load", () => { if (!box.dataset.haut) box.scrollTop = box.scrollHeight; }, { once: true }); });
+  if (!box.dataset.suivi) {
+    box.dataset.suivi = "1";
+    box.addEventListener("scroll", () => {
+      const haut = chatDistBas(box) > 120; box.dataset.haut = haut ? "1" : ""; if (!haut) cacherNouveaux();
+      if (!box._raf) box._raf = requestAnimationFrame(() => { box._raf = 0; CHAT.vue = Object.assign(vueChat(box), { k: box.dataset.k, haut: box.dataset.haut === "1" }); });
+    }, { passive: true });
+  }
+  box.querySelectorAll("img").forEach(im => { if (!im.complete && !im._suivi) { im._suivi = 1; im.addEventListener("load", () => { if (!box.dataset.haut) box.scrollTop = box.scrollHeight; else if (CHAT.vue && CHAT.vue.k === box.dataset.k) remettreVue(box, CHAT.vue); }, { once: true }); } });
 }
 
 /* ---------- affichage ---------- */
@@ -123,7 +161,13 @@ function contenuFichier(m){
   if (m.fichier_efface) return `<p class="chatefface">${icon("clip")} Fichier retiré automatiquement après 60 jours</p>`;
   if (!m.fichier_chemin) return "";
   const u = CHAT.url[m.fichier_chemin];
-  if (m.oral_secondes != null) return u ? `<audio class="chataudio" controls preload="metadata" src="${esc(u)}"></audio><small class="muted">${icon("mic")} Message oral · ${dureeTxt(m.oral_secondes)}</small>` : `<p class="muted">${icon("mic")} Message oral…</p>`;
+  if (m.oral_secondes != null) {
+    const leg = `<small class="muted">${icon("mic")} Message oral · ${dureeTxt(m.oral_secondes)}</small>`, ch = m.fichier_chemin, w = CHAT.wav[ch];
+    if (!u) return `<p class="muted">${icon("mic")} Message oral…</p>`;
+    if (w === "x") return `<p class="muted chatoralko">${icon("mic")} Ce message oral ne s'écoute pas sur cet appareil. <a href="${esc(u)}" target="_blank" rel="noopener">Ouvrir le fichier</a></p>${leg}`;
+    if (!w && !oralLisible(m.fichier_type)) return `<p class="muted chatoralprep" data-chemin="${esc(ch)}">${icon("mic")} Préparation du message oral…</p>${leg}`;
+    return `<audio class="chataudio" controls preload="metadata" data-chemin="${esc(ch)}" src="${esc(w || u)}"></audio>${leg}`;
+  }
   if (/^image\//.test(m.fichier_type || "")) return u ? `<a class="chatimg" href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(m.fichier_nom || "Photo")}" loading="lazy"></a>` : `<p class="muted">${icon("camera")} Photo…</p>`;
   return `<a class="chatfichier" ${u ? `href="${esc(u)}" target="_blank" rel="noopener" download="${esc(m.fichier_nom || "fichier")}"` : ""}>${icon("file")}<span><b>${esc(m.fichier_nom || "Fichier")}</b><small class="muted">${m.fichier_taille != null ? chatTaille(m.fichier_taille) : ""}</small></span></a>`;
 }
@@ -290,7 +334,11 @@ APRES_RENDU.push(() => {
   if (!CHAT.demarre) { CHAT.demarre = true; brancherDirect(); chargerNonLus(); }
   const r = route();
   if (!(r.v === "chat" && r.a)) CHAT.place = "";
-  if (r.v === "chat" && r.a) { brancherSaisie(); ajusterHauteurChat(); const box = document.getElementById("chatListe"); if (box && !box.dataset.bas) { box.dataset.bas = "1"; box.scrollTop = box.scrollHeight; collerEnBas(box); } }
+  if (r.v === "chat" && r.a) { brancherSaisie(); ajusterHauteurChat(); const box = document.getElementById("chatListe"); if (box && !box.dataset.bas) {
+    box.dataset.bas = "1"; const k = cleConv(r.a, chatConv(r)); box.dataset.k = k; box._html = box.innerHTML === "" ? "" : listeChat(r.a, chatConv(r));
+    /* page redessinée pendant qu'on lisait plus haut : on reste au même endroit ; sinon on arrive en bas, sur le dernier message */
+    if (CHAT.vue && CHAT.vue.k === k && CHAT.vue.haut) { box.dataset.haut = "1"; remettreVue(box, CHAT.vue); } else box.scrollTop = box.scrollHeight;
+    collerEnBas(box); preparerOraux(box); } }
   majPastillesChat();
 });
 
@@ -356,11 +404,52 @@ window.addEventListener("resize", tailleChangee);
 if (window.visualViewport) visualViewport.addEventListener("resize", tailleChangee);
 
 /* ---------- message oral ---------- */
+/* Lecture sur iPhone (10/12/2026, signalé par Jalal) : Chrome et Firefox enregistrent en WebM/Ogg, que Safari sur iPhone (et
+   tout navigateur d'iPhone, qui est un Safari) n'arrive pas à lire. Désormais :
+   - l'iPhone et Safari enregistrent en MP4 (AAC), lu partout ;
+   - les autres navigateurs transforment leur enregistrement en WAV (son simple, lu par tous les appareils) avant l'envoi :
+     22 050 mesures par seconde, une voie, soit 2,6 Mo par minute (2 min d'élève = 5,3 Mo, sous les 10 Mo permis) ;
+   - un ancien message WebM/Ogg ouvert sur un iPhone est transformé en WAV dans le téléphone au moment de l'afficher ; si même
+     cela échoue, un lien « Ouvrir le fichier » remplace le lecteur. */
+const CHAT_WAV_HZ = 22050;
+const appleWebKit = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) || /^((?!chrome|chromium|crios|fxios|android|edg).)*safari/i.test(navigator.userAgent);
+function oralLisible(type){
+  type = String(type || "").split(";")[0].toLowerCase(); if (!/webm|ogg/.test(type)) return true;
+  if (appleWebKit()) return false;
+  try { return document.createElement("audio").canPlayType(type) !== ""; } catch (_) { return true; }
+}
+async function versWav(blob){
+  const AC = window.AudioContext || window.webkitAudioContext, OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!AC || !OAC) throw new Error("audio");
+  const ab = await new Response(blob).arrayBuffer(), ac = new AC(); let buf;
+  try { buf = await new Promise((ok, ko) => { const p = ac.decodeAudioData(ab, ok, ko); if (p && p.then) p.then(ok, ko); }); }
+  finally { try { ac.close(); } catch (_) {} }
+  const n = Math.max(1, Math.ceil(buf.duration * CHAT_WAV_HZ)), off = new OAC(1, n, CHAT_WAV_HZ), src = off.createBufferSource();
+  src.buffer = buf; src.connect(off.destination); src.start(0);
+  const res = await new Promise((ok, ko) => { off.oncomplete = e => ok(e.renderedBuffer); const p = off.startRendering(); if (p && p.then) p.then(ok, ko); });
+  const d = res.getChannelData(0), v = new DataView(new ArrayBuffer(44 + d.length * 2)), txt = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  txt(0, "RIFF"); v.setUint32(4, 36 + d.length * 2, true); txt(8, "WAVE"); txt(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, CHAT_WAV_HZ, true); v.setUint32(28, CHAT_WAV_HZ * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); txt(36, "data"); v.setUint32(40, d.length * 2, true);
+  for (let i = 0; i < d.length; i++) { const x = Math.max(-1, Math.min(1, d[i])); v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true); }
+  return new Blob([v], { type: "audio/wav" });
+}
+/* ancien message oral illisible ici : on le transforme une fois (gardé pour la visite) puis on met le lecteur à sa place */
+const _oralEnCours = {};
+async function convertirOral(ch){
+  if (!ch || CHAT.wav[ch] || _oralEnCours[ch] || !CHAT.url[ch]) return; _oralEnCours[ch] = true;
+  try { const rep = await fetch(CHAT.url[ch]); if (!rep.ok) throw new Error(rep.status); CHAT.wav[ch] = URL.createObjectURL(await versWav(await rep.blob())); }
+  catch (_) { CHAT.wav[ch] = "x"; }
+  finally { _oralEnCours[ch] = false; }
+  const box = document.getElementById("chatListe"); if (box) majListeChat();
+}
+function preparerOraux(box){ box.querySelectorAll(".chatoralprep[data-chemin]").forEach(p => convertirOral(p.dataset.chemin)); }
+/* le lecteur annonce une erreur (format refusé) : même transformation */
+document.addEventListener("error", e => { const a = e.target; if (a && a.matches && a.matches("audio.chataudio[data-chemin]") && !CHAT.wav[a.dataset.chemin] && !/^blob:/.test(a.src)) convertirOral(a.dataset.chemin); }, true);
 async function debutOral(){
   if (!navigator.mediaDevices || !window.MediaRecorder) { toast("Ce navigateur ne permet pas d'enregistrer un message oral."); return; }
   let flux; try { flux = await navigator.mediaDevices.getUserMedia({ audio: true }); }
   catch (_) { toast("Micro refusé : autorise le micro pour ce site dans les réglages du navigateur."); return; }
-  const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg"].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
+  const type = (appleWebKit() ? ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"] : ["audio/webm;codecs=opus", "audio/webm", "audio/ogg", "audio/mp4"]).find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
   const mr = new MediaRecorder(flux, type ? { mimeType: type } : undefined), morceaux = [];
   const rec = CHAT.rec = { mr, flux, morceaux, debut: Date.now(), s: 0, annule: false };
   mr.ondataavailable = e => { if (e.data && e.data.size) morceaux.push(e.data); };
@@ -368,18 +457,23 @@ async function debutOral(){
     flux.getTracks().forEach(t => t.stop()); clearInterval(rec.t); CHAT.rec = null;
     const s = Math.max(1, Math.round((Date.now() - rec.debut) / 1000));
     if (rec.annule || !morceaux.length) { majSaisie(); return; }
-    const mime = (mr.mimeType || type || "audio/webm").split(";")[0], ext = /mp4/.test(mime) ? "m4a" : /ogg/.test(mime) ? "ogg" : "webm";
-    const f = new File(morceaux, "message-oral-" + new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-") + "." + ext, { type: mime });
-    majSaisie(); envoyerChat({ fichier: f, oral: Math.min(s, chatOralMax()) });
+    const mime = (mr.mimeType || type || "audio/webm").split(";")[0], nom = "message-oral-" + new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
+    const brut = new Blob(morceaux, { type: mime }), oral = Math.min(s, chatOralMax());
+    if (/mp4|aac|mpeg/.test(mime)) { majSaisie(); envoyerChat({ fichier: new File([brut], nom + ".m4a", { type: "audio/mp4" }), oral }); return; }
+    /* WebM / Ogg : transformé en WAV pour qu'un iPhone puisse l'écouter ; si la transformation échoue, le fichier part tel quel */
+    CHAT.envoiTxt = "Préparation du message oral…"; majSaisie();
+    versWav(brut).then(w => new File([w], nom + ".wav", { type: "audio/wav" }), () => new File([brut], nom + "." + (/ogg/.test(mime) ? "ogg" : "webm"), { type: mime }))
+      .then(f => { CHAT.envoiTxt = ""; envoyerChat({ fichier: f, oral }); });
   };
   mr.start(1000);
   rec.t = setInterval(() => { rec.s = Math.round((Date.now() - rec.debut) / 1000); const el = document.getElementById("chatRecT"); if (el) el.textContent = dureeTxt(rec.s); if (rec.s >= chatOralMax()) { toast("Durée maximale atteinte : le message part."); finOral(false); } }, 500);
   majSaisie();
 }
 function finOral(annuler){ const rec = CHAT.rec; if (!rec) return; rec.annule = !!annuler; try { rec.mr.stop(); } catch (_) { CHAT.rec = null; majSaisie(); } }
-window.addEventListener("hashchange", () => { if (CHAT.rec) finOral(true); CHAT.aSuppr = null; CHAT.effConv = null; if (CHAT.sel && !/\/eleves$/.test(location.hash)) CHAT.sel = null; });
+window.addEventListener("hashchange", () => { CHAT.vue = null; if (CHAT.rec) finOral(true); CHAT.aSuppr = null; CHAT.effConv = null; if (CHAT.sel && !/\/eleves$/.test(location.hash)) CHAT.sel = null; });
 
 /* ---------- actions ---------- */
+ACTIONS_PLUS.chatbas = (a, e) => { e.preventDefault(); const b = document.getElementById("chatListe"); cacherNouveaux(); if (b) b.scrollTo({ top: b.scrollHeight, behavior: moinsAnim() ? "auto" : "smooth" }); };
 ACTIONS_PLUS.chatenv = (a, e) => { e.preventDefault(); envoyerChat({ texte: (document.getElementById("chatTxt") || {}).value || "" }); };
 ACTIONS_PLUS.chatfich = (a, e) => { e.preventDefault(); const f = document.getElementById("chatFile"); if (f) f.click(); };
 ACTIONS_PLUS.chatphoto = (a, e) => { e.preventDefault(); const f = document.getElementById("chatPhoto"); if (f) f.click(); };

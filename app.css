@@ -2950,6 +2950,10 @@ html.a11y-calme .rv{opacity:1;translate:none}
 .chatheure{display:block;text-align:right;font-size:.68rem;color:var(--muted);margin-top:2px}
 .chatimg img{display:block;max-width:100%;max-height:300px;border-radius:10px;margin:2px 0}
 .chataudio{display:block;width:240px;max-width:100%;height:40px;margin:2px 0}
+/* 10/12/2026 : bouton « Nouveaux messages » quand on lit plus haut ; ancien message oral transformé pour l'iPhone */
+.chatboite{position:relative}
+.chatnouv{position:absolute;left:50%;transform:translateX(-50%);z-index:3;min-height:40px;padding:8px 16px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.18);white-space:nowrap}
+.chatoralprep,.chatoralko{margin:2px 0;font-size:.88rem}
 .chatfichier{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);text-decoration:none;margin:2px 0;max-width:280px}
 .chatfichier svg{width:22px;height:22px;flex:none;color:var(--accent)}
 .chatfichier span{display:flex;flex-direction:column;min-width:0}

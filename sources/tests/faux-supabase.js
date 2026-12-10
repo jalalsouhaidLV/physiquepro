@@ -417,7 +417,7 @@
 
   /* ---------- stockage (buckets « documents » et « rendus ») ---------- */
   const FICHIER_TEST = "data:text/plain;charset=utf-8," + encodeURIComponent("Fichier fictif (test PhysiquePro)");
-  const urlFictive = p => /\.(png|jpe?g)$/i.test(p || "") ? location.origin + "/icon-512.png" : /fiche-test\.pdf$/i.test(p || "") ? location.origin + "/sources/tests/fiche-test.pdf" : FICHIER_TEST;
+  const urlFictive = p => /\.(png|jpe?g)$/i.test(p || "") ? location.origin + "/icon-512.png" : /fiche-test\.pdf$/i.test(p || "") ? location.origin + "/sources/tests/fiche-test.pdf" : /\.webm$/i.test(p || "") ? location.origin + "/sources/tests/oral-test.webm" : FICHIER_TEST;
   const stockage = bucket => {
     const a = (op, data) => { APPELS.push({ bucket, op }); return Promise.resolve(ok(data)); };
     return {

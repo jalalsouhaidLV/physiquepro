@@ -10,6 +10,8 @@
      - prof : liste des élèves, conversation privée, effacement d'un message en 2 gestes ;
      - prof sur petit téléphone : l'onglet « Discussion » a sa ligne à lui (audit du 09/12/2026, point 4), il reste entier
        quand sa pastille grossit après l'affichage, et la barre des onglets ne défile plus ;
+     - lire les anciens messages : un message reçu, un retour sur l'onglet ou un message effacé ne ramène plus en bas (10/12/2026) ;
+     - messages oraux : enregistrés en MP4 (iPhone) ou WAV (autres), anciens WebM transformés sur iPhone (10/12/2026) ;
      - petits écrans et téléphones couchés : la zone pour écrire reste au-dessus de la barre du bas, à l'ouverture, après un
        envoi, quand la barre d'adresse se replie ou revient, et quand on tourne le téléphone.
    Lancer depuis la racine du dépôt : node sources/tests/test-chat.js [--captures]
@@ -253,6 +255,62 @@ const capture = async (page, nom) => { if (CAPTURES) { fs.mkdirSync(DOSSIER, { r
         await taille(page, 390, 664); g = await zone(page); verifier(!defaut(g) && g.page === 0, role + ", téléphone redressé (390 × 664) : " + (defaut(g) || "la page n'est pas revenue en haut (" + g.page + ")"));
         await capture(page, role + "-petit-ecran");
         await ctx.close(); } }
+    /* ---------- lire les anciens messages sans être ramené en bas (10/12/2026, signalé par Jalal sur iPhone et Android) ---------- */
+    for (const tel of [true, false]) {
+      const nomTel = tel ? "iPhone" : "Android";
+      const { ctx, page } = await ouvrir(nav, base, "eleve", tel ? { tel: true, heure: jour } : { vue: { width: 412, height: 915 }, heure: jour });
+      await page.evaluate(() => { const D = window.__PP_BOUCHON.DB.chat_messages, b = D[1]; for (let i = 0; i < 40; i++) D.push({ ...b, id: 100 + i, texte: "Ancien message numéro " + i + " assez long pour remplir l'écran du téléphone", cree_le: new Date(Date.now() - 3600e3 + i * 1000).toISOString() }); });
+      await aller(page, "#/chat/tle");
+      const etat = () => page.evaluate(() => { const b = document.getElementById("chatListe"), h = b.getBoundingClientRect().top, e = [...b.querySelectorAll(".chatmsg")].find(x => x.getBoundingClientRect().bottom > h + 1);
+        return { bas: b.scrollHeight - b.scrollTop - b.clientHeight, top: b.scrollTop, repere: e ? e.dataset.id + "@" + Math.round(e.getBoundingClientRect().top - h) : "", bouton: !!document.querySelector(".chatnouv") }; });
+      const recu = (id, auteur, texte) => page.evaluate(([id, auteur, texte]) => { const b = window.__PP_BOUCHON; b.direct("INSERT", "chat_messages", { ...b.DB.chat_messages[1], id, auteur: auteur || b.DB.chat_messages[1].auteur, texte, cree_le: new Date().toISOString() }); }, [id, auteur, texte]);
+      let e = await etat(); verifier(e.bas < 2, nomTel + " : la discussion ne s'ouvre pas sur le dernier message");
+      await page.evaluate(() => { document.getElementById("chatListe").scrollTop = 150; }); await page.waitForTimeout(300);
+      const avant = await etat();
+      await recu(990, null, "Message d'un camarade pendant la lecture"); await page.waitForTimeout(600);
+      e = await etat(); verifier(e.repere === avant.repere, nomTel + " : un message reçu fait bouger la lecture des anciens messages (" + avant.repere + " → " + e.repere + ")");
+      verifier(e.bouton, nomTel + " : pas de bouton « Nouveaux messages » quand un message arrive pendant la lecture");
+      await page.waitForTimeout(3000); e = await etat(); verifier(e.repere === avant.repere, nomTel + " : la liste bouge toute seule pendant la lecture");
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange"))); await page.waitForTimeout(900);
+      e = await etat(); verifier(e.repere === avant.repere, nomTel + " : retour sur l'onglet : la lecture a bougé (" + avant.repere + " → " + e.repere + ")");
+      await page.evaluate(() => window.__PP_BOUCHON.direct("DELETE", "chat_messages", { id: 105 })); await page.waitForTimeout(600);
+      e = await etat(); verifier(e.repere === avant.repere, nomTel + " : un message effacé fait bouger la lecture (" + avant.repere + " → " + e.repere + ")");
+      await page.click(".chatnouv"); await page.waitForTimeout(1200);
+      e = await etat(); verifier(e.bas < 2 && !e.bouton, nomTel + " : le bouton « Nouveaux messages » ne descend pas au dernier message");
+      await recu(991, null, "Message reçu en bas"); await page.waitForTimeout(600);
+      e = await etat(); verifier(e.bas < 2 && !e.bouton, nomTel + " : en bas, un nouveau message ne s'affiche pas en bas");
+      await page.evaluate(() => { document.getElementById("chatListe").scrollTop = 150; }); await page.waitForTimeout(300);
+      await recu(992, "00000000-0000-4000-8000-000000000002", "Mon message envoyé d'un autre appareil"); await page.waitForTimeout(600);
+      e = await etat(); verifier(e.bas < 2, nomTel + " : son propre message n'amène pas en bas");
+      await ctx.close();
+    }
+    /* ---------- messages oraux lisibles sur iPhone (10/12/2026, signalé par Jalal) ----------
+       ancien message WebM (enregistré par Chrome) : sur iPhone, transformé en WAV dans le téléphone ; ailleurs, lu tel quel */
+    for (const tel of [true, false]) {
+      const nomTel = tel ? "iPhone" : "Android";
+      const { ctx, page } = await ouvrir(nav, base, "eleve", tel ? { tel: true, heure: jour } : { vue: { width: 412, height: 915 }, heure: jour });
+      await aller(page, "#/chat/tle/prive"); await page.waitForTimeout(1500);
+      const a = await page.evaluate(() => { const x = document.querySelector("#chatListe audio.chataudio"); return x ? { src: x.src, duree: x.duration, ko: !!document.querySelector(".chatoralko") } : null; });
+      verifier(a && !a.ko, nomTel + " : le message oral du prof n'a pas de lecteur");
+      if (a) { verifier(tel ? /^blob:/.test(a.src) : /oral-test\.webm/.test(a.src), nomTel + " : message oral WebM " + (tel ? "non transformé pour l'iPhone" : "transformé sans raison") + " (" + a.src.slice(0, 40) + ")");
+        verifier(a.duree > 1, nomTel + " : le message oral ne se charge pas (durée " + a.duree + ")"); }
+      await ctx.close();
+    }
+    /* enregistrement : iPhone en MP4, les autres en WAV (lisibles partout) */
+    { const nav2 = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
+      try {
+        for (const tel of [true, false]) {
+          const nomTel = tel ? "iPhone" : "Android";
+          const { ctx, page } = await ouvrir(nav2, base, "eleve", tel ? { tel: true, heure: jour } : { vue: { width: 412, height: 915 }, heure: jour });
+          await aller(page, "#/chat/tle/prive");
+          await page.click('[data-act="chatoral"]'); await page.waitForTimeout(2200);
+          await page.click('[data-act="chatoralstop"]:not([data-annuler])'); await page.waitForTimeout(2000);
+          const m = await page.evaluate(() => { const D = window.__PP_BOUCHON.DB.chat_messages; return D[D.length - 1]; });
+          verifier(m && m.oral_secondes >= 1 && (tel ? m.fichier_type === "audio/mp4" && /\.m4a$/.test(m.fichier_nom) : m.fichier_type === "audio/wav" && /\.wav$/.test(m.fichier_nom)), nomTel + " : message oral enregistré dans un format que l'iPhone ne lit pas (" + (m && m.fichier_type) + ")");
+          verifier(await page.$("#chatListe .chatmsg.moi audio.chataudio"), nomTel + " : le message oral envoyé n'a pas de lecteur");
+          await ctx.close();
+        }
+      } finally { await nav2.close(); } }
     /* élève : aucun bouton pour effacer une conversation */
     { const { ctx, page } = await ouvrir(nav, base, "eleve", { heure: jour });
       await aller(page, "#/chat/tle/prive");
