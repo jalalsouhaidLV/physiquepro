@@ -226,5 +226,27 @@ end $$;
 
 -- ---------- résultat : affiché sous forme d'erreur volontaire, ce qui ANNULE tout ----------
 reset role;
+-- 9. ÉTAPE 56 : STRUCTURE. Rien n'est ouvert d'office aux visiteurs non connectés (contrôles faits avec les droits du tableau de bord)
+reset role;
+insert into t_res (groupe, test, obtenu, ok)
+  select 'Structure', 'Tables sans regles de securite (RLS)', coalesce(string_agg(c.relname, ', ' order by c.relname), 'aucune'), count(*) = 0
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relrowsecurity;
+insert into t_res (groupe, test, obtenu, ok)
+  select 'Structure', 'Tables ou vues avec un droit pour les visiteurs', coalesce(string_agg(c.relname, ', ' order by c.relname), 'aucune'), count(*) = 0
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+    and exists (select 1 from aclexplode(c.relacl) a where a.grantee in (0, 'anon'::regrole));
+insert into t_res (groupe, test, obtenu, ok)
+  select 'Structure', 'Sequences avec un droit pour les visiteurs', count(*) || ' sequence(s)', count(*) = 0
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'S'
+    and exists (select 1 from aclexplode(c.relacl) a where a.grantee in (0, 'anon'::regrole));
+insert into t_res (groupe, test, obtenu, ok)
+  select 'Structure', 'Fonctions appelables sans connexion (2 voulues : pp_accueil_public, pp_ping)', coalesce(string_agg(p.proname, ', ' order by p.proname), 'aucune'),
+         coalesce(string_agg(p.proname, ', ' order by p.proname), '') = 'pp_accueil_public, pp_ping'
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute');
+insert into t_res (groupe, test, obtenu, ok)
+  select 'Structure', 'Droits d''office des visiteurs sur les futurs objets crees par les scripts', count(*) || ' reglage(s)', count(*) = 0
+  from pg_default_acl d join pg_namespace n on n.oid = d.defaclnamespace
+  where n.nspname = 'public' and d.defaclrole = 'postgres'::regrole and exists (select 1 from aclexplode(d.defaclacl) a where a.grantee = 'anon'::regrole);
+
 do $$ begin raise exception E'RESULTAT\n%', (select string_agg(case when ok then 'OK ' else 'XX ' end || '[' || groupe || '] ' || test || ' -> ' || obtenu, E'\n' order by n)
-  || E'\nBILAN : ' || count(*) filter (where ok) || ' / ' || count(*) || ' controles reussis (tentatives bloquees, plus 1 temoin)' from t_res); end $$;
+  || E'\nBILAN : ' || count(*) filter (where ok) || ' / ' || count(*) || ' controles reussis (tentatives bloquees, 1 temoin, 5 controles de structure)' from t_res); end $$;
