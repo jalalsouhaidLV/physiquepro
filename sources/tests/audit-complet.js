@@ -93,6 +93,8 @@ const { demarrer } = require(REPO + "/sources/tests/serveur");
 const { chromium, devices } = require("playwright");
 let AXE = null; try { AXE = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8"); } catch (_) { console.log("(axe-core absent : contrôle d'accessibilité sauté — npm i axe-core dans sources/tests)"); }
 const UID = "00000000-0000-4000-8000-000000000002";
+/* les simulations du site (pages à part du dossier simulations/ch12) : chacune est mesurée de l'intérieur (niveau 3) */
+const SIMS_LOCALES = fs.readdirSync(path.join(REPO, "simulations", "ch12")).filter(f => /\.html$/.test(f)).map(f => f.replace(/\.html$/, "")).sort();
 const PAGES = {
   visiteur: ["/accueil", "/outils", "/simulations", "/physique", "/donnees"],
   eleve: ["/accueil", "/classe/tle", "/classe/tle/flux", "/classe/tle/travaux", "/classe/tle/personnes", "/classe/tle/notes", "/classe/snt",
@@ -205,9 +207,14 @@ function mesurer({ tel, zone, largeur, bloc, seul }) {
       }
     }
     for (const x of root.querySelectorAll("*")) {
-      if (!vis(x) || x.closest(EXCL)) continue;
+      if (!vis(x)) continue;
+      /* Un champ (texte, liste, case à cocher, curseur) n'a pas de texte à mesurer ici, mais il se touche du doigt : sa taille
+         et sa place sont vérifiées (mesures 3 et 5). Jusqu'au 11/12/2026, la boucle écartait les champs avec le reste de EXCL,
+         et la mesure 5, qui les nommait pourtant, ne les atteignait jamais. */
+      const champ = x.matches("input:not([type=hidden]),select,textarea") && !x.closest(".sr-only,.visually-hidden,[contenteditable]");
+      if (x.closest(EXCL) && !champ) continue;
       const s = getComputedStyle(x), r = x.getBoundingClientRect();
-      const aTexte = [...x.childNodes].some(c => c.nodeType === 3 && c.nodeValue.trim().length > 1);
+      const aTexte = !champ && [...x.childNodes].some(c => c.nodeType === 3 && c.nodeValue.trim().length > 1);
       /* 2. texte coupé par « … » ou caché */
       if (aTexte && (s.overflow !== "visible" || s.textOverflow === "ellipsis" || s.webkitLineClamp !== "none") && (x.scrollWidth > x.clientWidth + 2 || x.scrollHeight > x.clientHeight + 3) && !/textarea|pre/.test(x.tagName))
         R.push({ f: "texte rogné", el: chemin(x), t: x.textContent.trim().slice(0, 50) });
@@ -221,7 +228,7 @@ function mesurer({ tel, zone, largeur, bloc, seul }) {
       /* 5. petite cible sur téléphone */
       if (tel && x.matches("a[href],button,select,input:not([type=hidden]),[role=button],summary,label.opt") && !(x.tagName === "A" && x.closest("p,li,.richtext,.reponse,small,.notecom,.retour") && !x.className)) {
         if (x.type === "checkbox" || x.type === "radio") { const l = x.closest("label"); if (l && Math.min(l.getBoundingClientRect().height, l.getBoundingClientRect().width) >= 44) continue; }
-        if (Math.min(r.width, r.height) < 44 && s.position !== "absolute") R.push({ f: "cible < 44 px", el: chemin(x), t: Math.round(r.width) + "×" + Math.round(r.height) + " « " + (x.textContent.trim() || x.getAttribute("aria-label") || "").slice(0, 20) + " »" });
+        if (Math.min(r.width, r.height) < 44 && s.position !== "absolute") R.push({ f: "cible < 44 px", el: chemin(x), t: Math.round(r.width) + "×" + Math.round(r.height) + " « " + (champ ? x.getAttribute("aria-label") || x.placeholder || x.name || x.id || x.type || "" : x.textContent.trim() || x.getAttribute("aria-label") || "").slice(0, 20) + " »" });
       }
     }
     /* 6. éléments cliquables qui se chevauchent.
@@ -520,14 +527,14 @@ async function auditGroupe() {
     /* « sauf » : ce qui est dans « racine » mais appartient à une autre partie (la barre du haut, le menu de gauche et la barre
        du bas sont dans #app). Un lien rapide n'ouvre le panneau à côté qu'au-dessus de 760 px de large : en dessous, le site le
        laisse ouvrir un nouvel onglet, et ce contrôle n'y touche pas. */
-    const boutons = (racine, sauf) => page.evaluate(([sel, racine, sauf]) => { const vus = new Set(), out = [];
+    const boutons = (racine, sauf) => page.evaluate(([sel, racine, sauf]) => { const vus = new Set(), out = [], simLocale = x => /^simulations\//.test(x.dataset.u || "") ? x.dataset.u.replace(/^.*\/|\.html$/g, "") : "";
       for (const x of document.querySelectorAll(sel)) { if (!x.closest(racine) || (sauf && x.closest(sauf)) || x.disabled || x.getAttribute("aria-disabled") === "true") continue; const r = x.getBoundingClientRect(); if (!r.width || !r.height) continue;
-        const act = x.dataset.act || (x.tagName === "IMG" ? "image" : x.matches("a.qside") ? "lien" : "visio"), v = x.dataset.k || x.dataset.l || x.dataset.cle || "", k = act + (v ? "|" + v : "");
+        const act = x.dataset.act || (x.tagName === "IMG" ? "image" : x.matches("a.qside") ? "lien" : "visio"), v = x.dataset.k || x.dataset.l || x.dataset.cle || simLocale(x), k = act + (v ? "|" + v : "");
         if ((act === "lien" && innerWidth <= 760) || (act === "visio" && /Android/i.test(navigator.userAgent)) || (act === "image" && (x.closest("a") || x.dataset.eco))) continue; if (vus.has(k)) continue; vus.add(k);
         out.push({ act, v, k, t: (x.getAttribute("aria-label") || x.textContent || x.getAttribute("title") || "").trim().replace(/\s+/g, " ").slice(0, 25) }); }
       return out; }, [SEL_OUVRE, racine, sauf || ""]);
-    const toucher = (racine, b, sauf) => page.evaluate(([sel, racine, b, sauf]) => { for (const x of document.querySelectorAll(sel)) { if (!x.closest(racine) || (sauf && x.closest(sauf)) || x.disabled) continue; const r = x.getBoundingClientRect(); if (!r.width || !r.height) continue;
-        if ((x.dataset.act || (x.tagName === "IMG" ? "image" : x.matches("a.qside") ? "lien" : "visio")) !== b.act || (x.dataset.k || x.dataset.l || x.dataset.cle || "") !== b.v || (b.act === "image" && (x.closest("a") || x.dataset.eco))) continue; x.scrollIntoView({ block: "center" }); x.click(); return true; } return false; }, [SEL_OUVRE, racine, b, sauf || ""]);
+    const toucher = (racine, b, sauf) => page.evaluate(([sel, racine, b, sauf]) => { const simLocale = x => /^simulations\//.test(x.dataset.u || "") ? x.dataset.u.replace(/^.*\/|\.html$/g, "") : ""; for (const x of document.querySelectorAll(sel)) { if (!x.closest(racine) || (sauf && x.closest(sauf)) || x.disabled) continue; const r = x.getBoundingClientRect(); if (!r.width || !r.height) continue;
+        if ((x.dataset.act || (x.tagName === "IMG" ? "image" : x.matches("a.qside") ? "lien" : "visio")) !== b.act || (x.dataset.k || x.dataset.l || x.dataset.cle || simLocale(x)) !== b.v || (b.act === "image" && (x.closest("a") || x.dataset.eco))) continue; x.scrollIntoView({ block: "center" }); x.click(); return true; } return false; }, [SEL_OUVRE, racine, b, sauf || ""]);
     /* referme la fenêtre : touche Échap ; sinon son bouton Fermer, Annuler ou « Passer la visite », le seul clic fait dans une fenêtre */
     const fermer = async (p, etat) => {
       await page.keyboard.press("Escape"); await page.waitForTimeout(220);
@@ -542,7 +549,7 @@ async function auditGroupe() {
     };
     /* ouvre la fenêtre du bouton b (affiché dans « racine »), la mesure, puis la referme */
     /* le nom d'une fenêtre ouverte : celui du panneau, ou la sorte de la fenêtre ordinaire (lue dans l'état du site) */
-    const nomFenetre = async (z, b) => FENETRES[z] ? FENETRES[z] + (b && (z === "#labPanel .labboite" || z === "#sidePanel") ? " " + (b.v || b.act) : "")
+    const nomFenetre = async (z, b) => FENETRES[z] ? FENETRES[z] + (b && (z === "#labPanel .labboite" || z === "#sidePanel") ? " " + (b.act === "simu" ? "simu" : b.v || b.act) : "")
       : page.evaluate(() => { try { const m = window.__ppTest.etat().modal; return m ? m.kind + (m.kind === "confirm" ? ":" + (m.action || "information") : "") : "?"; } catch (_) { return "?"; } });
     /* un bouton de la liste ne doit ouvrir qu'une fenêtre de la page : un nouvel onglet est une erreur de la liste */
     const ongletsOuverts = (p, etat, b) => { if (b.act === "copieattente") onglets.length = 0; if (onglets.length) { res.push({ ecran: e.nom, page: p, etat, f: "bouton du contrôle qui ouvre un nouvel onglet", el: b.k, t: onglets.join(" ").slice(0, 110) }); onglets.length = 0; } };
@@ -551,6 +558,33 @@ async function auditGroupe() {
       await mesurePartie(p, etat, z, false, "fenêtre hors de l'écran"); note(p, etat, "fenêtre " + nom);
       if (!photosFaites.has(nom)) { photosFaites.add(nom); await photo(p, "fenetre-" + nom); }
       await blocs(p, z, etat + " > ");
+    };
+    /* ===== L'intérieur des simulations du site (niveau 3, 11/12/2026) =====
+       Une simulation du dossier simulations/ est une page à part, affichée dans un cadre : à côté de la page sur ordinateur,
+       en plein écran sur téléphone. Ni les mesures ni l'outil axe n'entraient dans ce cadre. Elle y est maintenant mesurée
+       comme une page, à la largeur réelle du cadre : au début de l'animation, à la fin (les nombres affichés sont alors les
+       plus longs), puis dans ses deux autres langues (les règles d'écriture du français ne valent que pour le français).
+       « cadre » : le cadre de la simulation, ou la page elle-même quand la simulation est ouverte seule (nouvel onglet). */
+    const mesureSimu = async (cadre, sim, p, etat, lieu) => {
+      const axeCadre = async () => { if (!AXE) return []; if (!(await cadre.evaluate(() => !!window.axe))) await cadre.addScriptTag({ content: AXE });
+        return cadre.evaluate(async () => { const r = await axe.run(document, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa"], resultTypes: ["violations"] }); return r.violations.flatMap(v => v.nodes.slice(0, 3).map(n => ({ f: "axe " + v.id, el: n.target.join(" "), t: (n.any[0]?.message || n.all[0]?.message || "").slice(0, 110) }))); }); };
+      const vus = new Set();
+      const mesure = async (lbl, francais) => {
+        const e2 = etat + (lbl ? " > " + lbl : ""), lf = await cadre.evaluate(() => document.documentElement.clientWidth);
+        let l = (await cadre.evaluate(mesurer, { tel, zone: null, largeur: lf })).concat(await axeCadre());
+        if (!francais) l = l.filter(x => !/^(accord|pas d'espace|« \.\.\. »)/.test(x.f));
+        ajoute(e, p, e2, l.filter(x => x.f === "valeur brute" || (!vus.has(cle(x)) && vus.add(cle(x)))).map(x => ({ ...x, el: "simulation " + sim + " : " + x.el })));
+        if (!lbl && !photosFaites.has(sim + lieu)) { photosFaites.add(sim + lieu); await photo(p, "simulation-" + sim + "-" + lieu); } note(p, e2, "simulation " + sim + " (" + lieu + (lbl ? ", " + lbl : "") + ")");
+      };
+      await mesure("", true);
+      if (await cadre.evaluate(() => { const t = document.getElementById("timeline"); if (!t) return false; t.value = t.max; t.dispatchEvent(new Event("input", { bubbles: true })); return true; })) { await page.waitForTimeout(350); await mesure("fin de l'animation", true); }
+      for (const lg of ["en", "ar", "fr"]) { if (!(await cadre.evaluate(lg => { const b = document.querySelector('.langs button[data-lang="' + lg + '"]'); if (!b) return false; b.click(); return true; }, lg))) break;
+        await page.waitForTimeout(300); if (lg !== "fr") await mesure("langue " + lg, false); }
+    };
+    const interieur = async (p, etat) => {
+      const cadre = page.frames().find(f => f !== page.mainFrame() && /\/simulations\/[^?#]+\.html/.test(f.url())); if (!cadre) return;
+      await cadre.waitForLoadState("load").catch(() => {}); await page.waitForTimeout(500);
+      await mesureSimu(cadre, cadre.url().replace(/^.*\/simulations\/(?:[^\/]+\/)*/, "").replace(/\.html.*$/, ""), p, etat + " > intérieur", "dans son cadre");
     };
     const fenetre = async (p, racine, b, prefixe, deja, sauf) => {
       const recharge = OUVRE_PUIS_RECHARGE.includes(b.act), memoire = recharge ? await page.evaluate(() => JSON.stringify(Object.entries(localStorage))) : null;
@@ -563,6 +597,7 @@ async function auditGroupe() {
       const nom = await nomFenetre(z, b);
       etat = prefixe + "fenêtre:" + nom + " (" + b.t + ")";
       await mesureFenetre(p, etat, z, nom);
+      if (z === "#ppSimu" || z === "#sidePanel") await interieur(p, etat);
       /* la visite guidée : une bulle par étape ; « Suivant » ne fait que passer à l'étape suivante */
       if (z === "#ppVisite .vbulle") for (let n = 2; n <= 12; n++) { await page.evaluate(() => { const s = document.querySelector('#ppVisite [data-vis="suivant"]'); if (s) s.click(); }); await page.waitForTimeout(200);
         if (!(await fenOuvertes()).includes(z)) break; await mesurePartie(p, etat + " > étape " + n, z, false, "fenêtre hors de l'écran"); note(p, etat + " > étape " + n, "fenêtre " + nom + " étape"); }
@@ -746,9 +781,57 @@ async function auditGroupe() {
         if (!z) res.push({ ecran: e.nom, page: p, etat: "fenêtre:fichier Word choisi", f: "fenêtre qui ne s'ouvre pas", el: "fichier Word", t: "#fileIn" });
         else { await page.waitForTimeout(300); const nom = await nomFenetre(z, null), etat = "fenêtre:" + nom + " (fichier Word choisi)"; await mesureFenetre(p, etat, z, nom); await fermer(p, etat); }
       }
+      /* les simulations du site ouvertes seules, en pleine page (lien « Ouvrir dans un nouvel onglet ») : sur un téléphone, le
+         cadre du plein écran a déjà la largeur de l'écran ; ailleurs, la page entière est plus large que le panneau à côté */
+      if (p === "/simulations" && !tel) {
+        for (const sim of SIMS_LOCALES) { await page.goto(base + "/simulations/ch12/" + sim + ".html", { waitUntil: "load" }); await page.waitForTimeout(400);
+          await mesureSimu(page.mainFrame(), sim, p, "simulation seule:" + sim, "en pleine page"); }
+        await page.goto(base + "/#/simulations", { waitUntil: "load" }); await page.waitForSelector("#app > :not(.loading)", { timeout: 15000, state: "attached" }); await page.waitForTimeout(800);
+      }
       errs.forEach(x => res.push({ ecran: e.nom, page: p, etat: "page", f: "erreur JS", el: "", t: x.slice(0, 160) }));
       /* après une page préparée, la page est rechargée : les données fictives redeviennent celles de départ */
       if (prepa) { prepaCourante = null; await recharger(); }
+    }
+    /* ===== Les cartes « du jour » de l'accueil (niveau 3, 11/12/2026) =====
+       La simulation, le défi, l'anecdote et la constante « du jour » changent chaque jour : ce contrôle ne mesurait que ceux
+       du jour où il tourne (un texte trop long pour un petit téléphone pouvait attendre son jour pendant des semaines). Ici,
+       dans une page à part, chaque carte de chaque sorte est affichée à son tour (window.__ppTest.decouverte, posé par
+       24-decouvertes.js pour les tests ; il rend le nombre de cartes de chaque sorte) et le bloc des cartes est mesuré. Le
+       défi l'est dans ses trois états : la question, la carte retournée après une réponse, la question revue avec la bonne
+       réponse en vert. Cette page demande « moins d'animations » : la carte se retourne alors d'un coup (sinon il faudrait
+       attendre une seconde et demie par défi) ; la carte animée, elle, est mesurée avec l'accueil, plus haut. Seul le bloc
+       des cartes est mesuré ici : le reste de l'accueil l'a déjà été. Pas sur les écrans « long » : ces cartes ne changent
+       pas avec la longueur des noms. window.__PP_CARTES : pour la preuve par le piège (essai-piege.js). */
+    if (PAGES[e.role].includes("/accueil") && !e.long) {
+      const ctx2 = await nav.newContext({ ...dev, ...(e.vue ? { viewport: e.vue } : {}), locale: "fr-FR", serviceWorkers: "block", colorScheme: e.sombre ? "dark" : "light", reducedMotion: "reduce", bypassCSP: true });
+      await ctx2.addInitScript(([uid, role]) => { window.__PP_ROLE = role; window.__PP_CARTES = 1; try { localStorage.setItem("pp_tel_" + uid + "_visite", "1"); localStorage.setItem("pp_tel_" + uid + "_installvu", "1"); } catch (_) {} }, [UID, e.role]);
+      await ctx2.route("**/*", r => { const u = new URL(r.request().url()); if (u.hostname === "127.0.0.1" || u.protocol === "data:" || u.protocol === "blob:") return r.continue(); return r.fulfill({ status: 200, contentType: /fonts\.googleapis/.test(u.hostname) ? "text/css" : "text/plain", body: "" }); });
+      const pg = await ctx2.newPage(), p = "/accueil", vus = new Set(), er2 = []; pg.on("pageerror", x => er2.push("JS " + x.message));
+      const mes = async (etat, zone, sorte) => { const l = await pg.evaluate(mesurer, { tel, zone, largeur: pg.viewportSize().width });
+        l.filter(x => x.f === "valeur brute" || (!vus.has(x.f + "|" + x.el + "|" + x.t) && vus.add(x.f + "|" + x.el + "|" + x.t))).forEach(x => res.push({ ecran: e.nom, page: p, etat, ...x }));
+        res.push({ ecran: e.nom, page: p, etat, f: "(ouvert)", el: sorte, t: "" }); };
+      const clic = s => pg.evaluate(s => { const b = [...document.querySelectorAll(s)].find(x => !x.disabled && x.getBoundingClientRect().width); if (!b) return false; b.click(); return true; }, s);
+      await pg.goto(base + "/#/accueil", { waitUntil: "load" }); await pg.waitForSelector("#app > :not(.loading)", { timeout: 15000 }); await pg.waitForTimeout(800);
+      /* le site dit combien il a de cartes de chaque sorte (et affichera la carte demandée) */
+      const nb = await pg.evaluate(() => { const t = window.__ppTest; return t && t.decouverte ? t.decouverte(0) : null; });
+      if (!nb) res.push({ ecran: e.nom, page: p, etat: "cartes du jour", f: "cartes du jour : le site ne sait plus les afficher une à une", el: "window.__ppTest.decouverte", t: "" });
+      else Object.keys(nb).forEach(k => res.push({ ecran: e.nom, page: p, etat: "cartes du jour", f: "(cartes du site)", el: k, t: String(nb[k]) }));
+      for (let j = 0, tours = nb ? Math.max(...Object.values(nb)) : 0; j < tours; j++) {
+        await pg.evaluate(j => { window.__ppTest.decouverte(j); window.dispatchEvent(new HashChangeEvent("hashchange")); }, j); await pg.waitForTimeout(j ? 90 : 400);
+        /* sur un téléphone, les cartes sont dans le bloc replié « Découverte du jour » : on l'ouvre (il reste ouvert ensuite) */
+        if (await pg.evaluate(() => { const d = document.querySelector("details.decjour"); if (!d || d.open) return false; d.querySelector("summary").click(); return true; })) await pg.waitForTimeout(350);
+        if (!(await pg.evaluate(() => { const z = document.querySelector(".decouvertes"); if (!z) return false; z.scrollIntoView({ block: "center" }); return true; }))) { res.push({ ecran: e.nom, page: p, etat: "cartes du jour", f: "cartes du jour introuvables", el: ".decouvertes", t: "" }); break; }
+        for (let n = 0; n < 15 && await pg.evaluate(() => [...document.querySelectorAll(".decouvertes .rv:not(.vu)")].filter(x => !x.checkVisibility || x.checkVisibility()).length); n++) await pg.waitForTimeout(60);
+        const etat = "cartes du jour:" + (j + 1);
+        const qui = await pg.evaluate(() => { const t = s => ((document.querySelector(s) || {}).textContent || "").trim().replace(/\s+/g, " "); return [["simulations", t(".decsim h3")], ["defis", t("#decDefi .recto h3")], ["anecdotes", t("#decFait > p")], ["constantes", t(".decconst .muted")]]; });
+        qui.forEach(([k, t]) => { if (j < nb[k]) res.push({ ecran: e.nom, page: p, etat, f: "(carte)", el: k, t }); });
+        await mes(etat, ".decouvertes", "carte du jour");
+        if (j < nb.defis && await clic('#decDefi [data-act="defirep"]')) { await pg.waitForTimeout(140);
+          await mes(etat + " > défi répondu", "#decDefi", "carte du jour (défi répondu)");
+          if (await clic('#decDefi [data-act="defiretour"]')) { await pg.waitForTimeout(90); await mes(etat + " > défi revu", "#decDefi", "carte du jour (défi revu)"); } }
+      }
+      er2.forEach(x => res.push({ ecran: e.nom, page: p, etat: "cartes du jour", f: "erreur JS", el: "", t: x.slice(0, 160) }));
+      await ctx2.close();
     }
     await ctx.close();
   }
@@ -828,7 +911,7 @@ else {
   const ouvrier = async () => { while (aFaire.length) ls.push(await un(aFaire.shift().nom)); };
   Promise.all(Array.from({ length: Math.max(1, Number(process.env.PP_AUDIT_PROCESSUS) || 4) }, ouvrier)).then(() => {
     const ouverts = ls.flat().filter(r => r.f === "(ouvert)");
-    const res = ls.flat().filter(r => r.f !== "(ouvert)" && !FAUX_POSITIFS.some(f => f(r)));
+    const res = ls.flat().filter(r => r.f[0] !== "(" && !FAUX_POSITIFS.some(f => f(r)));        /* « (ouvert) », « (carte) »… : des notes du contrôle, pas des constats */
     jumellesSombres().forEach(x => res.push({ f: "mode sombre : règle sans jumelle", el: x.el, t: x.t, ecran: "app.css", page: "", etat: "page" }));
     /* contrôle entier : chaque sorte de contenu replié doit avoir été ouverte au moins une fois */
     if (!FILTRE && !FILTRE_E) REPLIES_ATTENDUS.filter(k => !ouverts.some(r => r.el === k || r.el.startsWith(k + " "))).forEach(k => res.push({ f: "contenu replié jamais ouvert", el: k, t: "aucune page ne l'a montré", ecran: "", page: "", etat: "page" }));
@@ -840,17 +923,28 @@ else {
       FS.panneaux.filter(k => ![...fenOuv].some(o => o === k || o.startsWith(k + " "))).forEach(k => res.push({ f: "fenêtre jamais ouverte", el: k, t: "aucune page de ce contrôle ne l'a ouverte", ecran: "", page: "", etat: "page" }));
       Object.keys(FENETRES_NON_OUVERTES).filter(k => fenOuv.has(k) || !FS.sortes.includes(k)).forEach(k => res.push({ f: "liste des fenêtres non ouvertes à revoir", el: k, t: fenOuv.has(k) ? "elle a été ouverte : la retirer de la liste" : "elle n'existe plus dans le site : la retirer de la liste", ecran: "", page: "", etat: "page" }));
     }
+    /* niveau 3 : chaque simulation du site doit avoir été mesurée de l'intérieur, et chaque carte « du jour » affichée */
+    const sims = ouverts.filter(r => /^simulation /.test(r.el)), cartes = ouverts.filter(r => /^carte du jour/.test(r.el));
+    const cartesSite = {}, cartesVues = {}; ls.flat().forEach(r => { if (r.f === "(cartes du site)") cartesSite[r.el] = Math.max(cartesSite[r.el] || 0, Number(r.t)); else if (r.f === "(carte)" && r.t) (cartesVues[r.el] = cartesVues[r.el] || new Set()).add(r.t); });
+    if (!FILTRE && !FILTRE_E) {
+      SIMS_LOCALES.filter(s => !sims.some(r => r.el.startsWith("simulation " + s + " ("))).forEach(s => res.push({ f: "simulation jamais mesurée", el: s + ".html", t: "aucun écran ne l'a ouverte", ecran: "", page: "", etat: "page" }));
+      if (!Object.keys(cartesSite).length) res.push({ f: "cartes du jour jamais mesurées", el: "accueil", t: "aucun écran ne les a affichées une à une", ecran: "", page: "", etat: "page" });
+      Object.keys(cartesSite).filter(k => (cartesVues[k] || new Set()).size < cartesSite[k]).forEach(k => res.push({ f: "carte du jour jamais affichée", el: k, t: (cartesVues[k] || new Set()).size + " affichées sur " + cartesSite[k], ecran: "", page: "", etat: "page" }));
+    }
     if (FS.dialogues !== NB_DIALOGUES) res.push({ f: "fenêtres du site : le nombre a changé", el: FS.dialogues + " « role=dialog » dans sources/build, " + NB_DIALOGUES + " attendus", t: "revoir FENETRES et NB_DIALOGUES dans ce contrôle", ecran: "", page: "", etat: "page" });
     const fam = {};
     for (const r of res) { const k = r.f + " | " + r.el.replace(/\d+/g, "#").slice(0, 90) + " | " + (r.etat === "page" ? "page" : r.etat.split(":")[0]); (fam[k] = fam[k] || new Set()).add(r.ecran + " " + r.page + " " + r.t.slice(0, 50)); }
     const ks = Object.keys(fam).sort((a, b) => fam[b].size - fam[a].size);
     ks.forEach(k => console.log(fam[k].size + "  " + k + "\n      ex. " + [...fam[k]].slice(0, 2).join(" ; ")));
-    const replies = ouverts.filter(r => !/^fenêtre (?!copie Word)/.test(r.el)), fen = ouverts.filter(r => /^fenêtre (?!copie Word)/.test(r.el));
+    const replies = ouverts.filter(r => !/^fenêtre (?!copie Word)/.test(r.el) && !/^(simulation |carte du jour)/.test(r.el)), fen = ouverts.filter(r => /^fenêtre (?!copie Word)/.test(r.el));
     const sortes = {}; replies.forEach(r => { const k = r.el.replace(/^(élève|ligne travaux|couleur de cours) .*/, "$1"); sortes[k] = (sortes[k] || 0) + 1; });
     console.log("\nPages regardées : " + NB_PAGES + " (sur " + NB_ECRANS + " écrans).");
     console.log("Contenus repliés ouverts et mesurés : " + replies.length + (replies.length ? " (" + Object.keys(sortes).sort().map(k => k + " ×" + sortes[k]).join(", ") + ")" : ""));
     const sf = {}; fen.forEach(r => { const k = r.el.slice(8).replace(/ > .*/, "").replace(/ étape$/, ""); sf[k] = (sf[k] || 0) + 1; });
     console.log("Fenêtres ouvertes et mesurées : " + fen.length + " (" + Object.keys(sf).length + " sortes : " + Object.keys(sf).sort().map(k => k + " ×" + sf[k]).join(", ") + ")");
+    const ss = {}; sims.forEach(r => { const k = r.el.slice(11).replace(/ \(.*/, ""); ss[k] = (ss[k] || 0) + 1; });
+    console.log("Simulations mesurées de l'intérieur : " + sims.length + " mesures (" + Object.keys(ss).length + " simulations : " + Object.keys(ss).sort().map(k => k + " ×" + ss[k]).join(", ") + ")");
+    console.log("Cartes du jour mesurées : " + cartes.length + " (" + Object.keys(cartesSite).sort().map(k => k + " : " + (cartesVues[k] || new Set()).size + " sur " + cartesSite[k]).join(", ") + ")");
     console.log("Fenêtres que ce contrôle ne sait pas ouvrir : " + Object.keys(FENETRES_NON_OUVERTES).map(k => k + " (" + FENETRES_NON_OUVERTES[k] + ")").join(" ; ") + ".");
     const partiel = FILTRE || FILTRE_E ? " (AUDIT PARTIEL : " + [FILTRE ? "pages « " + process.env.PP_AUDIT_PAGES + " »" : "", FILTRE_E ? "écrans « " + process.env.PP_AUDIT_ECRANS + " »" : ""].filter(Boolean).join(", ") + " seulement ; avant une mise en ligne, lancer l'audit entier)" : "";
     console.log("Durée : " + Math.round((Date.now() - DEBUT) / 60000) + " min.");

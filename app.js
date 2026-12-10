@@ -5618,7 +5618,18 @@ const SAVIEZ = [
   "Le sel de cuisine (NaCl) est formé d'un métal très réactif, le sodium, et d'un gaz toxique, le dichlore."
 ];
 const jourN = (d = new Date()) => Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 864e5);
-const DEC = { defi: null, rep: null, fait: null };
+const DEC = { defi: null, rep: null, fait: null, sim: null, cst: null };
+/* La carte « du jour » : on avance de « pas » cartes par jour (un pas différent pour chaque sorte de carte, pour qu'elles ne
+   tournent pas ensemble). Si le pas et le nombre de cartes ont un diviseur commun, seule une partie des cartes passerait
+   (15 défis pour un élève de SI avec un pas de 5 : toujours les 3 mêmes ; 30 défis pour Tle + SNT : 6 seulement). On prend
+   alors le pas suivant qui n'a aucun diviseur commun avec le nombre de cartes : toutes passent, une par jour (11/12/2026).
+   pgcd : module 23 (outils de sciences). */
+const duJour = (n, pas) => { while (n > 1 && pgcd(pas, n) !== 1) pas++; return (jourN() * pas) % n; };
+const simsPhet = () => SIMS.flatMap(g => g.l).filter(x => x.src === "PhET");
+/* pour les tests (audit-complet.js) : affiche la simulation, le défi, l'anecdote et la constante numéro j, sans réponse au
+   défi ; rend le nombre de cartes de chaque sorte. Sans ce point d'entrée, un test ne voit que les cartes du jour où il tourne. */
+if (window.__ppTest) window.__ppTest.decouverte = j => { const T = simsPhet(); DEC.defi = j % DEFIS.length; DEC.fait = j % SAVIEZ.length; DEC.sim = j % T.length; DEC.cst = j % CONSTANTES.length; DEC.rep = null; DEC.flip = false;
+  return { defis: DEFIS.length, anecdotes: SAVIEZ.length, constantes: CONSTANTES.length, simulations: T.length }; };
 /* niveaux de l'élève connecté (d'après ses cours) ; vide = tous les niveaux */
 function niveauxEleve(){
   if (!S.user || S.prof || typeof actives !== "function") return [];
@@ -5628,23 +5639,23 @@ function niveauxEleve(){
 }
 const defisPourMoi = () => { const N = niveauxEleve(); const I = DEFIS.map((d, i) => i).filter(i => !N.length || N.includes(DEFIS[i][0])); return I.length ? I : DEFIS.map((d, i) => i); };
 function simDuJour(){
-  const N = niveauxEleve(), tout = SIMS.flatMap(g => g.l).filter(x => x.src === "PhET"), adapt = tout.filter(x => !N.length || N.some(n => (x.niv || "").includes(n === "Techno" ? "Techno" : n)));
+  const N = niveauxEleve(), tout = simsPhet(), adapt = tout.filter(x => !N.length || N.some(n => (x.niv || "").includes(n === "Techno" ? "Techno" : n)));
   const L = adapt.length ? adapt : tout;
-  const x = L[(jourN() * 7) % L.length], slug = (x.url.match(/sims\/html\/([^/]+)\//) || [])[1];
+  const x = DEC.sim != null ? tout[DEC.sim] : L[duJour(L.length, 7)], slug = (x.url.match(/sims\/html\/([^/]+)\//) || [])[1];
   return { ...x, img: `https://phet.colorado.edu/sims/html/${slug}/latest/${slug}-600.png` };
 }
 function carteDefi(){
-  const I = defisPourMoi(), i = DEC.defi ?? I[(jourN() * 5) % I.length], [niv, q, opts, ok, expl] = DEFIS[i], r = DEC.rep;
+  const I = defisPourMoi(), i = DEC.defi ?? I[duJour(I.length, 5)], [niv, q, opts, ok, expl] = DEFIS[i], r = DEC.rep;
   return `<article class="decarte decdefi" id="decDefi"><small class="declbl">${icon("quiz")} Défi du jour <span class="simniv">${esc(niv)}</span></small><h3>${esc(q)}</h3>
     <div class="defiopts">${opts.map((o, k) => `<button class="defiopt${r == null ? "" : k === ok ? " bon" : k === r ? " faux" : " off"}" data-act="defirep" data-k="${k}" ${r == null ? "" : "disabled"}>${esc(o)}</button>`).join("")}</div>
     ${r == null ? "" : `<p class="defiexpl"><b>${r === ok ? "Bravo !" : "Pas tout à fait."}</b> ${esc(expl)}</p><button class="linkbtn" data-act="defiautre">${icon("restore")} Un autre défi</button>`}</article>`;
 }
 function carteFait(){
-  const i = DEC.fait ?? (jourN() * 3) % SAVIEZ.length;
+  const i = DEC.fait ?? duJour(SAVIEZ.length, 3);
   return `<article class="decarte decfait" id="decFait"><small class="declbl">${icon("idea")} Le saviez-vous ?</small><p>${esc(SAVIEZ[i])}</p><button class="linkbtn" data-act="faitautre">${icon("restore")} Une autre anecdote</button>${constanteDuJour()}</article>`;
 }
 function constanteDuJour(){
-  const [n, sym, v, u] = CONSTANTES[(jourN() * 11) % CONSTANTES.length];
+  const [n, sym, v, u] = CONSTANTES[DEC.cst ?? duJour(CONSTANTES.length, 11)];
   return `<div class="decconst"><small class="declbl">${icon("key")} Constante du jour</small><b>${esc(sym).replace(/_(\w+)/, "<sub>$1</sub>")} = ${esc(v)} <span>${esc(u)}</span></b><span class="muted">${esc(n)}</span><a class="linkbtn" href="#/physique">Outils Scientifiques Importants ${icon("chevright")}</a></div>`;
 }
 function blocDecouvertes(){
@@ -5661,8 +5672,8 @@ IC.chevright = IC.chevright || '<path d="m9 6 6 6-6 6"/>';
 document.addEventListener("click", e => {
   const a = e.target.closest && e.target.closest('[data-act="defirep"],[data-act="defiautre"],[data-act="faitautre"]'); if (!a) return; e.preventDefault(); e.stopPropagation();
   if (a.dataset.act === "defirep") DEC.rep = Number(a.dataset.k);
-  else if (a.dataset.act === "defiautre") { const I = defisPourMoi(), cur = DEC.defi ?? I[(jourN() * 5) % I.length]; let n; do n = I[Math.floor(Math.random() * I.length)]; while (n === cur && I.length > 1); DEC.defi = n; DEC.rep = null; }
-  else { const cur = DEC.fait ?? (jourN() * 3) % SAVIEZ.length; let n; do n = Math.floor(Math.random() * SAVIEZ.length); while (n === cur); DEC.fait = n; }
+  else if (a.dataset.act === "defiautre") { const I = defisPourMoi(), cur = DEC.defi ?? I[duJour(I.length, 5)]; let n; do n = I[Math.floor(Math.random() * I.length)]; while (n === cur && I.length > 1); DEC.defi = n; DEC.rep = null; }
+  else { const cur = DEC.fait ?? duJour(SAVIEZ.length, 3); let n; do n = Math.floor(Math.random() * SAVIEZ.length); while (n === cur); DEC.fait = n; }
   const id = a.dataset.act === "faitautre" ? "decFait" : "decDefi", z = document.getElementById(id); if (z) z.outerHTML = a.dataset.act === "faitautre" ? carteFait() : carteDefi();
 }, true);
 /* =====================================================================
@@ -6263,7 +6274,7 @@ function confettis(box){
 
 /* 18 : défi du jour, la carte se retourne pour montrer l'explication */
 function carteDefiFlip(){
-  const I = defisPourMoi(), i = DEC.defi ?? I[(jourN() * 5) % I.length], [niv, q, opts, ok, expl] = DEFIS[i], r = DEC.rep, bon = r === ok;
+  const I = defisPourMoi(), i = DEC.defi ?? I[duJour(I.length, 5)], [niv, q, opts, ok, expl] = DEFIS[i], r = DEC.rep, bon = r === ok;
   return `<article class="decarte decdefi flipcarte${r != null && DEC.flip ? " retourne" : ""}" id="decDefi"><div class="defiflip">
     <div class="defiface recto"${r != null && DEC.flip ? ' aria-hidden="true"' : ""}><small class="declbl">${icon("quiz")} Défi du jour <span class="simniv">${esc(niv)}</span></small><h3>${esc(q)}</h3>
       <div class="defiopts">${opts.map((o, k) => `<button class="defiopt${r == null ? "" : k === ok ? " bon" : k === r ? " faux" : " off"}" data-act="defirep" data-k="${k}" ${r == null ? "" : "disabled"}>${esc(o)}</button>`).join("")}</div>
