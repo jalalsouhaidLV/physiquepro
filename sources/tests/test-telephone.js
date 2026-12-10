@@ -333,11 +333,21 @@ async function testsPetitEcran() {
     await page.tap('.drawer a[href="#/revisions"]'); await page.waitForTimeout(700);
     verif("E Menu du bas : un lien du menu ouvre la page et referme le menu (" + h + ")", await page.evaluate(() => location.hash === "#/revisions" && document.querySelector(".drawer").hidden));
   }
-  for (const h of ["#/accueil", "#/todo", "#/classe/tle", "#/classe/tle/travaux", "#/devoir/1", "#/quiz/1", "#/simulations", "#/semaine", "#/revisions"]) {
+  /* #/devoir/4 (ajouté le 10/12/2026) : devoir noté, avec un lien dans le commentaire du prof. Une adresse ne se coupe pas toute
+     seule : elle élargissait la page de 21 px. */
+  for (const h of ["#/accueil", "#/todo", "#/classe/tle", "#/classe/tle/travaux", "#/devoir/1", "#/devoir/4", "#/quiz/1", "#/simulations", "#/semaine", "#/revisions"]) {
     await aller(page, h, 900);
     const w = await page.evaluate(() => document.documentElement.scrollWidth);
     verif("F 320 px : rien ne dépasse sur le côté (" + h + ")", w <= 320, w + " px");
   }
+  /* le prof sur le même petit téléphone (10/12/2026) : son accueil faisait 347 px de large, à cause du bouton « Rechercher un
+     cours, un devoir, un élève… ». Sous 360 px, le bouton dit « Rechercher un cours, un devoir… », en entier. */
+  { const p = await contexte("Galaxy S9+", { role: "prof" }); await ouvrir(p.page);
+    const e = await p.page.evaluate(() => { const b = document.querySelector(".tdbsearch span"); return { w: document.documentElement.scrollWidth, iw: innerWidth, coupe: b ? b.scrollWidth - b.clientWidth : -1, texte: b ? b.innerText.replace(/\s+/g, " ").trim() : "" }; });
+    verif("F 320 px, prof : l'accueil ne dépasse pas sur le côté", e.w <= 320 && e.iw === 320, e.w + " px, fenêtre de " + e.iw + " px");
+    verif("F 320 px, prof : le bouton Rechercher affiche son texte en entier", e.coupe <= 1 && e.texte === "Rechercher un cours, un devoir…", "« " + e.texte + " », coupé de " + e.coupe + " px");
+    verif("Aucune erreur JavaScript (petit écran, prof)", !p.page.erreurs.length, p.page.erreurs.slice(0, 3).join(" | "));
+    await p.ctx.close(); }
   await aller(page, "#/todo", 900);
   const tt = await page.evaluate(() => Math.min(...[...document.querySelectorAll(".work .workrow .tt")].map(e => e.getBoundingClientRect().width)));
   verif("F 320 px : « À faire », titres sur une largeur lisible (pas coupés lettre par lettre)", tt >= 160, Math.round(tt) + " px");
@@ -505,6 +515,81 @@ async function testsCinquieme() {
   await ctx.close();
 }
 
+/* ---------- audit du 09/12/2026, point 4 : barre des onglets d'un cours (10/12/2026, choix de Jalal) ----------
+   Téléphone, droit ou couché (760 px de large au plus) : « 💬 Discussion » seul sur la dernière ligne, en toutes lettres, avec sa
+   pastille, les icônes au bout de cette ligne ; les autres onglets sur UNE ligne au-dessus ; aucun onglet coupé ni caché, la
+   barre ne défile plus de gauche à droite, rien ne se chevauche, tout fait au moins 44 px sous le doigt.
+   Plus large : tout sur une ligne quand ça tient (ordinateur), sinon un onglet passe à la ligne au lieu de se cacher sous les icônes.
+   Page Discussion sur téléphone : la barre est à la même place que sur les autres onglets du cours (même largeur, même hauteur).
+   Page Discussion sur un écran plus large : la barre est dans la page (32 px de moins qu'ailleurs, comme avant) ; sur une tablette
+   de 768 px, dans le cas le plus chargé, le dernier onglet y passe donc à la ligne (avant, il se cachait sous les icônes).
+   Chaque écran est essayé dans le cas le plus chargé : visio Teams visible, dossier OneDrive, pastille « 99+ ». */
+async function testsOnglets() {
+  console.log("\n— Barre des onglets d'un cours (audit du 09/12/2026, point 4) —");
+  const mesure = page => page.evaluate(() => {
+    const bar = document.querySelector(".tabsbar"), tabs = bar.querySelector(".tabs"), R = e => e.getBoundingClientRect();
+    const on = [...tabs.querySelectorAll("a")], chat = tabs.querySelector("a[data-chatbadge]"), ics = [...bar.querySelectorAll(".tabicons .ib")].filter(x => getComputedStyle(x).display !== "none");
+    const croise = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
+    const nom = x => (x.innerText || x.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim(), rb = R(bar), rc = R(chat), tous = [...on, ...ics];
+    return { gauche: Math.round(rb.left), largeur: Math.round(rb.width), haut: Math.round(rb.top + scrollY), hauteur: Math.round(rb.height),
+      lignes: new Set(on.map(a => Math.round(R(a).top))).size, defile: tabs.scrollWidth - tabs.clientWidth,
+      coupes: tous.filter(x => R(x).left < rb.left - 0.5 || R(x).right > rb.right + 0.5 || R(x).right > innerWidth + 0.5 || R(x).top < rb.top - 0.5 || R(x).bottom > rb.bottom + 0.5).map(nom),
+      chevauche: tous.flatMap((a, i) => tous.slice(i + 1).filter(b => croise(R(a), R(b))).map(b => nom(a) + " / " + nom(b))),
+      petits: tous.filter(x => R(x).width < 43.5 || R(x).height < 43.5).map(x => nom(x) + " " + Math.round(R(x).width) + "×" + Math.round(R(x).height)),
+      chatTexte: nom(chat), chatSeul: on.every(a => a === chat || R(a).bottom <= rc.top + 1), pastille: !!chat.querySelector(".chatn") && R(chat.querySelector(".chatn")).width > 0,
+      icones: ics.length, iconesLigneChat: ics.every(i => R(i).top >= rc.top - 1 && R(i).bottom <= rc.bottom + 1),
+      masque: getComputedStyle(tabs).maskImage || getComputedStyle(tabs).webkitMaskImage || "none" };
+  });
+  const charger = async page => {            /* cas le plus chargé : visio Teams visible, dossier OneDrive */
+    await page.evaluate(() => { window.__ppTest.etat().classes.forEach(c => { c.teams_url = "https://teams.microsoft.com/l/meetup-join/essai"; c.teams_visible = true; c.dossier_onedrive = "https://exemple.sharepoint.com/dossier"; }); }); };
+  const pastille99 = async page => { await page.evaluate(() => { const a = document.querySelector(".tabsbar a[data-chatbadge]"), b = a.querySelector(".chatn"); if (b) b.textContent = "99+"; else a.insertAdjacentHTML("beforeend", '<span class="chatn">99+</span>'); }); await page.waitForTimeout(250); };
+  /* [nom, rôle, appareil Playwright ou null (ordinateur), écran, forme attendue : "tel" (deux lignes), "ligne" (une ligne),
+     "libre" (une ou deux lignes), forme attendue sur la page Discussion si elle diffère] */
+  const CAS = [
+    ["élève, petit Android 320 px", "eleve", "Pixel 7", { width: 320, height: 640 }, "tel"],
+    ["élève, iPhone 13", "eleve", "iPhone 13", null, "tel"],
+    ["élève, Pixel 7", "eleve", "Pixel 7", null, "tel"],
+    ["élève, petit téléphone couché (568 px)", "eleve", "Pixel 7", { width: 568, height: 320 }, "tel"],
+    ["élève, iPhone 13 couché (750 px)", "eleve", "iPhone 13 landscape", null, "tel"],
+    ["élève, tablette (768 px)", "eleve", "Pixel 7", { width: 768, height: 1024 }, "ligne", "libre"],
+    ["élève, ordinateur 1280 px", "eleve", null, { width: 1280, height: 860 }, "ligne"],
+    ["prof, petit Android 320 px", "prof", "Pixel 7", { width: 320, height: 640 }, "tel"],
+    ["prof, iPhone 13", "prof", "iPhone 13", null, "tel"],
+    ["prof, téléphone large (700 px)", "prof", "Pixel 7", { width: 700, height: 500 }, "tel"],
+    ["prof, téléphone couché (844 px)", "prof", "Pixel 7", { width: 844, height: 390 }, "libre"],
+    ["prof, tablette (768 px)", "prof", "Pixel 7", { width: 768, height: 1024 }, "libre"],
+    ["prof, ordinateur étroit (1100 px)", "prof", null, { width: 1100, height: 800 }, "libre"],
+    ["prof, ordinateur 1024 px", "prof", null, { width: 1024, height: 768 }, "ligne"],
+    ["prof, ordinateur 1280 px", "prof", null, { width: 1280, height: 860 }, "ligne"]
+  ];
+  for (const [nom, role, appareil, vue, forme, formeChat] of CAS) {
+    const { ctx, page } = await contexte(appareil, { role, ...(vue ? { vue } : {}) });
+    await ouvrir(page); await charger(page);
+    const pb = (m, forme) => { const p = [];
+      if (m.coupes.length) p.push("coupé ou hors de la barre : " + m.coupes.join(", "));
+      if (m.defile > 1) p.push("la barre défile encore de " + m.defile + " px");
+      if (m.masque !== "none") p.push("dégradé de défilement encore là");
+      if (m.chevauche.length) p.push("se chevauchent : " + m.chevauche.join(" ; "));
+      if (!/Discussion/.test(m.chatTexte)) p.push("l'onglet s'appelle « " + m.chatTexte + " »");
+      if (!m.pastille) p.push("pastille des messages non lus absente");
+      if (appareil && m.petits.length) p.push("moins de 44 px : " + m.petits.join(", "));
+      if (forme === "tel") { if (m.lignes !== 2) p.push(m.lignes + " ligne(s) d'onglets au lieu de 2"); if (!m.chatSeul) p.push("« Discussion » n'est pas seul sur la dernière ligne"); if (!m.icones || !m.iconesLigneChat) p.push("les icônes ne sont pas sur la ligne de « Discussion »"); }
+      if (forme === "ligne") { if (m.lignes !== 1) p.push(m.lignes + " lignes d'onglets au lieu d'une"); if (m.hauteur > 53) p.push("barre haute de " + m.hauteur + " px"); }
+      if (forme === "libre" && m.lignes > 2) p.push(m.lignes + " lignes d'onglets");
+      return p.join(" | "); };
+    await aller(page, "#/classe/tle/travaux", 900); await pastille99(page);
+    const a = await mesure(page), pa = pb(a, forme);
+    verif("P4 Onglets du cours, " + nom + " : aucun onglet caché, rien ne se chevauche", !pa, pa);
+    await aller(page, "#/chat/tle", 1100); await pastille99(page);
+    const b = await mesure(page); let pc = pb(b, formeChat || forme);
+    if (forme === "tel" && (b.gauche !== a.gauche || b.largeur !== a.largeur || b.haut !== a.haut)) pc += (pc ? " | " : "") + "la barre change de place sur la page Discussion (" + [b.gauche, b.haut, b.largeur].join(",") + " au lieu de " + [a.gauche, a.haut, a.largeur].join(",") + ")";
+    if (page.erreurs.length) pc += (pc ? " | " : "") + "erreur JavaScript : " + page.erreurs[0];
+    verif("P4 Onglets du cours, " + nom + ", page Discussion : même barre, à la même place sur téléphone", !pc, pc);
+    await capture(page, "P4-onglets-" + nom.replace(/[^a-z0-9]+/gi, "-"));
+    await ctx.close();
+  }
+}
+
 (async () => {
   const srv = await demarrer(0); base = "http://127.0.0.1:" + srv.address().port;
   nav = await chromium.launch({ headless: !VOIR });
@@ -513,7 +598,7 @@ async function testsCinquieme() {
     verif("D29 Raccourcis de l'icône (À faire, Agenda, Mes notes)", (man.shortcuts || []).map(x => x.name).join(",") === "À faire,Agenda,Mes notes");
     verif("D28 L'appli accepte les partages (share_target)", man.share_target && man.share_target.method === "POST" && man.share_target.params.files[0].accept.includes("image/*"));
     const SEUL = (process.argv.find(x => x.startsWith("--seul=")) || "").slice(7);   /* ex. --seul=testsCinquieme : une seule série, pour corriger vite */
-    const SERIES = { testsIPhone, testsVisite, testsAndroid, testsPetitEcran, testsTroisieme, testsQuatrieme, testsCinquieme, testsAppli };
+    const SERIES = { testsIPhone, testsVisite, testsAndroid, testsPetitEcran, testsTroisieme, testsQuatrieme, testsCinquieme, testsAppli, testsOnglets };
     for (const [nom, f] of Object.entries(SERIES)) if (!SEUL || SEUL === nom) await f();
   } catch (e) { verif("Le test a planté", false, String(e && e.stack || e).slice(0, 400)); }
   finally { await nav.close(); srv.close(); }

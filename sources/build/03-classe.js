@@ -34,7 +34,14 @@ function classTabs(c, tab){
   if (S.prof) T.push(["corriger", "À corriger"]);
   /* Discussion en direct (étape 51) : sa propre adresse #/chat/<cours>, pastille des messages non lus */
   if (typeof VUES_PRO !== "undefined" && VUES_PRO.chat) T.push(["chat", `<span class="tl">💬 Discussion</span><span class="tc">💬 Chat</span>${typeof pastilleChat === "function" ? pastilleChat(nonLus(c.id)) : ""}`, "#/chat/" + esc(c.id)]);
-  return `<div class="tabsbar" style="--c:var(${C(c.couleur).c})"><div class="tabs" role="tablist">${T.map(([k, l, h]) => `<a role="tab" aria-selected="${tab === k}" href="${h || `#/classe/${esc(c.id)}/${k}`}"${k === "chat" ? ` data-chatbadge="${esc(c.id)}|"` : ""}>${l}</a>`).join("")}</div>
+  /* barre d'un cours (audit du 09/12/2026, point 4) : « tbcours » = aucun onglet caché, un onglet qui ne tient pas passe à la ligne ;
+     « avecchat » = sur téléphone, l'onglet Discussion a sa ligne à lui, les icônes à sa droite (app.css, fin du fichier).
+     Deux éléments vides, invisibles et muets pour les lecteurs d'écran, servent à cette mise en page sur téléphone : « tabsaut »
+     (retour à la ligne avant Discussion) et « tabsp » (place gardée pour les icônes au bout de sa ligne). De vrais éléments et non
+     des ::before / ::after : quand on tourne le téléphone, Chrome ne remet le style d'un ::before à jour qu'à l'image suivante,
+     et la page Discussion se mesurait sur une barre de trois lignes qui n'existait qu'un instant. */
+  const avecChat = T.some(([k]) => k === "chat");
+  return `<div class="tabsbar tbcours${avecChat ? " avecchat" : ""}" style="--c:var(${C(c.couleur).c})"><div class="tabs" role="tablist">${T.map(([k, l, h]) => `<a role="tab" aria-selected="${tab === k}" href="${h || `#/classe/${esc(c.id)}/${k}`}"${k === "chat" ? ` data-chatbadge="${esc(c.id)}|"` : ""}>${l}</a>`).join("")}${avecChat ? `<span class="tabsaut" aria-hidden="true"></span><span class="tabsp" aria-hidden="true"></span>` : ""}</div>
     <div class="tabicons">
       ${teamsVisible(c) ? `<a class="ib${S.prof ? "" : " teams"}" href="${esc(c.teams_url)}" target="_blank" rel="noopener" title="Visio Teams de la classe" aria-label="Visio Teams de la classe">${icon("video")}</a>` : ""}
       <a class="ib" href="#/agenda/${esc(c.id)}" title="Agenda du cours" aria-label="Agenda du cours">${icon("cal")}</a>

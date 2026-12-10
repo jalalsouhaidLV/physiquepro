@@ -301,25 +301,59 @@ APRES_RENDU.push(() => {
      de 150 px : la zone pour écrire passait sous la barre du bas, et de plus en plus à chaque fois ;
    - écran très bas (téléphone tourné : pas la place pour 240 px entre la barre du haut et celle du bas) : la boîte prend toute
      cette place et la page est amenée dessus, une seule fois par conversation ouverte. Les messages et la zone pour écrire se
-     voient tout de suite, sans faire glisser la page. Le clavier ne change rien ici (innerHeight ne bouge pas quand il s'ouvre). */
+     voient tout de suite, sans faire glisser la page. Le clavier ne change rien ici (innerHeight ne bouge pas quand il s'ouvre).
+   Point 4 du même audit (10/12/2026, deux lignes d'onglets sur téléphone) : la règle vaut maintenant pour TOUT écran où la boîte
+   n'a pas 240 px sous les onglets (petit téléphone tenu droit, grand téléphone couché). Avant, entre « très bas » et « assez
+   haut », la boîte gardait 240 px et sa zone pour écrire passait sous la barre du bas (jusqu'à 157 px sur un écran de 844 × 390).
+   La page descend juste ce qu'il faut, jusqu'au premier repère qui laisse 240 px à la boîte : la ligne « Discussion » des onglets
+   (la première ligne passe sous la barre du haut), puis les boutons Classe / Privé, puis la boîte elle-même (écran très bas).
+   Le repère est choisi une fois par conversation ouverte ET par largeur d'écran, puis gardé :
+   - la barre d'adresse du téléphone se replie ou revient (la hauteur change, pas la largeur) : la boîte s'allonge ou raccourcit,
+     la page ne bouge pas toute seule, la zone pour écrire reste juste au-dessus de la barre du bas ;
+   - le téléphone est tourné (la largeur change) : nouveau choix, et la page est amenée au nouveau repère ;
+   - écran agrandi avec deux doigts : on ne déplace rien.
+   Après un changement de taille, le calcul est refait un quart de seconde plus tard : certains téléphones annoncent la rotation
+   avant d'avoir fini de remettre la page en place.
+   Les places se lisent dans la mise en page (offsetTop), pas à l'écran (getBoundingClientRect) : une page qui vient de s'ouvrir
+   glisse de 6 px pendant 0,3 s (animation « pageIn »), et un calcul fait pendant ce glissement voyait la boîte plus bas
+   qu'elle n'est : elle restait trop courte de 2 à 4 px. */
+const placeDansLaPage = e => { let y = 0; for (let x = e; x; x = x.offsetParent) y += x.offsetTop + (x === e ? 0 : x.clientTop); return y; };
 function ajusterHauteurChat(){
-  const b = document.querySelector(".chatboite"); if (!b) return;
+  const b = document.querySelector(".chatboite"); if (!b) { CHAT.place = ""; return; }   /* liste des élèves : pas de boîte, tout sera replacé au retour */
   const nav = [...document.querySelectorAll("nav")].find(n => { const st = getComputedStyle(n); return st.position === "fixed" && n.getBoundingClientRect().top > innerHeight / 2 && n.offsetHeight > 0; });
-  const bas = nav ? innerHeight - nav.getBoundingClientRect().top : 0, haut = b.getBoundingClientRect().top + scrollY;
+  const bas = nav ? innerHeight - nav.getBoundingClientRect().top : 0, haut = placeDansLaPage(b);
   /* bas de la barre du haut une fois collée en haut de l'écran (elle a une petite marge tant que la page n'a pas défilé) */
   const barre = document.querySelector(".topbar"), stb = barre ? getComputedStyle(barre) : null, sousBarre = stb && /sticky|fixed/.test(stb.position) ? Math.round((parseFloat(stb.top) || 0) + barre.offsetHeight) : 0;
   const libre = innerHeight - sousBarre - bas - 12;
-  if (libre < 240) {
-    b.style.minHeight = "140px"; b.style.height = Math.max(140, Math.round(libre)) + "px";
-    if (CHAT.place !== location.hash) { CHAT.place = location.hash; scrollTo(0, Math.max(0, Math.round(haut - sousBarre - 6))); }
+  /* place pour la boîte sous les onglets, page tout en haut (hauteur de l'écran : le clavier ne compte pas) */
+  const reste = innerHeight - haut - bas - 10;
+  if (reste < 240) {
+    const zoom = !!window.visualViewport && Math.abs(visualViewport.scale - 1) > .01;
+    const nouveau = !(CHAT.place === location.hash && (CHAT.placeL === innerWidth || zoom));
+    if (nouveau) {
+      const y = placeDansLaPage, reperes = [];
+      const tabs = document.querySelector(".chatpage .tabsbar .tabs"), t0 = tabs && tabs.querySelector("a"), tc = tabs && tabs.querySelector("a[data-chatbadge]");
+      if (t0 && tc && y(tc) > y(t0) + 4) reperes.push(Math.round(y(tc) - sousBarre));               /* la ligne « Discussion » juste sous la barre du haut */
+      const so = document.querySelector(".chatpage .chatonglets"); if (so) reperes.push(Math.round(y(so) - sousBarre - 6));   /* les boutons Classe / Privé */
+      const fin = Math.max(0, Math.round(haut - sousBarre - 6));                                    /* la boîte elle-même */
+      const d = reperes.find(s => s > 0 && s < fin && reste + s >= 240);
+      CHAT.place = location.hash; CHAT.placeL = innerWidth; CHAT.placeFin = d == null; CHAT.placeY = d == null ? fin : d;
+    }
+    /* hauteur pour la place choisie : le bas de la boîte arrive juste au-dessus de la barre du bas */
+    b.style.minHeight = "140px";
+    b.style.height = Math.max(140, Math.round(CHAT.placeFin ? libre : reste + CHAT.placeY)) + "px";
+    /* la page n'est amenée à sa place qu'APRÈS : la nouvelle hauteur de la boîte fait la longueur de la page, donc jusqu'où elle peut descendre */
+    if (nouveau) scrollTo(0, CHAT.placeY);
     return;
   }
   if (CHAT.place && CHAT.place === location.hash) { CHAT.place = ""; scrollTo(0, 0); }   /* téléphone redressé : la page revient en haut */
   b.style.minHeight = "";
   b.style.height = Math.max(240, Math.round((window.visualViewport ? visualViewport.height : innerHeight) - haut - bas - 10)) + "px";
 }
-window.addEventListener("resize", () => { if (route().v === "chat") ajusterHauteurChat(); });
-if (window.visualViewport) visualViewport.addEventListener("resize", () => { if (route().v === "chat") ajusterHauteurChat(); });
+let _chatTaille = 0;
+const tailleChangee = () => { if (route().v !== "chat") return; ajusterHauteurChat(); clearTimeout(_chatTaille); _chatTaille = setTimeout(() => { if (route().v === "chat") ajusterHauteurChat(); }, 250); };
+window.addEventListener("resize", tailleChangee);
+if (window.visualViewport) visualViewport.addEventListener("resize", tailleChangee);
 
 /* ---------- message oral ---------- */
 async function debutOral(){
@@ -393,7 +427,9 @@ ACTIONS_PLUS.chateffok = async (a, e) => {
   catch (err) { CHAT.effConv = null; render(); toast("Effacement impossible : " + ((err && err.message) || err)); }
 };
 
-/* barre des onglets d'un cours (téléphone) : l'onglet ouvert est toujours visible, même s'il est loin à droite (09/12/2026).
+/* barre d'onglets qui défile de gauche à droite (téléphone) : l'onglet ouvert est toujours visible, même s'il est loin à droite
+   (09/12/2026). Depuis le 10/12/2026 (audit, point 4), la barre d'un COURS ne défile plus (un onglet qui ne tient pas passe à la
+   ligne, et « Discussion » a sa ligne à lui sur téléphone) : ce qui suit ne sert plus que de filet, là où une barre défile encore.
    La barre peut encore s'élargir APRÈS l'affichage (pastille des messages non lus qui arrive, police qui finit de se charger,
    téléphone qu'on tourne) : l'onglet ouvert est remis en vue chaque fois qu'un onglet ou la barre change de TAILLE,
    pas seulement à l'affichage. Sans cela, l'onglet « Discussion » du prof restait parfois coupé de 23 px (la pastille).

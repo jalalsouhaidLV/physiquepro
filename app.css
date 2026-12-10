@@ -3034,3 +3034,48 @@ span.chateffun{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 }
 /* très petit téléphone (320 px) : le mot d'invite « Écris… » tient en entier à côté des quatre boutons de 44 px */
 @media (max-width:349px){.chatsaisie textarea{padding-inline:8px}}
+/* ---- audit du 09/12/2026, point 4 : barre des onglets d'un cours (10/12/2026, choix de Jalal) ----
+   Avant, cette barre défilait de gauche à droite : sur téléphone, « Discussion », le dernier onglet, restait caché sous les
+   icônes de droite. Maintenant aucun onglet n'est caché : la barre ne défile plus, un onglet qui ne tient pas passe à la ligne
+   (classe « tbcours », posée par classTabs, 03-classe.js). Sur ordinateur tout tient sur une ligne : rien ne bouge. */
+.tabsbar.tbcours{align-items:flex-end}
+.tabsbar.tbcours .tabs{flex-wrap:wrap;row-gap:0;overflow:visible;-webkit-mask-image:none;mask-image:none}
+/* les icônes de droite occupent la hauteur d'une ligne d'onglets (étai invisible, de la taille d'un onglet) : sur une seule
+   ligne elles restent centrées comme avant ; si les onglets passent sur deux lignes, elles se rangent sur la dernière */
+.tabsbar.tbcours .tabicons{align-items:center}
+.tabsbar.tbcours .tabicons::before{content:"\200b";flex:none;width:0;margin-right:-2px;padding:14px 0 11px;border-bottom:3px solid transparent;font-size:.92rem;font-weight:500}
+/* téléphone, droit ou couché (760 px de large au plus) : « 💬 Discussion » a toujours sa ligne à lui, en toutes lettres, avec le
+   nombre de messages non lus ; les icônes se rangent au bout de cette ligne (classe « avecchat »).
+   « tabsaut » et « tabsp » sont deux éléments vides posés par classTabs après les onglets (cachés sur ordinateur). */
+.tabs .tabsaut,.tabs .tabsp{display:none}
+@media (max-width:760px){
+  .tabsbar.avecchat{display:block;position:relative}
+  .tabsbar.avecchat .tabs{column-gap:2px}
+  /* retour à la ligne avant « Discussion », avec un filet entre les deux lignes */
+  .tabsbar.avecchat .tabs .tabsaut{display:block;order:1;flex:0 0 100%;height:0;border-top:1px solid var(--line)}
+  .tabsbar.avecchat .tabs a[data-chatbadge]{order:2}
+  .tabsbar.avecchat .tabs a[data-chatbadge] .tl{display:inline}
+  .tabsbar.avecchat .tabs a[data-chatbadge] .tc{display:none}
+  /* place gardée pour les icônes au bout de la ligne « Discussion » (232 px = cinq icônes ; 92 px = deux, sous 600 px de large) :
+     si l'onglet et les icônes ne tiennent pas côte à côte (texte très agrandi), les icônes ont une ligne à elles au lieu de
+     recouvrir l'onglet */
+  .tabsbar.avecchat .tabs .tabsp{display:block;order:3;flex:0 0 232px;height:44px}
+  .tabsbar.avecchat .tabicons{position:absolute;right:4px;bottom:2px}
+  .tabsbar.avecchat .tabicons::before{content:none}
+  /* page Discussion : la barre des onglets se place comme sur les autres onglets du cours (même largeur, collée sous la barre
+     du haut) et les espaces se resserrent : avec deux lignes d'onglets, la boîte des messages garde la place qu'elle avait */
+  .page.chatpage{gap:10px}
+  .chatpage>.tabsbar{margin:-24px calc(-1*max(16px,env(safe-area-inset-right,0px))) 0 calc(-1*max(16px,env(safe-area-inset-left,0px)))}
+  .chatpage .chatonglets{margin:2px 0 0}
+}
+@media (max-width:600px){.tabsbar.avecchat .tabs .tabsp{flex-basis:92px}}
+/* ---- trouvé pendant le point 4 de l'audit du 09/12/2026 (10/12/2026) : deux pages plus larges que l'écran sur un téléphone de
+   320 px. Une page plus large que l'écran se promène de gauche à droite sous le doigt, et le téléphone peut l'afficher
+   un peu agrandie ensuite.
+   1. Accueil du prof : le bouton « Rechercher un cours, un devoir, un élève… » imposait sa largeur à tout l'en-tête. L'en-tête
+      ne dépasse plus jamais la page, et sous 360 px le bouton dit « Rechercher un cours, un devoir… » comme pour les élèves.
+   2. Page d'un devoir, côté élève : un long lien dans le commentaire du prof (une adresse ne se coupe pas toute seule)
+      élargissait la page. Le commentaire passe maintenant à la ligne où il faut, même au milieu d'une adresse. */
+.tdb>*{min-width:0}
+@media (max-width:359px){.tdbsearch .tdbplus{display:none}}
+.retour>*{min-width:0;overflow-wrap:anywhere}
