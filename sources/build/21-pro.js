@@ -395,16 +395,19 @@ function liesCorbeille(L, p){
 const PRINCIPAUX_CORB = ["devoirs", "quiz", "supports", "themes", "annonces", "flashcards", "rendus", "commentaires"];
 const principalCorbeille = L => PRINCIPAUX_CORB.map(t => L.find(x => x.table_nom === t)).find(Boolean) || L[0];
 /* Un élément ne peut revenir que si ce qui le porte existe encore : son cours (supprimer un cours est définitif), son thème,
-   son devoir pour un travail rendu, son annonce pour un commentaire. Sinon la base ne ferait rien revenir, et retirerait quand
-   même l'élément de la corbeille : il serait perdu pour de bon (essai du 10/12/2026 sur la maquette de la base : un devoir
-   restauré après la suppression de son thème ne revenait pas, et ne pouvait plus être restauré ensuite). Le bouton
+   son devoir pour un travail rendu, son annonce pour un commentaire. Sinon la base ne fait rien revenir : le bouton
    « Restaurer » n'est donc pas proposé, et la ligne dit quoi restaurer d'abord (constat C de l'audit du 09/12/2026).
+   Avant le script 58 (10/12/2026), la base retirait quand même l'élément de la corbeille, et il était perdu pour de bon (essai
+   sur la maquette de la base : un devoir restauré après la suppression de son thème ne revenait pas, et ne pouvait plus être
+   restauré ensuite). Depuis le script 58, ce que la base ne peut pas remettre reste dans la corbeille et pourra revenir quand
+   ce qui lui manque sera restauré : la règle ci-dessous évite au professeur un bouton qui ne ferait rien, et lui dit pourquoi.
    Même règle pour le compte de l'élève : quand un élève supprime son compte, ses travaux rendus, ses notes et ses résultats de
    questionnaire partent d'un coup dans la corbeille, et rien de cela ne peut revenir (un compte supprimé ne revient jamais : l'élève
-   qui se reconnecte reçoit un nouveau compte ; essai du 10/12/2026 sur la maquette : 0 ligne remise, et le lot quittait la corbeille).
-   Une annonce ou un commentaire d'élève, eux, reviennent même sans le compte de leur auteur.
+   qui se reconnecte reçoit un nouveau compte ; essai du 10/12/2026 sur la maquette : 0 ligne remise).
+   Une annonce ou un commentaire d'élève, eux, reviennent même sans le compte de leur auteur (depuis le script 58 : rendus à
+   leur auteur s'il existe encore, sans auteur sinon ; avant, ils passaient au compte du professeur).
    La liste suit toutes les clés de la base : cours, thème, devoir, travail rendu, questionnaire, annonce, compte de l'élève.
-   strict : au moment de restaurer, une liste qui n'a pas pu être lue (thèmes, annonces, comptes) bloque aussi, plutôt que de risquer la perte. */
+   strict : au moment de restaurer, une liste qui n'a pas pu être lue (thèmes, annonces, comptes) bloque aussi, plutôt que de lancer une restauration dont le site ne peut pas dire le résultat à l'avance. */
 function blocageCorbeille(p, strict){
   const g = (p && p.ligne) || {}, C = S.corb || {}, dans = (t, id) => (C.lignes || []).some(x => x.table_nom === t && x.ligne && x.ligne.id === id);
   const illisible = "La liste n'a pas pu être relue en entier : recharge la page, puis réessaie.";
@@ -580,11 +583,14 @@ VUES_PRO.physique = function(){
       ${!G.temp && isFinite(r) ? `<div class="convtous">${G.u.map(u => `<span><b>${fmtSci(x * (G.u.find(y => y[0] === de) || [0, 1])[1] / u[1])}</b> ${u[0]}</span>`).join("")}</div>` : ""}</div>`;
   } else if (ong === "tableau") {
     const sel = ELEM.find(e => e.z === (S.phyEl || 6)), q = sansAccent(S.phyElQ || "");
-    corps = `<div class="ptq"><input type="search" data-phy="ElQ" placeholder="Chercher un élément (nom, symbole, Z)…" value="${esc(S.phyElQ || "")}" aria-label="Chercher un élément"></div>
-      <div class="ptwrap"><div class="ptable">${ELEM.map(e => { const [r, c] = posElement(e.z), on = !q || sansAccent(e.n + " " + e.s).includes(q) || String(e.z) === q;
+    /* la fiche de l'élément choisi est écrite deux fois : dans le tableau (grand écran) et au-dessus (petit écran, où le tableau
+       défile de gauche à droite : rangée dedans, la fiche était coupée par le bord de l'écran). La feuille de style n'en montre qu'une. */
+    const fiche = haut => `<div class="ptfiche${haut ? " haut" : ""} k-${sel.k}"><div class="ptgros"><small>${sel.z}</small><b>${sel.s}</b><span>${fmtNote(sel.m)}</span></div><div><h3>${esc(sel.n)}</h3><p>${CAT_EL[sel.k]}</p><p>Numéro atomique <b>Z = ${sel.z}</b> · Masse molaire <b>${fmtNote(sel.m)} g·mol⁻¹</b></p><p>Configuration électronique : <span class="mono">${configElec(sel.z)}</span></p><p class="ptper">Période ${posElement(sel.z)[0] > 7 ? (sel.k === "ln" ? 6 : 7) : posElement(sel.z)[0]}${posElement(sel.z)[0] <= 7 ? " · Colonne " + posElement(sel.z)[1] : ""}</p></div></div>`;
+    corps = `<div class="ptq"><input type="search" data-phy="ElQ" placeholder="${petitEcran() ? "Nom, symbole ou Z…" : "Chercher un élément (nom, symbole, Z)…"}" value="${esc(S.phyElQ || "")}" aria-label="Chercher un élément par son nom, son symbole ou son numéro Z"></div>
+      ${fiche(true)}<div class="ptwrap"><div class="ptable">${ELEM.map(e => { const [r, c] = posElement(e.z), on = !q || sansAccent(e.n + " " + e.s).includes(q) || String(e.z) === q;
         return `<button class="pel k-${e.k}${e.z === sel.z ? " sel" : ""}${on ? "" : " off"}" style="grid-row:${r};grid-column:${c}" data-act="phyel" data-z="${e.z}" title="${esc(e.n)}"><small>${e.z}</small><b>${e.s}</b></button>`; }).join("")}
         <div class="ptlegende">${Object.entries(CAT_EL).map(([k, l]) => `<span class="k-${k}">${l}</span>`).join("")}</div>
-        <div class="ptfiche k-${sel.k}"><div class="ptgros"><small>${sel.z}</small><b>${sel.s}</b><span>${fmtNote(sel.m)}</span></div><div><h3>${esc(sel.n)}</h3><p>${CAT_EL[sel.k]}</p><p>Numéro atomique <b>Z = ${sel.z}</b> · Masse molaire <b>${fmtNote(sel.m)} g·mol⁻¹</b></p><p>Configuration électronique : <span class="mono">${configElec(sel.z)}</span></p><p class="muted" style="font-size:.8rem">Période ${posElement(sel.z)[0] > 7 ? (sel.k === "ln" ? 6 : 7) : posElement(sel.z)[0]}${posElement(sel.z)[0] <= 7 ? " · Colonne " + posElement(sel.z)[1] : ""}</p></div></div>
+        ${fiche(false)}
       </div></div>`;
   } else if (ong === "constantes") {
     corps = `<div class="tablewrap" tabindex="0" role="region" aria-label="Tableau"><table class="admtable consttab"><thead><tr><th class="first">Grandeur</th><th>Symbole</th><th>Valeur</th><th>Unité</th><th></th></tr></thead><tbody>${CONSTANTES.map(([n, s, v, u, brut]) => `<tr><td class="first">${n}</td><td class="mono"><b>${s}</b></td><td class="mono">${v}</td><td>${u}</td><td><button class="ib sm" data-act="phycopie" data-v="${brut}" title="Copier la valeur" aria-label="Copier ${esc(n)}">${icon("copy")}</button></td></tr>`).join("")}</tbody></table></div>`;
@@ -609,31 +615,45 @@ function ajuster(P, mod){
   const my = sy / n, ssr = P.reduce((a, p) => a + (p[1] - f(p[0])) ** 2, 0), sst = P.reduce((a, p) => a + (p[1] - my) ** 2, 0);
   return { f, txt, r2: sst ? 1 - ssr / sst : 1, k };
 }
+/* une ligne du tableau de mesures ; chaque case porte son nom (« x, ligne 2 ») pour un lecteur d'écran */
+const ligneCourbe = (i, p) => { const c = CB(); return `<tr><td><input data-cbp="${i}" data-c="0" value="${esc(p[0])}" inputmode="decimal" aria-label="${esc(c.x || "abscisse")}, ligne ${i + 1}"></td><td><input data-cbp="${i}" data-c="1" value="${esc(p[1])}" inputmode="decimal" aria-label="${esc(c.y || "ordonnée")}, ligne ${i + 1}"></td><td><button class="ib sm" data-act="cbsuppr" data-i="${i}" aria-label="Supprimer la ligne ${i + 1}">${icon("x")}</button></td></tr>`; };
 function vueCourbes(){
   const c = CB();
   return `<div class="cbgrille"><div class="cbdonnees">
       <div class="cbaxes"><label>Abscisse <input data-cb="x" value="${esc(c.x)}" aria-label="Nom de l'abscisse"></label><label>unité <input data-cb="ux" value="${esc(c.ux)}" aria-label="Unité de l'abscisse" placeholder="s"></label>
         <label>Ordonnée <input data-cb="y" value="${esc(c.y)}" aria-label="Nom de l'ordonnée"></label><label>unité <input data-cb="uy" value="${esc(c.uy)}" aria-label="Unité de l'ordonnée" placeholder="m"></label></div>
-      <table class="cbtab"><thead><tr><th>${esc(c.x)}</th><th>${esc(c.y)}</th><th><span class="vh">Supprimer</span></th></tr></thead><tbody>${c.pts.map((p, i) => `<tr><td><input data-cbp="${i}" data-c="0" value="${esc(p[0])}" inputmode="decimal"></td><td><input data-cbp="${i}" data-c="1" value="${esc(p[1])}" inputmode="decimal"></td><td><button class="ib sm" data-act="cbsuppr" data-i="${i}" aria-label="Supprimer la ligne">${icon("x")}</button></td></tr>`).join("")}</tbody></table>
+      <table class="cbtab"><thead><tr><th>${esc(c.x)}</th><th>${esc(c.y)}</th><th><span class="vh">Supprimer</span></th></tr></thead><tbody>${c.pts.map((p, i) => ligneCourbe(i, p)).join("")}</tbody></table>
       <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost sm" data-act="cbligne">${icon("plus")} Ligne</button><button class="btn ghost sm" data-act="cbvider">Vider</button></div>
       <p class="muted" style="font-size:.78rem;margin:0">Astuce : copie deux colonnes depuis Excel ou Regressi et colle-les dans la première case (Ctrl+V).</p></div>
     <div class="cbgraphe"><div class="cbmod">${[["lineaire", "Linéaire y = a·x"], ["affine", "Affine y = a·x + b"], ["parabole", "Parabole"], ["expo", "Exponentielle"]].map(([k, l]) => `<button class="thbtn${c.mod === k ? " on" : ""}" data-act="cbmod" data-m="${k}">${l}</button>`).join("")}</div>
       <canvas id="cbCanvas" width="760" height="460" aria-label="Graphique des mesures"></canvas><div id="cbRes" class="cbres"></div>
       <button class="btn ghost sm" data-act="cbpng">${icon("down")} Télécharger l'image</button></div></div>`;
 }
-function dessinerCourbe(){
-  const cv = document.getElementById("cbCanvas"); if (!cv) return; const c = CB(), g = cv.getContext("2d"), W = cv.width, H = cv.height, m = { l: 64, r: 20, t: 20, b: 48 };
+/* Le dessin prend la taille où il est affiché (10/12/2026). Avant, il faisait toujours 760 × 460 points et la page le
+   réduisait : sur un téléphone, les nombres des axes mesuraient 4 px. Ils font maintenant 12 px sur tous les écrans, le
+   graphique est plus haut sur un écran étroit, le quadrillage compte moins de traits quand la place manque, et la marge de
+   gauche s'élargit quand les nombres sont longs. « sortie » = { cv, lw, lh, dpr } : dessin à part, pour l'image à télécharger
+   (toujours 760 × 460, deux fois plus fine). */
+function dessinerCourbe(sortie){
+  const cv = sortie ? sortie.cv : document.getElementById("cbCanvas"); if (!cv) return; const c = CB(), g = cv.getContext("2d");
+  const lw = sortie ? sortie.lw : Math.round(cv.clientWidth) || 760, etroit = lw < 520, lh = sortie ? sortie.lh : Math.round(etroit ? lw * .78 : lw * 460 / 760), dpr = sortie ? sortie.dpr : Math.min(3, window.devicePixelRatio || 1);
+  if (cv.width !== Math.round(lw * dpr) || cv.height !== Math.round(lh * dpr)) { cv.width = Math.round(lw * dpr); cv.height = Math.round(lh * dpr); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const W = lw, H = lh, m = etroit ? { l: 46, r: 10, t: 12, b: 42 } : { l: 64, r: 20, t: 20, b: 48 };
   const valides = c.pts.filter(p => String(p[0]).trim() !== "" && String(p[1]).trim() !== "").map(p => [Number(String(p[0]).replace(",", ".")), Number(String(p[1]).replace(",", "."))]).filter(p => isFinite(p[0]) && isFinite(p[1]));
   const st = getComputedStyle(document.documentElement), ink = st.getPropertyValue("--ink").trim() || "#0B1F28", mut = st.getPropertyValue("--muted").trim() || "#536973", line = st.getPropertyValue("--line").trim() || "#D9E4E8", acc = st.getPropertyValue("--accent").trim() || "#116482";
   g.clearRect(0, 0, W, H); g.fillStyle = st.getPropertyValue("--surface").trim() || "#fff"; g.fillRect(0, 0, W, H);
-  const res = document.getElementById("cbRes");
-  if (!valides.length) { g.fillStyle = mut; g.font = "15px sans-serif"; g.fillText("Saisis des mesures dans le tableau.", m.l, H / 2); if (res) res.innerHTML = ""; return; }
+  const res = sortie ? null : document.getElementById("cbRes");
+  if (!valides.length) { g.fillStyle = mut; g.font = (etroit ? 13 : 15) + "px sans-serif"; g.textAlign = "center"; (etroit ? ["Saisis des mesures", "dans le tableau."] : ["Saisis des mesures dans le tableau."]).forEach((t, i) => g.fillText(t, W / 2, H / 2 + i * 18)); if (res) res.innerHTML = ""; return; }
   let x0 = Math.min(0, ...valides.map(p => p[0])), x1 = Math.max(...valides.map(p => p[0])), y0 = Math.min(0, ...valides.map(p => p[1])), y1 = Math.max(...valides.map(p => p[1]));
   if (x1 === x0) x1 = x0 + 1; if (y1 === y0) y1 = y0 + 1; const px = (x1 - x0) * .06, py = (y1 - y0) * .08; x1 += px; y1 += py; if (x0 < 0) x0 -= px; if (y0 < 0) y0 -= py;
-  const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r), Y = y => H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b);
-  const pas = (a, b) => { const r = (b - a) / 6, p = 10 ** Math.floor(Math.log10(r)), n = r / p; return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * p; };
+  /* place = nombre de traits que l'axe peut porter sans que les nombres se touchent (6 au plus, comme avant) */
+  const pas = (a, b, place) => { const r = (b - a) / Math.max(2, Math.min(6, Math.floor(place))), p = 10 ** Math.floor(Math.log10(r)), n = r / p; return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * p; };
   g.font = "12px sans-serif"; g.lineWidth = 1;
-  const sx = pas(x0, x1), sy = pas(y0, y1);
+  const sy = pas(y0, y1, (H - m.t - m.b) / 28);
+  { let large = 0; for (let v = Math.ceil(y0 / sy) * sy; v <= y1; v += sy) large = Math.max(large, g.measureText(fmtSci(Math.round(v / sy) * sy)).width); m.l = Math.min(Math.round(W * .42), Math.max(m.l, Math.ceil(large) + 36)); }
+  const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r), Y = y => H - m.b - (y - y0) / (y1 - y0) * (H - m.t - m.b);
+  const sx = pas(x0, x1, (W - m.l - m.r) / 56);
   for (let v = Math.ceil(x0 / sx) * sx; v <= x1; v += sx) { g.strokeStyle = line; g.beginPath(); g.moveTo(X(v), m.t); g.lineTo(X(v), H - m.b); g.stroke(); g.fillStyle = mut; g.textAlign = "center"; g.fillText(fmtSci(Math.round(v / sx) * sx), X(v), H - m.b + 16); }
   for (let v = Math.ceil(y0 / sy) * sy; v <= y1; v += sy) { g.strokeStyle = line; g.beginPath(); g.moveTo(m.l, Y(v)); g.lineTo(W - m.r, Y(v)); g.stroke(); g.fillStyle = mut; g.textAlign = "right"; g.fillText(fmtSci(Math.round(v / sy) * sy), m.l - 6, Y(v) + 4); }
   g.strokeStyle = ink; g.lineWidth = 1.5;
@@ -649,13 +669,14 @@ document.addEventListener("click", async e => {
   const a = e.target.closest && e.target.closest('[data-act^="phy"],[data-act^="cb"]'); if (!a) return; const act = a.dataset.act; e.preventDefault(); e.stopPropagation(); const c = CB();
   if (act === "phyong") S.phyOng = a.dataset.o;
   else if (act === "physwap") { const g = UNITES[S.phyG || "Longueur"], de = S.phyDe || g.u[0][0], v = S.phyVers || (g.u[1] || g.u[0])[0]; S.phyDe = v; S.phyVers = de; }
-  else if (act === "phyel") S.phyEl = Number(a.dataset.z);
+  else if (act === "phyel") { /* le tableau défile de gauche à droite sur un petit écran : après le redessin, il reste où le doigt l'avait amené (avant, il revenait tout à gauche) */
+    const w = document.querySelector(".ptwrap"), g = w ? w.scrollLeft : 0; S.phyEl = Number(a.dataset.z); await render(); const w2 = document.querySelector(".ptwrap"); if (w2 && g) w2.scrollLeft = g; return; }
   else if (act === "phycopie") { try { await navigator.clipboard.writeText(a.dataset.v); toast("Valeur copiée : " + a.dataset.v); } catch (_) {} return; }
   else if (act === "cbmod") c.mod = a.dataset.m;
   else if (act === "cbligne") c.pts.push(["", ""]);
   else if (act === "cbsuppr") { c.pts.splice(Number(a.dataset.i), 1); if (!c.pts.length) c.pts.push(["", ""]); }
   else if (act === "cbvider") c.pts = [["", ""], ["", ""], ["", ""]];
-  else if (act === "cbpng") { const cv = document.getElementById("cbCanvas"); const l = document.createElement("a"); l.download = "courbe-" + sansAccent(c.y + "-" + c.x).replace(/[^a-z0-9]+/g, "-") + ".png"; l.href = cv.toDataURL("image/png"); l.click(); return; }
+  else if (act === "cbpng") { const cv = document.createElement("canvas"); dessinerCourbe({ cv, lw: 760, lh: 460, dpr: 2 }); const l = document.createElement("a"); l.download = "courbe-" + sansAccent(c.y + "-" + c.x).replace(/[^a-z0-9]+/g, "-") + ".png"; l.href = cv.toDataURL("image/png"); l.click(); return; }
   else return;
   render();
 }, true);
@@ -667,13 +688,14 @@ document.addEventListener("input", e => { const d = e.target.dataset || {}, c = 
     const t = document.querySelector(".convtous"); if (t && !G.temp && isFinite(x)) t.innerHTML = G.u.map(u => `<span><b>${fmtSci(x * (G.u.find(y => y[0] === de) || [0, 1])[1] / u[1])}</b> ${u[0]}</span>`).join(""); return; }
   if (d.phy === "ElQ") { S.phyElQ = e.target.value; const q = sansAccent(S.phyElQ); document.querySelectorAll(".pel").forEach(b => { const el = ELEM[Number(b.dataset.z) - 1]; b.classList.toggle("off", !!q && !sansAccent(el.n + " " + el.s).includes(q) && String(el.z) !== q); }); return; }
   if (d.cb && c) { c[d.cb] = e.target.value; dessinerCourbe(); return; }
-  if (d.cbp != null && c) { c.pts[Number(d.cbp)][Number(d.c)] = e.target.value; if (Number(d.cbp) === c.pts.length - 1 && e.target.value) { c.pts.push(["", ""]); const tb = document.querySelector(".cbtab tbody"); if (tb) tb.insertAdjacentHTML("beforeend", `<tr><td><input data-cbp="${c.pts.length - 1}" data-c="0" inputmode="decimal"></td><td><input data-cbp="${c.pts.length - 1}" data-c="1" inputmode="decimal"></td><td><button class="ib sm" data-act="cbsuppr" data-i="${c.pts.length - 1}" aria-label="Supprimer la ligne">${icon("x")}</button></td></tr>`); } dessinerCourbe(); }
+  if (d.cbp != null && c) { c.pts[Number(d.cbp)][Number(d.c)] = e.target.value; if (Number(d.cbp) === c.pts.length - 1 && e.target.value) { c.pts.push(["", ""]); const tb = document.querySelector(".cbtab tbody"); if (tb) tb.insertAdjacentHTML("beforeend", ligneCourbe(c.pts.length - 1, ["", ""])); } dessinerCourbe(); }
 });
 document.addEventListener("paste", e => { const t = e.target; if (!t.dataset || t.dataset.cbp == null) return; const txt = (e.clipboardData || {}).getData ? e.clipboardData.getData("text") : ""; if (!/[\t;\n]/.test(txt)) return;
   e.preventDefault(); const L = txt.trim().split(/\r?\n/).map(l => l.split(/\t|;/).map(x => x.trim())).filter(l => l.length >= 2 && l[0] !== "");
   const debut = L.length && isNaN(Number(L[0][0].replace(",", "."))) ? L.shift() : null; const c = CB(); if (debut) { c.x = debut[0]; c.y = debut[1]; }
   c.pts = [...L.map(l => [l[0], l[1]]), ["", ""]]; render(); });
 new MutationObserver(() => { if (document.getElementById("cbCanvas") && !document.getElementById("cbCanvas").dataset.ok) { document.getElementById("cbCanvas").dataset.ok = 1; dessinerCourbe(); } }).observe(document.documentElement, { childList: true, subtree: true });
+{ let t = 0; window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => dessinerCourbe(), 150); }); }   /* fenêtre redimensionnée, téléphone tourné : le dessin reprend la taille affichée */
 
 /* ---------- #14 Révisions : flashcards par chapitre (thème), mode « révision » ---------- */
 const FC = { cours: {}, rev: null };

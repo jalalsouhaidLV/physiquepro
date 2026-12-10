@@ -65,7 +65,7 @@ async function titreYoutube(u){
 }
 const libelleGenerique = l => !l || /^(youtube|lien|vidéo youtube|chargement…)$/i.test(String(l).trim());
 /* ---------- pièces jointes : cartes comme dans Google Classroom ---------- */
-const TYPE_RES = { doc:["Microsoft Word","#185ABD","W"], xls:["Microsoft Excel","#107C41","X"], ppt:["Microsoft PowerPoint","#C43E1C","P"], pdf:["PDF","#D93025","PDF"], img:["Image","#1E8E3E","IMG"], vid:["Vidéo","#7B1FA2","▶"], zip:["Archive","#5F6368","ZIP"], txt:["Texte","#5F6368","TXT"] };
+const TYPE_RES = { doc:["Microsoft Word","#185ABD","W"], xls:["Microsoft Excel","#107C41","X"], ppt:["Microsoft PowerPoint","#C43E1C","P"], pdf:["PDF","#D93025","PDF"], img:["Image","#188038","IMG"], vid:["Vidéo","#7B1FA2","▶"], zip:["Archive","#5F6368","ZIP"], txt:["Texte","#5F6368","TXT"] };
 function familleRes(nom){
   const x = extDe(nom);
   if (/^(doc|dot|rtf|odt)/.test(x)) return "doc"; if (/^(xls|ods|csv)/.test(x)) return "xls"; if (/^(ppt|pps|odp)/.test(x)) return "ppt";
@@ -75,7 +75,12 @@ function familleRes(nom){
 const domaineDe = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (_) { return ""; } };
 /* Lot C (audit sur 20) : plus d'appel à un service extérieur pour l'aperçu d'un lien (ni icône Google, ni capture d'écran WordPress) :
    une pastille de couleur avec la première lettre du site, toujours la même pour un même site */
-const couleurDomaine = d => { let h = 0; for (const ch of d) h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h} 55% 38%)`; };
+/* La lettre est blanche : la pastille doit rester assez foncée pour elle, quelle que soit la teinte. À 38 % de clarté, un jaune
+   ou un vert clair ne donnaient que 3,3 de contraste (norme : 4,5) : la clarté baisse, point par point, jusqu'à 4,6 au moins. */
+const contrasteBlanc = (h, s, l) => { s /= 100; l /= 100; const a = s * Math.min(l, 1 - l);
+  const f = n => { const k = (n + h / 30) % 12, c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return c <= .03928 ? c / 12.92 : Math.pow((c + .055) / 1.055, 2.4); };
+  return 1.05 / (.2126 * f(0) + .7152 * f(8) + .0722 * f(4) + .05); };
+const couleurDomaine = d => { let h = 0; for (const ch of d) h = (h * 31 + ch.charCodeAt(0)) % 360; let l = 38; while (l > 15 && contrasteBlanc(h, 55, l) < 4.6) l--; return `hsl(${h} 55% ${l}%)`; };
 const MINI = {};          // vignettes déjà trouvées (id → url)
 function vignetteRes(r, fam){
   const t = TYPE_RES[fam];

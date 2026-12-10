@@ -481,6 +481,7 @@ tr.avg td{background:var(--surface-2);font-weight:600}
 .drawer{background:var(--bg);border-right:0}
 .drawer .it[aria-current="page"]{background:#C2E7FF;color:#001D35}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .drawer .it[aria-current="page"]{background:var(--accent-soft);color:var(--accent)}}
+:root[data-theme="dark"] .drawer .it[aria-current="page"]{background:var(--accent-soft);color:var(--accent)}   /* jumelle ajoutée le 10/12/2026 */
 .content{background:var(--bg)}
 .tabsbar{border-radius:0}
 .home{gap:16px}
@@ -1394,6 +1395,8 @@ html.a11y-contraste .btn,html.a11y-contraste .ib{outline:1px solid var(--line)}
 :root[data-theme="dark"] .quick .qi,:root[data-theme="dark"] .apptuile .qi{background:#F4F7F8}
 :root[data-theme="dark"] #coinPerso{filter:saturate(.9) brightness(.95)}
 :root[data-theme="dark"] .cbadge{background:#0F2028;color:#F28B82}
+/* jumelle ajoutée le 10/12/2026 : le site devient sombre de deux façons (réglage « Sombre », ou réglage « Automatique » sur un appareil en mode sombre) et cette règle n'existait que pour l'une des deux */
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .quick .qi,:root:not([data-theme="light"]) .apptuile .qi{background:#F4F7F8}:root:not([data-theme="light"]) #coinPerso{filter:saturate(.9) brightness(.95)}:root:not([data-theme="light"]) .cbadge{background:#0F2028;color:#F28B82}}
 .thmenu ~ a{justify-content:flex-start!important;gap:10px}
 /* ---- #19 statistiques d'un devoir ---- */
 .statsav{border:1px solid var(--line);border-radius:var(--r-lg);padding:12px 14px;background:var(--surface)}
@@ -1701,6 +1704,7 @@ html.a11y-contraste .btn,html.a11y-contraste .ib{outline:1px solid var(--line)}
 .udexpl>div{background:var(--bg,#f6f8f9);border-radius:10px;padding:10px 12px}
 .udexpl .udattn{background:#fff4e0;border-left:4px solid #f29900}
 :root[data-theme="dark"] .udexpl .udattn{background:#3a2f1a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .udexpl .udattn{background:#3a2f1a}}   /* jumelle ajoutée le 10/12/2026 */
 .udtab{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
 .udtab span{padding:6px 9px;border-radius:8px;background:var(--bg,#f6f8f9);font-size:.85rem;overflow-wrap:anywhere}
 .udtab span.on{background:color-mix(in srgb,var(--accent,#11647e) 15%,transparent)}
@@ -1730,6 +1734,7 @@ html.a11y-contraste .btn,html.a11y-contraste .ib{outline:1px solid var(--line)}
 .defiexpl{font-size:.9rem;background:var(--bg,#f6f8f9);border-radius:10px;padding:9px 12px}
 .decfait{background:linear-gradient(135deg,#fff8e1,var(--surface) 70%)}
 :root[data-theme="dark"] .decfait{background:var(--surface)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .decfait{background:var(--surface)}}   /* jumelle ajoutée le 10/12/2026 */
 .decfait p{font-size:1.05rem}
 .decfait .declbl{color:#9a5200}
 /* cours : tous sur une ligne quand c'est possible */
@@ -1809,6 +1814,7 @@ kbd{display:inline-block;min-width:22px;text-align:center;padding:2px 7px;border
 .vl{position:relative;display:inline-block;padding-top:.35em;line-height:1}
 .vl::before{content:"";position:absolute;top:.05em;left:0;right:0;height:.5em;background:no-repeat center/100% 100% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 8'%3E%3Cpath d='M0 4h18M14 1l4 3-4 3' fill='none' stroke='%23333' stroke-width='1.4'/%3E%3C/svg%3E")}
 :root[data-theme="dark"] .vl::before{filter:invert(1)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .vl::before{filter:invert(1)}}   /* jumelle ajoutée le 10/12/2026 : les flèches des vecteurs restaient noires sur fond sombre */
 .fformule sub,.fformule sup,.ochamp sub,.ochamp sup{font-size:.7em}
 .btn.pubm365{gap:12px}
 .btn.pubm365 img{width:26px;height:26px;background:#fff;border-radius:6px;padding:3px;box-sizing:content-box}
@@ -2559,6 +2565,7 @@ section.uneq.qdernier .qnavbas{padding-top:2px}
 /* S : contrastes (4,5:1) : vert du cours SNT un peu plus foncé ; jours passés et travaux faits de « Ma semaine » estompés mais lisibles */
 :root:not([data-theme="dark"]){--snt:#357A26}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--snt:#86CC69}}
+:root[data-theme="dark"]{--snt:#86CC69}   /* jumelle ajoutée le 10/12/2026 */
 .smjour.passe{opacity:1}
 .smjour.passe h3{color:var(--muted)}
 .smitem.fait{opacity:1}
@@ -3125,3 +3132,97 @@ body{overflow-wrap:break-word}
 @media (pointer:coarse) and (max-height:500px) and (min-width:601px) and (max-width:900px){
   .topbar .crumbs:has(.cur) .brandtx{display:flex}
 }
+/* ---- Ce qui est replié dans les pages (audit du 09/12/2026, constat H, suite du 10/12/2026) ----
+   Le contrôle complet ouvre maintenant ce que le lecteur ouvre d'un geste dans une page : blocs repliables, autres onglets,
+   lignes à déplier, texte d'une annonce, fenêtre « Écrire dans ta copie », travail d'un élève côté professeur. Aucun test ne
+   mesurait ces contenus. Ce qu'il y a trouvé est corrigé ici, avec ce que la relecture des mêmes outils a montré. */
+/* 1. Outils scientifiques. Le cadre garde un peu moins de marge sur téléphone, pour laisser la place aux outils. */
+@media (max-width:600px){.phycorps{padding:14px}}
+/* Convertisseur d'unités : il dépassait de l'écran sur téléphone (394 px pour un écran de 320 à 390 px). Sa colonne ne peut
+   plus être plus large que le cadre ; la valeur et son unité prennent une ligne entière quand la place manque. */
+.convbloc{grid-template-columns:minmax(0,1fr)}
+.convbloc select{min-width:0;max-width:100%}
+.convcote{min-width:min(240px,100%)}
+.convcote input{width:100%}
+.convcote.res output{min-width:0;overflow-wrap:anywhere}
+.convtous span{max-width:100%;overflow-wrap:anywhere}
+/* Tableau périodique. Sur un petit écran le tableau défile de gauche à droite : rangée dedans, la fiche de l'élément choisi
+   était coupée par le bord de l'écran. Elle est écrite aussi au-dessus du tableau (21-pro.js) : cette copie-là s'affiche
+   quand le tableau ne tient pas en entier, l'autre le reste du temps. « Période · Colonne » : gris foncé fixe, lisible sur
+   toutes les couleurs de fiche (avant : 4,2 de contraste, et 1,8 en mode sombre). */
+.ptfiche.haut{display:none;margin:0 0 12px}
+.ptfiche .ptper{font-size:.8rem;color:#37474F}
+@media (max-width:940px){.ptfiche.haut{display:flex}.ptable>.ptfiche{display:none}}
+/* Traceur de courbes : le tableau de mesures dépassait de l'écran sur téléphone (435 px), la croix « Supprimer » était hors
+   de l'écran. Les colonnes se partagent maintenant la largeur du cadre. */
+.cbgrille{grid-template-columns:minmax(260px,330px) minmax(0,1fr)}
+@media (max-width:900px){.cbgrille{grid-template-columns:minmax(0,1fr)}}
+.cbdonnees{min-width:0}
+.cbaxes{grid-template-columns:minmax(0,1fr) 80px}
+.cbtab{table-layout:fixed}
+.cbtab th:last-child{width:48px}
+.cbtab input{min-width:0}
+/* Éditeur de formules et calculatrices : en mode sombre, les boutons et le texte tapé étaient écrits en gris très foncé sur
+   fond sombre (contraste 1,03 : illisible), à cause d'une couleur qui n'a jamais existé (--text). Les résultats « bon » et
+   « erreur » d'un calcul, et le résultat d'un questionnaire, gardaient un fond clair sous un texte clair. */
+.fmb,.ochin input,.ochamp textarea,.ochamp select{color:var(--ink)}
+.ores.bon{background:var(--ok-bg)}
+.ores.err{background:var(--bad-bg);color:var(--bad)}
+.quizbilan{background:var(--ok-bg)}
+/* SNT : noms des couleurs plus foncés (rouge 4,2 et vert 3,3 de contraste avant), clairs en mode sombre ; marches et numéros
+   des étapes : couleur du texte posé sur la couleur d'accent (blanc sur bleu clair en mode sombre : 2,4 avant) */
+.rvbnom.cR{color:#C62828}.rvbnom.cG{color:#2E7D32}.rvbnom.cB{color:#1565C0}
+:root[data-theme="dark"] .rvbnom.cR{color:#FF8A80}:root[data-theme="dark"] .rvbnom.cG{color:#81C995}:root[data-theme="dark"] .rvbnom.cB{color:#8AB4F8}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .rvbnom.cR{color:#FF8A80}:root:not([data-theme="light"]) .rvbnom.cG{color:#81C995}:root:not([data-theme="light"]) .rvbnom.cB{color:#8AB4F8}}
+.udnum,.udescalier span{color:var(--accent-ink)}
+/* 2. Ligne d'un travail dépliée (liste des travaux d'un cours). En mode sombre, « Individuel · 20 points » et l'état
+   (« À faire », « Rendu ») restaient en gris et en vert foncés sur fond sombre (contrastes 2,4 et 2,2). */
+.wkdl small{color:var(--muted)}
+.wkst{color:var(--ok)}
+/* Carte d'un fichier sur un très petit téléphone (360 px au plus) : la vignette passe de 96 à 72 px, pour que le nom du fichier
+   garde sa place (dans une ligne dépliée, « Schéma à compléter.png » était coupé au milieu d'un mot). */
+@media (max-width:360px){
+  .att.rcards:not(.mini) .rthumb-l,.att.rcards:not(.mini) a.rthumb,.att.rcards:not(.mini) .rthumb{width:72px}
+  .att.rcards:not(.mini) .dlbtn{right:80px}
+}
+/* 3. Travail d'un élève, côté professeur : légende de l'aperçu du commentaire à 12,8 px (11,3 avant) */
+.notecom.apercu small{font-size:.8rem}
+/* 4. Sur téléphone et écran tactile : tout ce qui se touche dans ces contenus fait 44 px au moins */
+@media (max-width:760px),(pointer:coarse){
+  /* tableau périodique : cases de 44 px (39 avant), numéro atomique à 12 px (8,8 avant) */
+  .ptable{grid-template-columns:repeat(18,minmax(44px,1fr));min-width:843px}
+  .pel small{font-size:12px}
+  /* éditeur de formules : boutons de 44 px (38 × 34 avant) ; exemples et commentaires rapides du professeur : 44 px de haut (29 avant) */
+  .fmb{min-width:44px;height:44px}
+  .fmex .chip,.chips .chip{min-height:44px;padding-inline:14px}
+  /* traceur de courbes : modèles (29 px de haut avant) et cases du tableau */
+  .cbmod .thbtn{min-height:44px;padding-inline:14px}
+  .cbaxes input,.cbtab input{height:44px}
+  /* ligne d'un travail dépliée : liens « Afficher le devoir », « Afficher les instructions » (21 et 33 px de haut avant) */
+  .wklink{display:inline-flex;align-items:center;min-height:44px}
+  .wkfoot{padding-block:4px}
+}
+/* ---- Contraste mesuré par le contrôle lui-même (audit du 09/12/2026, constat H, suite du 10/12/2026) ----
+   L'outil axe ne juge ni un texte d'une seule lettre ou d'un seul chiffre, ni un texte posé sur un motif, ni l'exemple écrit
+   en gris dans un champ vide ; et les données d'essai ne montraient que deux des cinq couleurs de cours. La mesure ajoutée au
+   contrôle complet (sources/tests/audit-complet.js, mesure 9) a trouvé ce qui suit. Norme : 4,5 pour un texte ordinaire. */
+/* 1. Exemple en gris dans un champ vide : la couleur d'office du navigateur (#757575) donnait 4,17 sur le fond de la page,
+   et 3,6 à 4 en mode sombre. Avec la couleur des textes secondaires : 5 au moins partout. */
+::placeholder{color:var(--muted);opacity:1}
+/* 2. Chiffre d'une pastille rouge (cloche, messages urgents, Discussion) et bandeau d'un message urgent : blanc en mode
+   clair ; en mode sombre le rouge est clair et le blanc y donnait 2,73 : chiffre foncé (6,9). */
+.bellwrap .badge,.urgbtn .badge,.urgn,.menubtn .urgdot,.urgsup,.drawer .it .urgn,.uchead,.chatn{color:var(--accent-ink)}
+/* 3. Bandeau du haut des fenêtres « Raccourcis AZERTY », « Élèves connectés », « Pour s'entraîner » et des laboratoires :
+   blanc sur la couleur d'accent, qui est claire en mode sombre (2,4) : texte foncé (7,8). */
+.azhead,.azhead .ib,.sesboite>header,.sesboite>header .ib,.labboite>header,.labboite>header .ib{color:var(--accent-ink)}
+/* 4. Numéro d'une question, numéro d'une étape, icône ronde d'un travail : posés sur la couleur du cours, qui est claire en
+   mode sombre (blanc sur bleu clair : 2,44 ; maintenant 7,7). */
+.qnum,.etn,.ico{color:var(--accent-ink)}
+/* 5. Nombre d'élèves actifs (accueil du professeur) : 3,56 avant, 5,65 maintenant */
+button.cpt.actifs b{color:#8A5F00}
+/* 6. Bannière verte (cours « Vert ») : le nom du professeur et la description, écrits en blanc légèrement adouci, donnaient
+   4,46. La bannière prend le vert déjà utilisé pour les textes de ce cours (4,76). */
+:root{--b-snt:#357A26}
+/* 7. Emploi du temps de la semaine : la petite ligne d'un événement (cours et heure) était adoucie à 85 %, soit 4,06 sur la
+   bannière verte et 4,18 sur l'ocre. Elle est déjà plus petite que le titre : elle reste en blanc plein (5,2 au moins). */
+.week .ev small{opacity:1}
