@@ -13,7 +13,7 @@ grant all on t_res, t_ids to authenticated; grant usage on sequence t_res_n_seq 
 
 -- ---------- données de test (en tant qu'administrateur) ----------
 do $$
-declare a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); d1 bigint; d2 bigint; d3 bigint; r bigint; r2 bigint; d4 bigint; q bigint; an bigint; s bigint; c bigint; sy bigint;
+declare a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); d1 bigint; d2 bigint; d3 bigint; r bigint; r2 bigint; d4 bigint; q bigint; an bigint; s bigint; c bigint; sy bigint; d5 bigint; d6 bigint; r3 bigint; r4 bigint;
 begin
   insert into auth.users (id, instance_id, aud, role, email, raw_user_meta_data, created_at, updated_at)
   values (a, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'lv.zz.testa@lycee-verdun.edu.lb', '{"full_name":"ZZ Test A"}', now(), now()),
@@ -56,6 +56,13 @@ begin
   insert into rendus (devoir_id, auteur, auteur_email, sans_copie) values (d4, a, 'lv.zz.testa@lycee-verdun.edu.lb', true) returning id into r2;
   insert into corrections (rendu_id, note, commentaire, publiee) values (r2, 12, 'Brouillon pour A', false);
   insert into t_ids values ('D4', d4), ('R2', r2);
+  -- étape 54 : A a rendu deux travaux ; le prof a commencé à corriger le premier (note en brouillon), pas le second
+  insert into devoirs (classe_id, titre, date_limite) values ('zz_x', 'ZZ devoir en cours de correction', now() + interval '7 days') returning id into d5;
+  insert into devoirs (classe_id, titre, date_limite) values ('zz_x', 'ZZ devoir pas encore corrigé', now() + interval '7 days') returning id into d6;
+  insert into rendus (devoir_id, auteur, auteur_email, lien) values (d5, a, 'lv.zz.testa@lycee-verdun.edu.lb', 'https://exemple/copieA5') returning id into r3;
+  insert into rendus (devoir_id, auteur, auteur_email, lien) values (d6, a, 'lv.zz.testa@lycee-verdun.edu.lb', 'https://exemple/copieA6') returning id into r4;
+  insert into corrections (rendu_id, note, commentaire, publiee) values (r3, 14, 'Brouillon du prof', false);
+  insert into t_ids values ('R3', r3), ('R4', r4);
   insert into t_ids values ('A', a), ('B', b), ('D1', d1), ('D2', d2), ('D3', d3), ('R', r), ('Q', q), ('AN', an), ('S', s), ('C', c);
 end $$;
 
@@ -195,6 +202,16 @@ select pg_temp.ecrire('Tricher', 'Annuler la fiche « sans copie » que le prof 
 select pg_temp.ecrire('Tricher', 'Se créer soi-même une fiche « sans copie »', $$insert into rendus (devoir_id, auteur, auteur_email, sans_copie) values ((select v::bigint from t_ids where k = 'D1'), auth.uid(), 'lv.zz.testa@lycee-verdun.edu.lb', true)$$);
 select pg_temp.lire('Lire', 'Note en brouillon de sa fiche « sans copie »', $$select * from corrections where rendu_id = (select v::bigint from t_ids where k = 'R2')$$);
 
+-- 5 ter. ÉTAPE 54 : le prof a commencé à corriger (note en brouillon, que l'élève ne voit pas) : l'élève ne peut plus annuler son envoi
+select pg_temp.ecrire('Tricher', 'Annuler son envoi alors que le prof a commencé à le corriger (note en brouillon)', $$delete from rendus where id = (select v::bigint from t_ids where k = 'R3')$$);
+select pg_temp.lire('Lire', 'Note en brouillon de son travail en cours de correction', $$select * from corrections where rendu_id = (select v::bigint from t_ids where k = 'R3')$$);
+-- témoin : annuler un envoi que le prof n'a pas commencé à corriger doit rester permis (1 ligne retirée)
+do $$ declare n int; begin
+  delete from rendus where id = (select v::bigint from t_ids where k = 'R4'); get diagnostics n = row_count;
+  insert into t_res (groupe, test, obtenu, ok) values ('Témoin', 'Annuler son propre envoi pas encore corrigé (doit rester permis)', n || ' ligne(s) retirée(s)', n = 1);
+exception when others then insert into t_res (groupe, test, obtenu, ok) values ('Témoin', 'Annuler son propre envoi pas encore corrigé (doit rester permis)', 'refusé (' || sqlstate || ') ' || left(sqlerrm, 90), false);
+end $$;
+
 -- 6. ÉTAPE 44 (audit sur 20) : à garder EN DERNIER, car A finit inscrit dans la classe Y
 select pg_temp.ecrire('Tricher', 'Déplacer sa propre annonce dans une classe où A n''est pas inscrit', $$update annonces set classe_id = 'zz_y' where texte = 'ZZ annonce de A'$$);
 select pg_temp.ecrire('Tricher', 'Rendre un lien qui ne commence pas par https', $$insert into rendus (devoir_id, auteur, auteur_email, lien) values ((select v::bigint from t_ids where k = 'D1'), auth.uid(), 'lv.zz.testa@lycee-verdun.edu.lb', 'javascript:alert(1)')$$);
@@ -210,4 +227,4 @@ end $$;
 -- ---------- résultat : affiché sous forme d'erreur volontaire, ce qui ANNULE tout ----------
 reset role;
 do $$ begin raise exception E'RESULTAT\n%', (select string_agg(case when ok then 'OK ' else 'XX ' end || '[' || groupe || '] ' || test || ' -> ' || obtenu, E'\n' order by n)
-  || E'\nBILAN : ' || count(*) filter (where ok) || ' / ' || count(*) || ' tentatives bloquees' from t_res); end $$;
+  || E'\nBILAN : ' || count(*) filter (where ok) || ' / ' || count(*) || ' controles reussis (tentatives bloquees, plus 1 temoin)' from t_res); end $$;
