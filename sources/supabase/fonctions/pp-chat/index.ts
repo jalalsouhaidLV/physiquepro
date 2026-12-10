@@ -7,6 +7,7 @@
 //     Tout est relu dans la base (rien n'est pris dans la demande sauf le numéro du message).
 //   - { action: "menage" } : chaque nuit (tâche pg_cron « pp-chat-menage ») : retire les fichiers, photos
 //     et messages oraux de plus de 60 jours (le message reste, marqué « fichier effacé »), et les messages de plus d'un an.
+//     Version 3 (script 57) : retire aussi les fichiers déposés depuis plus d'un jour qu'aucun message ne cite.
 // Sécurité : pas de jeton utilisateur (verify_jwt = false) ; l'appel doit porter l'en-tête x-pp-cle égal à la clé
 // de pp_rappels_cle (script 39, lisible seulement par le rôle service et la base), comme pp-urgent et pp-rappels.
 import webpush from "npm:web-push@3.6.7";
@@ -83,7 +84,20 @@ async function menage() {
   }
   const limiteTextes = new Date(Date.now() - 365 * JOUR).toISOString();
   const { data: vieux } = await service.from("chat_messages").delete().lt("cree_le", limiteTextes).is("fichier_chemin", null).select("id");
-  return { fichiers, messages: (vieux || []).length };
+  // version 3 (script 57) : fichiers qu'aucun message ne cite, déposés depuis plus d'un jour (envoi refusé ou interrompu,
+  // ou élève qui contourne le site). La liste vient de la base (fonction pp_chat_fichiers_sans_message, réservée au rôle service).
+  let sansMessage = 0;
+  for (let tour = 0; tour < 10; tour++) {
+    const { data: O, error: e1 } = await service.rpc("pp_chat_fichiers_sans_message", { p_max: 100 });
+    if (e1) return { fichiers, messages: (vieux || []).length, sansMessage, erreur: "liste des fichiers sans message : " + e1.message };
+    const chemins = (O || []).map((x: any) => typeof x === "string" ? x : x && x.pp_chat_fichiers_sans_message).filter(Boolean);
+    if (!chemins.length) break;
+    const { error } = await service.storage.from("chat").remove(chemins);
+    if (error) return { fichiers, messages: (vieux || []).length, sansMessage, erreur: "stockage : " + error.message };
+    sansMessage += chemins.length;
+    if (chemins.length < 100) break;
+  }
+  return { fichiers, messages: (vieux || []).length, sansMessage };
 }
 
 Deno.serve(async (req) => {

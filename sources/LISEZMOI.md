@@ -4,7 +4,7 @@ Ce dossier est une **sauvegarde des fichiers de travail** du site. Le site publi
 
 - `build/` : le code du site découpé en morceaux (`01-core.js` … `29-presence.js`, `09-evenements.js` toujours en dernier).
   `build.sh` les assemble dans `app.js` (à la racine du dépôt) puis vérifie la syntaxe avec `node --check`.
-- `supabase/` : les scripts SQL de la base de données, dans l'ordre de leur installation (étapes 01 à 55 au 10/12/2026), les fonctions Supabase (`fonctions/`) et une maquette locale de la base pour essayer un script sans toucher à la vraie (`essai-local/`, mode d'emploi dans son LISEZMOI.md).
+- `supabase/` : les scripts SQL de la base de données, dans l'ordre de leur installation (étapes 01 à 55 et 57 au 10/12/2026), les fonctions Supabase (`fonctions/`) et une maquette locale de la base pour essayer un script sans toucher à la vraie (`essai-local/`, mode d'emploi dans son LISEZMOI.md).
   Les fichiers `29-test-intrusion.sql` et `30-test-fichiers.sql` sont des tests de sécurité : ils annulent tout à la fin et ne modifient rien.
 - `tests/` : le test automatique du site (`test-site.js` + `faux-supabase.js`, prêt à lancer, voir plus bas), et les bouchons d'origine de l'ancien chat avec leurs exemples (`tests/LISEZMOI-tests.md`).
 - `FICHE-PHYSIQUEPRO.md` : la fiche complète du projet (adresses, construction, mise en ligne, choix de Jalal, sécurité, réglages externes).

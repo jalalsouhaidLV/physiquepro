@@ -1,10 +1,11 @@
 -- =====================================================================
 --  PhysiquePro · contrôle de sécurité de la Discussion (script 51), 09/12/2026
 --  À lancer APRÈS 51-chat.sql. Crée 1 prof et 3 élèves FICTIFS dans une
---  transaction, essaie 23 situations, puis ANNULE TOUT (raise exception) :
+--  transaction, essaie 30 situations, puis ANNULE TOUT (raise exception) :
 --  le résultat s'affiche dans le message d'erreur « RESULTATS (tout annulé) ».
 --  Attendu : aucune ligne « FAILLE » ni « REFUS ».
---  Essai du 09/12/2026 sur la base d'essai : 23/23 conformes.
+--  Essai du 09/12/2026 sur la base d'essai : 23/23 conformes. Situations 24 à 30 : étape 57 (taille réelle
+--  des fichiers, fichiers sans message), essayées sur la copie de travail locale (sources/supabase/essai-local).
 -- =====================================================================
 do $t$
 declare
@@ -72,6 +73,34 @@ begin
   begin insert into public.chat_messages (classe_id, eleve, texte) values ('tzchat', E3, 'prof vers E3'); r := r || ' |20 prof->E3 non inscrit OK (FAILLE)';
   exception when others then r := r || ' |20 prof->E3 refuse: ' || sqlerrm; end;
   select string_agg(x.conv || ':' || x.n, ',') into v from public.pp_chat_non_lus() x where x.classe_id = 'tzchat'; r := r || ' |21 non lus prof ' || coalesce(v,'-');
+  perform set_config('role', 'postgres', true);
+
+  -- ÉTAPE 57 : taille réelle des fichiers (lue dans le stockage) et fichiers sans message
+  insert into storage.objects (bucket_id, name, owner_id, metadata, created_at) values
+    ('chat', 'tzchat/classe/' || E1 || '/lourd.pdf', E1::text, '{"size": 20000000}', now()),
+    ('chat', 'tzchat/classe/' || E1 || '/leger.pdf', E1::text, '{"size": 5000000}', now()),
+    ('chat', 'tzchat/classe/' || E1 || '/vieux-sans-message.pdf', E1::text, '{"size": 10}', now() - interval '2 days'),
+    ('chat', 'tzchat/classe/' || E1 || '/recent-sans-message.pdf', E1::text, '{"size": 10}', now());
+  update storage.objects set created_at = now() - interval '2 days' where bucket_id = 'chat' and name = 'tzchat/classe/' || E1 || '/leger.pdf';
+  perform set_config('request.jwt.claims', json_build_object('sub', E1, 'email', 'lv.e1.essai@lycee-verdun.edu.lb', 'role','authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  begin insert into public.chat_messages (classe_id, texte, fichier_chemin, fichier_taille) values ('tzchat', '', 'tzchat/classe/' || E1 || '/lourd.pdf', 1000); r := r || ' |24 fichier de 20 Mo annonce a 1 Ko OK (FAILLE)';
+  exception when others then r := r || ' |24 fichier de 20 Mo annonce a 1 Ko refuse: ' || sqlerrm; end;
+  begin insert into public.chat_messages (classe_id, texte, fichier_chemin, fichier_taille) values ('tzchat', '', 'tzchat/classe/' || E1 || '/jamais-depose.pdf', 1000); r := r || ' |25 fichier jamais depose OK (FAILLE)';
+  exception when others then r := r || ' |25 fichier jamais depose refuse: ' || sqlerrm; end;
+  begin insert into public.chat_messages (classe_id, texte, fichier_chemin, fichier_taille) values ('tzchat', 'avec fichier', 'tzchat/classe/' || E1 || '/leger.pdf', 1);
+    select fichier_taille into nb from public.chat_messages where texte = 'avec fichier'; r := r || ' |26 fichier de 5 Mo OK, taille enregistree ' || nb || ' (attendu 5000000)';
+  exception when others then r := r || ' |26 fichier de 5 Mo REFUS ' || sqlerrm; end;
+  begin perform public.pp_chat_fichiers_sans_message(10); r := r || ' |27 liste des fichiers sans message lue par un eleve OK (FAILLE)';
+  exception when others then r := r || ' |27 liste des fichiers sans message refuse: ' || sqlerrm; end;
+  perform set_config('role', 'postgres', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', P, 'email', pe, 'role','authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  begin insert into public.chat_messages (classe_id, texte, fichier_chemin, fichier_taille) values ('tzchat', 'gros fichier du prof', 'tzchat/classe/' || P || '/cours.pdf', 40000000); r := r || ' |28 prof, fichier de 40 Mo OK';
+  exception when others then r := r || ' |28 prof, fichier de 40 Mo REFUS ' || sqlerrm; end;
+  perform set_config('role', 'service_role', true);
+  select count(*) into nb from public.pp_chat_fichiers_sans_message(1000) x where x like 'tzchat/%'; r := r || ' |29 menage : ' || nb || ' fichier(s) sans message de plus d''un jour (attendu 1)';
+  select count(*) into nb from public.pp_chat_fichiers_sans_message(1000) x where x like 'tzchat/%' and x not like '%/vieux-sans-message.pdf'; r := r || ' |30 menage : ' || nb || ' fichier(s) cite(s) ou recent(s) dans la liste (attendu 0)';
   perform set_config('role', 'postgres', true);
 
   perform set_config('role', 'anon', true);
