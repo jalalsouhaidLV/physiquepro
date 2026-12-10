@@ -13,7 +13,7 @@ sources/supabase/essai-local/rejouer.sh --tests-seuls   # seulement les tests, s
 su postgres -c "psql -d pp_local -f /chemin/lisible/mon-script.sql"   # essayer un script (le fichier doit être lisible par l'utilisateur postgres : le copier dans /tmp)
 ```
 
-Résultat attendu au 10/12/2026 (scripts 01 à 54) : 34 tables, 99 règles, 0 erreur ; test 29 : 101 / 101 ; test 30 : 13 / 13 ; test 51 : 23 / 23 situations conformes. Quand un script s'ajoute au dépôt, mettre cette ligne à jour.
+Résultat attendu au 10/12/2026 (scripts 01 à 55) : 34 tables, 99 règles, 0 erreur ; test 29 : 101 / 101 ; test 30 : 32 / 32 ; test 51 : 23 / 23 situations conformes. Quand un script s'ajoute au dépôt, mettre cette ligne à jour.
 
 ## Ce que fait `rejouer.sh`
 
