@@ -34,8 +34,9 @@
        de bon ; quand un thème est retiré, ses éléments restent, sans thème (« on delete set null »). Sans cette
        option, un retrait n'enlève que la ligne demandée (comportement d'avant, gardé pour les autres tests). Dans
        tous les cas, pp_restaurer remet les lignes d'un lot comme la vraie fonction : dans l'ordre parents puis
-       enfants, sans doublon, en ignorant une ligne dont le parent n'existe plus (cours, thème, devoir, annonce…),
-       en marquant quand même tout le lot « restauré », et en renvoyant le nombre de lignes vraiment remises.
+       enfants, sans doublon, en renvoyant le nombre de lignes vraiment remises. Depuis le script 58 (10/12/2026),
+       une ligne dont le parent n'existe plus (cours, thème, devoir, annonce…) RESTE dans la corbeille : seules les
+       lignes remises, ou déjà présentes, sont marquées « restaurées ».
    ===================================================================== */
 (function () {
   "use strict";
@@ -206,11 +207,13 @@
     pp_fin_appareil: () => null,
     pp_eleves_deconnectes: () => [{ email: "eleve.absent@lycee-verdun.edu.lb", nom: "Élève Absent", classes: "Tle spé PC (test)", derniere_visite: jour(-2) }],
     pp_quitter_cours: () => null,
-    /* comme la vraie fonction (scripts 21 et 28) : parents puis enfants, pas de doublon, une ligne dont le parent n'existe
-       plus (cours, thème, devoir, travail rendu, annonce, questionnaire, compte de l'élève pour un travail rendu ou un résultat
-       de questionnaire) est ignorée, tout le lot est marqué restauré, et la réponse compte les lignes vraiment remises
-       (vérifié sur la maquette de la base le 10/12/2026). Une annonce ou un commentaire reviennent même sans le compte de
-       leur auteur (dans la vraie base, le professeur qui restaure en devient l'auteur). */
+    /* comme la vraie fonction (scripts 21, 28 et 58) : parents puis enfants, pas de doublon, et la réponse compte les lignes
+       vraiment remises. Une ligne dont le parent n'existe plus (cours, thème, devoir, travail rendu, annonce, questionnaire,
+       compte de l'élève pour un travail rendu ou un résultat de questionnaire) est refusée par la base : depuis le script 58
+       elle RESTE dans la corbeille (avant, tout le lot était marqué restauré et elle était perdue). Une ligne remise, ou
+       déjà présente, quitte la corbeille. Une annonce ou un commentaire reviennent même sans le compte de leur auteur :
+       ils retrouvent leur auteur d'origine, ou n'en ont plus si son compte a été supprimé (vérifié sur la maquette de la
+       base et sur la vraie base le 10/12/2026). */
     pp_restaurer: a => { let n = 0; const lot = a && a.p_lot;
       ["themes", "supports", "devoirs", "quiz", "quiz_solutions", "annonces", "commentaires", "rendus", "corrections", "resultats_quiz", "flashcards"].forEach(t =>
         DB.corbeille.filter(l => l.lot === lot && l.table_nom === t && !l.restaure_le).sort((x, y) => x.id - y.id).forEach(l => {
@@ -219,8 +222,8 @@
             : t === "quiz_solutions" ? a_("quiz", g.quiz_id) : t === "resultats_quiz" ? a_("quiz", g.quiz_id) && a_("profiles", g.eleve) : (g.classe_id == null || a_("classes", g.classe_id)) && (g.theme_id == null || a_("themes", g.theme_id));
           const deja = t === "corrections" ? T.some(x => egal(x.rendu_id, g.rendu_id)) : t === "quiz_solutions" ? T.some(x => egal(x.quiz_id, g.quiz_id))
             : t === "resultats_quiz" ? T.some(x => egal(x.quiz_id, g.quiz_id) && egal(x.eleve, g.eleve)) : t === "rendus" ? T.some(x => egal(x.id, g.id) || (egal(x.devoir_id, g.devoir_id) && egal(x.auteur, g.auteur))) : T.some(x => egal(x.id, g.id));
-          if (parent && !deja) { T.push(copie(g)); n++; }
-          l.restaure_le = new Date().toISOString(); }));
+          if (parent && !deja) { const c = copie(g); if ((t === "annonces" || t === "commentaires") && g.auteur != null && !a_("profiles", g.auteur)) c.auteur = null; T.push(c); n++; }
+          if (parent || deja) l.restaure_le = new Date().toISOString(); }));
       return n; },
     pp_sauvegarde: () => ({}),
     pp_supprimer_compte: () => null,

@@ -248,5 +248,47 @@ insert into t_res (groupe, test, obtenu, ok)
   from pg_default_acl d join pg_namespace n on n.oid = d.defaclnamespace
   where n.nspname = 'public' and d.defaclrole = 'postgres'::regrole and exists (select 1 from aclexplode(d.defaclacl) a where a.grantee = 'anon'::regrole);
 
+-- 10. ÉTAPE 58 : CORBEILLE. Restaurer ne fait sortir de la corbeille que ce que la base a vraiment remis, et rend un commentaire
+--     à son auteur. Contrôles faits comme un professeur fictif (ZZ Test P), créé ici et annulé avec tout le reste.
+do $$
+declare p uuid := gen_random_uuid(); b uuid := (select v::uuid from t_ids where k = 'B');
+  th bigint; dv bigint; rd bigint; an bigint; co bigint; n1 int; n2 int; n3 int; n4 int; m int; au uuid;
+begin
+  insert into auth.users (id, instance_id, aud, role, email, raw_user_meta_data, created_at, updated_at)
+  values (p, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'lv.zz.testp@lycee-verdun.edu.lb', '{"full_name":"ZZ Test P"}', now(), now());
+  insert into profiles (id, email, nom) values (p, 'lv.zz.testp@lycee-verdun.edu.lb', 'ZZ Test P') on conflict (id) do nothing;
+  update profiles set role = 'prof' where id = p;
+  perform set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated', 'email', 'lv.zz.testp@lycee-verdun.edu.lb')::text, true);
+  -- un thème, un devoir de ce thème avec un travail rendu de B et sa note ; une annonce avec un commentaire de B
+  insert into themes (classe_id, titre) values ('zz_y', 'ZZ thème corbeille') returning id into th;
+  insert into devoirs (classe_id, theme_id, titre, date_limite) values ('zz_y', th, 'ZZ devoir corbeille', now() + interval '7 days') returning id into dv;
+  insert into rendus (devoir_id, auteur, auteur_email, lien) values (dv, b, 'lv.zz.testb@lycee-verdun.edu.lb', 'https://exemple/corbeille') returning id into rd;
+  insert into corrections (rendu_id, note, publiee) values (rd, 11, false);
+  insert into annonces (classe_id, auteur_nom, texte) values ('zz_y', 'Professeur', 'ZZ annonce corbeille') returning id into an;
+  insert into commentaires (annonce_id, auteur_nom, texte) values (an, 'ZZ Test B', 'ZZ commentaire corbeille') returning id into co;
+  update commentaires set auteur = b where id = co;
+  -- trois suppressions : le devoir, puis son thème, puis le commentaire. Une transaction n'a qu'un numéro de lot : on en donne
+  -- trois (négatifs, donc jamais ceux d'une vraie suppression), comme si les suppressions avaient été faites l'une après l'autre.
+  delete from devoirs where id = dv;
+  update corbeille set lot = -5801 where restaure_le is null and ((table_nom = 'devoirs' and (ligne ->> 'id')::bigint = dv) or (table_nom = 'rendus' and (ligne ->> 'id')::bigint = rd) or (table_nom = 'corrections' and (ligne ->> 'rendu_id')::bigint = rd));
+  delete from themes where id = th;
+  update corbeille set lot = -5802 where restaure_le is null and table_nom = 'themes' and (ligne ->> 'id')::bigint = th;
+  delete from commentaires where id = co;
+  update corbeille set lot = -5803 where restaure_le is null and table_nom = 'commentaires' and (ligne ->> 'id')::bigint = co;
+  -- a. le devoir avant son thème : rien ne revient, et rien ne sort de la corbeille
+  n1 := public.pp_restaurer(-5801);
+  select count(*) into m from corbeille where lot = -5801 and restaure_le is null;
+  insert into t_res (groupe, test, obtenu, ok) values ('Corbeille', 'Restaurer un devoir dont le theme est dans la corbeille : il doit y rester', n1 || ' ligne(s) remise(s), ' || m || ' sur 3 gardee(s) dans la corbeille', n1 = 0 and m = 3);
+  -- b. le thème, puis le devoir : tout revient
+  n2 := public.pp_restaurer(-5802); n3 := public.pp_restaurer(-5801);
+  insert into t_res (groupe, test, obtenu, ok) values ('Corbeille', 'Le theme puis le devoir : tout doit revenir (theme, devoir, travail rendu, note)', n2 || ' puis ' || n3 || ' ligne(s) remise(s)',
+    n2 = 1 and n3 = 3 and exists (select 1 from devoirs where id = dv and theme_id = th) and exists (select 1 from corrections where rendu_id = rd));
+  -- c. un commentaire d'élève remis par le professeur revient à son auteur
+  n4 := public.pp_restaurer(-5803);
+  select auteur into au from commentaires where id = co;
+  insert into t_res (groupe, test, obtenu, ok) values ('Corbeille', 'Un commentaire d''eleve restaure doit rester a son auteur', n4 || ' ligne(s) remise(s), auteur : ' || case when au = b then 'l''eleve' when au = p then 'le professeur' when au is null then 'personne' else 'un autre' end, n4 = 1 and au = b);
+exception when others then insert into t_res (groupe, test, obtenu, ok) values ('Corbeille', 'Controles de la corbeille', 'erreur (' || sqlstate || ') ' || left(sqlerrm, 120), false);
+end $$;
+
 do $$ begin raise exception E'RESULTAT\n%', (select string_agg(case when ok then 'OK ' else 'XX ' end || '[' || groupe || '] ' || test || ' -> ' || obtenu, E'\n' order by n)
-  || E'\nBILAN : ' || count(*) filter (where ok) || ' / ' || count(*) || ' controles reussis (tentatives bloquees, 1 temoin, 5 controles de structure)' from t_res); end $$;
+  || E'\nBILAN : ' || count(*) filter (where ok) || ' / ' || count(*) || ' controles reussis (tentatives bloquees, 1 temoin, 5 controles de structure, 3 controles de la corbeille)' from t_res); end $$;

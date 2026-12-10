@@ -535,6 +535,30 @@ const sansFauxLien = page => page.evaluate(faux => { const h = [...document.quer
         if (resQ) { await page.click('[data-act="restaurer"][data-lot="' + resQ.lot + '"]'); await page.waitForTimeout(1300); }
         verifier(!!resQ && /Restauré \(1 élément\)/.test(await toastDit(page)) && await page.evaluate(a => { const D = window.__PP_BOUCHON.DB; return D.quiz.some(q => q.id === 77) && D.resultats_quiz.some(r => r.quiz_id === 77 && r.eleve === a); }, A),
           "corbeille : le questionnaire restauré d'abord, le résultat devrait revenir", (resQ ? "bouton présent" : "le résultat n'est pas devenu restaurable") + " / " + (await toastDit(page))); }
+      /* (h) depuis le script 58 (10/12/2026), la base ne fait sortir de la corbeille que ce qu'elle a vraiment remis. Un devoir supprimé
+         avec deux travaux rendus et leurs notes ; l'un des deux élèves a ensuite supprimé son compte. Le devoir, le travail de l'élève
+         resté et sa note reviennent ; le travail de l'élève parti et sa note, que la base refuse, RESTENT dans la corbeille, sans
+         bouton, avec la raison (avant le script 58, ils quittaient la corbeille sans être revenus, et sans que rien ne le dise). */
+      await page.evaluate(([a, mail]) => { const D = window.__PP_BOUCHON.DB, il = j => new Date(Date.now() - j * 864e5).toISOString(), parti = "00000000-0000-4000-8000-0000000000a3";
+        const rendu = (id, auteur, email) => ({ id, devoir_id: 93, auteur, auteur_email: email, binome_email: null, fichiers: [], lien: "https://example.org/travail-" + id, rendu_le: il(4), reponse: null });
+        const note = (rendu_id, n) => ({ rendu_id, note: n, commentaire: "", publiee: true, modifie_le: il(3), grille: null, competences: null, annotations: null, audio: null });
+        D.corbeille.push(
+          { id: 9951, lot: 9951, table_nom: "devoirs", ligne: { id: 93, classe_id: "tle", theme_id: 1, titre: "Devoir à deux travaux (test)", consigne: "", ressources: [], date_limite: il(5), mode: "individuel", formats: "", points: 20, publie_le: il(12), brouillon: false, eleves: null, type: "devoir", question: null, categorie: "", grille: null, retard_ok: false, position: 10, accepte: true }, supprime_le: il(0.1), restaure_le: null },
+          { id: 9952, lot: 9951, table_nom: "rendus", ligne: rendu(920, a, mail), supprime_le: il(0.1), restaure_le: null },
+          { id: 9953, lot: 9951, table_nom: "corrections", ligne: note(920, 15), supprime_le: il(0.1), restaure_le: null },
+          { id: 9954, lot: 9951, table_nom: "rendus", ligne: rendu(921, parti, "lv.parti3.test@lycee-verdun.edu.lb"), supprime_le: il(0.1), restaure_le: null },
+          { id: 9955, lot: 9951, table_nom: "corrections", ligne: note(921, 8), supprime_le: il(0.1), restaure_le: null }); }, [A, EMAIL_A]);
+      await aller(page, "#/accueil", 600); await aller(page, "#/corbeille", 1500);
+      L = await lignesCorbeille(page); const mixte = L.find(x => /^Devoir à deux travaux/.test(x.titre));
+      verifier(!!mixte && mixte.bouton && /avec 4 éléments liés \(2 travaux rendus, 2 notes\)/.test(mixte.texte), "corbeille : un devoir supprimé avec deux travaux rendus devrait être restaurable, même si l'un des deux élèves a supprimé son compte", mixte ? mixte.texte + " / bouton " + mixte.bouton : "ligne absente");
+      if (mixte && mixte.bouton) { await page.click('[data-act="restaurer"][data-lot="' + mixte.lot + '"]'); await page.waitForTimeout(1300);
+        const etat = await page.evaluate(() => { const D = window.__PP_BOUCHON.DB; return { devoir: D.devoirs.some(d => d.id === 93), rendu: D.rendus.some(r => r.id === 920), note: D.corrections.some(c => c.rendu_id === 920),
+          renduParti: D.rendus.some(r => r.id === 921), noteParti: D.corrections.some(c => c.rendu_id === 921), gardees: D.corbeille.filter(l => l.lot === 9951 && !l.restaure_le).map(l => l.id).join(",") }; });
+        verifier(/Restauré \(3 éléments\)/.test(await toastDit(page)) && etat.devoir && etat.rendu && etat.note && !etat.renduParti && !etat.noteParti && etat.gardees === "9954,9955",
+          "restauration partielle : le devoir, le travail de l'élève resté et sa note devraient revenir, et le travail de l'élève parti rester dans la corbeille avec sa note", JSON.stringify(etat) + " / " + (await toastDit(page)));
+        L = await lignesCorbeille(page); const reste = L.find(x => /^de lv\.parti3/.test(x.titre));
+        verifier(!L.some(x => /^Devoir à deux travaux/.test(x.titre)) && !!reste && !reste.bouton && /^Travail rendu/.test(reste.texte) && /avec 1 élément lié \(1 note\)/.test(reste.texte) && /Le compte de l'élève a été supprimé : il ne peut plus être restauré\./.test(reste.texte),
+          "restauration partielle : ce que la base a refusé devrait rester affiché dans la corbeille, sans bouton, avec la raison", reste ? reste.texte + " / bouton " + reste.bouton : L.length + " lignes : " + L.map(x => x.titre).join(" | ")); }
       await ctx.close(); }
 
     /* F4. corbeille très remplie : plus de lignes que le serveur n'en donne d'un coup (1000). Avant le 10/12/2026, la page ne lisait
