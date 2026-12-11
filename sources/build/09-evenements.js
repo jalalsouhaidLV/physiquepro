@@ -292,6 +292,7 @@ document.addEventListener("click", async e => {
     case "pickfile": e.preventDefault(); S.menu = null; document.getElementById("fileIn").click(); render(); return;
     case "lienopen": e.preventDefault(); S.menu = null; S.lienOpen = true; render(); setTimeout(() => { const l = document.getElementById("lien"); if (l) l.focus(); }, 0); return;
     case "rmfile": S.files.splice(Number(a.dataset.i), 1); render(); return;
+    case "rmgarde": { const r = route(); if (r.v === "devoir") retirerGarde(Number(r.a), Number(a.dataset.i)); render(); return; }
     case "submit": rendreDevoir(S.devoirs.find(x => String(x.id) === a.dataset.id)); return;
     case "sanscopie": { const d = S.devoirs.find(x => String(x.id) === a.dataset.d), email = a.dataset.e, uid = uidEleve(email); if (!d) return;
       if (renduDe(d, email)) { render(); return; }
@@ -320,8 +321,14 @@ document.addEventListener("click", async e => {
       if (!retires || !retires.length) { await rafraichir(); render();
         toast(S.rendus.some(x => String(x.id) === a.dataset.id) ? "Annulation impossible : ton professeur a déjà noté ce travail, ou le dépôt est fermé." : "Cet envoi était déjà annulé."); return; }
       if (rd && rd.reponse) S.reponse = rd.reponse;
-      const f = ((rd && rd.fichiers) || []).map(x => x.chemin).filter(Boolean); if (f.length) await sb.storage.from("rendus").remove(f);
-      await rafraichir(); render(); toast("Envoi annulé : tu peux modifier ton travail et le rendre à nouveau."); return; }
+      /* demande de Jalal du 11/12/2026 : les fichiers de l'envoi annulé ne sont plus effacés. Ils restent dans le stockage et sont
+         remis dans « Ton travail » (chargerGardes, 04-devoirs.js, liste lue dans la base : script 59) ; un fichier ne disparaît que
+         si l'élève le retire lui-même. */
+      const did = rd ? rd.devoir_id : null, nf = ((rd && rd.fichiers) || []).filter(x => x && !x.refuse).length;
+      if (did != null) oublierGardes(did);
+      await rafraichir();
+      if (did != null) { if (S.gardes) delete S.gardes[did]; await chargerGardes(S.devoirs.find(x => x.id === did), ((rd && rd.fichiers) || []).filter(x => x && !x.refuse)); }
+      render(); toast(nf ? "Envoi annulé : " + (nf > 1 ? "tes fichiers sont gardés" : "ton fichier est gardé") + ". Ajoute ou retire ce que tu veux, puis rends à nouveau." : "Envoi annulé : tu peux modifier ton travail et le rendre à nouveau."); return; }
     case "cpsend": { const inp = document.getElementById("cpIn"), t = inp.value.trim(); if (!t) return;
       const { error } = await sb.from("commentaires_prives").insert({ devoir_id: Number(a.dataset.d), eleve_email: a.dataset.e, auteur_nom: S.nom, texte: t });
       if (error) { toast("Commentaire impossible : " + error.message); return; }

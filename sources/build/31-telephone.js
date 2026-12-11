@@ -192,6 +192,8 @@ APRES_RENDU.push(() => {
   if (!S.user || S.public) return;
   const r = route();
   if (!S.prof && r.v === "devoir") gererBrouillonDevoir(r.a);
+  /* fichiers d'un envoi annulé à remettre dans « Ton travail » (04-devoirs.js, script 59) */
+  if (!S.prof && r.v === "devoir") { const d = S.devoirs.find(x => String(x.id) === r.a); if (d && d.type !== "question" && !renduDe(d, moi()) && depotOuvert(d)) chargerGardes(d); }
   if (!S.prof && r.v === "quiz") restaurerQuiz(r.a);
 });
 

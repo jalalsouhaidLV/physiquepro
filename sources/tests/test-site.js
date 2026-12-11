@@ -228,7 +228,7 @@ async function testerRole(navigateur, base, role) {
     if (await page.$('[data-act="unsubmit"]')) note("devoir sans copie : l'élève peut annuler la fiche du prof");
     if (!await page.$('.retour a[href^="https://drive.google.com"]')) note("devoir sans copie : le lien du commentaire n'est pas cliquable");
     /* annulation d'un envoi (audit du 09/12/2026, point 3) : la base refuse avec un message (correction commencée, script 54),
-       refuse en silence (règle : note publiée, dépôt fermé), ou accepte. Les fichiers ne sont retirés du stockage que dans le dernier cas. */
+       refuse en silence (règle : note publiée, dépôt fermé), ou accepte. Aucun fichier n'est retiré du stockage ; dans le dernier cas, il est gardé (script 59). */
     {
       const essaiAnnul = async (refus) => page.evaluate(async (refus) => {
         const T = window.__ppTest, S = T.etat(), rafraichir = T.rafraichir;
@@ -259,7 +259,9 @@ async function testerRole(navigateur, base, role) {
         v3 = await essaiAnnul(null);
         if (!v3.bouton) note("annulation acceptée : le bouton « Annuler l'envoi » n'apparaît pas");
         else if (!/Envoi annulé/.test(v3.toast) || v3.reste) note("annulation acceptée : le travail n'est pas retiré, ou le message « Envoi annulé » manque");
-        if (v3.bouton && (v3.retraits.length !== 1 || !/1700000000000-travail\.pdf$/.test(v3.retraits[0]))) note("annulation acceptée : le fichier du travail n'est pas retiré du stockage (" + v3.retraits.join(" | ") + ")");
+        /* depuis le 11/12/2026 (demande de Jalal, script 59) : le fichier n'est plus retiré, il est gardé pour le nouvel envoi */
+        if (v3.bouton && v3.retraits.length) note("annulation acceptée : le fichier du travail a été retiré du stockage (" + v3.retraits.join(" | ") + ")");
+        if (v3.bouton && !/travail\.pdf[\s\S]*déjà déposé/.test(v3.page)) note("annulation acceptée : le fichier déjà déposé n'est pas gardé dans « Ton travail »");
       }
       await page.evaluate(async () => { const T = window.__ppTest, DB = window.__PP_BOUCHON.DB; DB.rendus = DB.rendus.filter(r => r.id !== 901); T.etat().nonAnnulable = null; await T.rafraichir(); });
     }

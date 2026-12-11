@@ -475,8 +475,12 @@ async function transfererRendus(silencieux){
         } catch (e) { console.warn("transfert rendu", e); fichiers.push(f); }
       }
       if (!change) continue;
-      const { error } = await sb.from("rendus").update({ fichiers }).eq("id", r.id);
+      /* .select("id") : si l'élève a annulé son envoi entre-temps (page du prof ouverte sur une liste plus ancienne), la base ne met
+         rien à jour ; ses fichiers doivent alors rester dans le stockage, car ils lui sont remis pour son nouvel envoi (script 59).
+         La copie OneDrive qui vient d'être faite est retirée (corbeille OneDrive) pour ne pas laisser de doublon. */
+      const { data: maj, error } = await sb.from("rendus").update({ fichiers }).eq("id", r.id).select("id");
       if (error) { console.warn("maj rendu", error); if (/policy|row-level/i.test(error.message)) break; continue; }
+      if (!maj || !maj.length) { for (const f of fichiers) if (f.od && !(r.fichiers || []).some(x => x.od && x.od.id === f.od.id)) { try { await graph("/me/drive/items/" + encodeURIComponent(f.od.id), { method: "DELETE" }, false); } catch (_) {} } n -= fichiers.filter(f => f.od && !(r.fichiers || []).some(x => x.od && x.od.id === f.od.id)).length; continue; }
       r.fichiers = fichiers;
       await sb.storage.from("rendus").remove(aSupprimer);
     }
