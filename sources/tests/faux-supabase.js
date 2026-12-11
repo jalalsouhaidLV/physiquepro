@@ -28,6 +28,7 @@
      - window.__PP_REFUS_RETRAIT = { rendus: "regle" }   la base refuse de retirer les lignes de « rendus » comme le fait
        une règle de sécurité (aucune erreur, 0 ligne retirée) ; { rendus: "un message" } : refus avec ce message
        d'erreur, comme le fait un verrou de la base (script 54) ;
+     - window.__PP_RPC_ABSENTES = ["pp_fichiers_annules"]   ces fonctions manquent dans la base (script pas encore posé) ;
      - window.__PP_CORBEILLE = true   une ligne retirée part dans la corbeille comme dans la vraie base (script 21), avec
        ce qui part avec elle : les travaux rendus et les notes d'un devoir, les réponses d'un questionnaire, les
        commentaires d'une annonce (même lot) ; les messages privés et les commentaires d'un devoir sont retirés pour
@@ -225,6 +226,19 @@
           if (parent && !deja) { const c = copie(g); if ((t === "annonces" || t === "commentaires") && g.auteur != null && !a_("profiles", g.auteur)) c.auteur = null; T.push(c); n++; }
           if (parent || deja) l.restaure_le = new Date().toISOString(); }));
       return n; },
+    /* comme la vraie fonction (script 59, 11/12/2026) : les fichiers du dernier envoi que l'élève connecté a lui-même annulé pour
+       ce devoir, s'il n'a pas rendu depuis ; un fichier du stockage seulement s'il est dans son dossier et n'a pas été retiré du
+       stockage ; un fichier OneDrive seulement avec une adresse Microsoft. Les envois annulés sont notés dans DB.__annules
+       (avec ou sans window.__PP_CORBEILLE), et un test peut y écrire les siens. */
+    pp_fichiers_annules: a => { const did = a && a.p_devoir, uid = MOI && MOI.id; if (!uid) return [];
+      if ((DB.rendus || []).some(r => egal(r.devoir_id, did) && r.auteur === uid)) return [];
+      const L = (DB.__annules || []).filter(x => x.par === uid && egal(x.ligne.devoir_id, did) && x.ligne.auteur === uid);
+      if (!L.length) return [];
+      const dossier = did + "/" + uid + "/";
+      return (Array.isArray(L[L.length - 1].ligne.fichiers) ? L[L.length - 1].ligne.fichiers : []).filter(f => f && typeof f === "object" && (
+        (typeof f.chemin === "string" && !f.od && f.chemin.startsWith(dossier) && !/[\/\\]/.test(f.chemin.slice(dossier.length)) && !RETIRES_STOCKAGE.has(f.chemin))
+        || (f.chemin == null && f.od && typeof f.od.id === "string" && typeof f.od.web === "string" && /^https:\/\/([a-z0-9-]+\.)*(sharepoint\.com|onedrive\.live\.com|1drv\.ms)(\/|$)/i.test(f.od.web))))
+        .map(f => f.od ? { nom: f.nom, taille: f.taille, od: { id: f.od.id, web: f.od.web } } : { chemin: f.chemin, nom: f.nom, taille: f.taille }); },
     pp_sauvegarde: () => ({}),
     pp_supprimer_compte: () => null,
     rejoindre_classe: () => "tle",
@@ -232,6 +246,7 @@
   };
 
   /* ---------- outils ---------- */
+  const RETIRES_STOCKAGE = new Set();
   const APPELS = window.__PP_APPELS = [];
   const INCONNUS = window.__PP_INCONNUS = [];
   const inconnu = x => { if (!INCONNUS.includes(x)) INCONNUS.push(x); };
@@ -301,7 +316,7 @@
   function versCorbeille(table, lignes, lot) {
     lot = lot || ++lotSuivant;
     for (const r of lignes) {
-      if (SUIVIES.includes(table)) DB.corbeille.push({ id: Math.max(0, ...DB.corbeille.map(x => x.id)) + 1, lot, table_nom: table, ligne: copie(r), supprime_le: new Date().toISOString(), restaure_le: null });
+      if (SUIVIES.includes(table)) DB.corbeille.push({ id: Math.max(0, ...DB.corbeille.map(x => x.id)) + 1, lot, table_nom: table, ligne: copie(r), supprime_le: new Date().toISOString(), restaure_le: null, supprime_par: MOI ? MOI.id : null });
       if (table === "themes") ["supports", "devoirs", "quiz", "flashcards"].forEach(t => (DB[t] || []).forEach(x => { if (egal(x.theme_id, r.id)) x.theme_id = null; }));
       for (const [enfant, cle] of ENFANTS[table] || []) {
         const E = (DB[enfant] || []).filter(x => egal(x[cle], r.id));
@@ -377,6 +392,7 @@
         if (refus && refus !== "regle") return ko(refus, "P0001");
         const L = refus ? [] : this.lignes(); DB[this.t] = DB[this.t].filter(r => !L.includes(r));
         if (window.__PP_CORBEILLE && L.length) versCorbeille(this.t, L);
+        if (this.t === "rendus" && MOI) L.forEach(r => (DB.__annules = DB.__annules || []).push({ par: MOI.id, ligne: copie(r) }));
         res = ok(this.renvoyer ? L : null);
       }
       if (this.un) {
@@ -401,7 +417,8 @@
     select() { return this; } returns() { return this; } abortSignal() { return this; } throwOnError() { return this; }
     executer() {
       APPELS.push({ rpc: this.nom, debut: this.debut, lim: this.lim });
-      const f = RPC[this.nom];
+      const f = (window.__PP_RPC_ABSENTES || []).includes(this.nom) ? null : RPC[this.nom];
+      if (!f && (window.__PP_RPC_ABSENTES || []).includes(this.nom)) return ko("Could not find the function public." + this.nom + " in the schema cache", "PGRST202");
       if (!f) { inconnu("rpc " + this.nom); return ko("function " + this.nom + " inconnue du bouchon de test"); }
       const v = f(this.args);
       if (!Array.isArray(v)) return ok(v);
@@ -424,7 +441,7 @@
       /* window.__PP_PANNE = n : les n prochains envois échouent comme une coupure de réseau (test de l'envoi fiable) */
       upload: (chemin, f) => { if (window.__PP_PANNE > 0) { window.__PP_PANNE--; APPELS.push({ bucket, op: "upload-panne" }); return Promise.resolve({ data: null, error: { name: "TypeError", message: "Failed to fetch" } }); }
         APPELS.push({ bucket, op: "upload", chemin, taille: f && f.size, type: f && f.type }); return Promise.resolve(ok({ path: chemin, fullPath: bucket + "/" + chemin })); },
-      remove: (L) => { APPELS.push({ bucket, op: "remove", chemins: (L || []).slice() }); return Promise.resolve(ok((L || []).map(name => ({ name })))); },
+      remove: (L) => { APPELS.push({ bucket, op: "remove", chemins: (L || []).slice() }); if (bucket === "rendus") (L || []).forEach(c => RETIRES_STOCKAGE.add(c)); return Promise.resolve(ok((L || []).map(name => ({ name })))); },
       list: () => a("list", []),
       copy: (de, vers) => a("copy", { path: vers }),
       move: (de, vers) => a("move", { path: vers }),

@@ -935,7 +935,8 @@ function vDevoir(r){
     const cam = (S.cache[c.id] ? S.cache[c.id].eleves : []).filter(x => x.email !== moi());
     work = `${d.mode === "binome" ? `<div class="field"><label for="partenaire">Mon binôme</label><select id="partenaire"><option value="">Choisir…</option>${cam.map(x => `<option value="${esc(x.email)}" ${S.partenaire === x.email ? "selected" : ""}>${esc(x.nom)}</option>`).join("")}</select></div>` : ""}
       ${copiesEleve("devoir", d.id, moi()).map(x => `<div class="copierow">${icon("edit")}<span>Ta copie modifiable : <b>${esc(x.nom)}</b><small class="muted" style="display:block">Tes modifications sont enregistrées automatiquement. Quand tu as fini : enregistre-la en <b>PDF</b> et dépose le PDF ci-dessous.</small></span>${telephone() ? `<a href="#" data-act="wordtel" data-copie="${esc(x.id)}" data-devoir="${esc(d.id)}" class="btn sm">Ouvrir</a>` : `<a href="${esc(x.web)}" target="_blank" rel="noopener" class="btn ghost sm">Ouvrir</a>`}</div>`).join("")}
-      ${S.files.length ? `<div class="att rcards mini">${S.files.map((f, i) => carteEdit({ label: f.name, pending: f }, "rmfile", i, " · " + tailleTxt(f.size))).join("")}</div>` : ""}
+      ${fichiersGardes(d.id).length ? `<p class="muted gardesnote" style="margin:0;font-size:.85rem">${fichiersGardes(d.id).length > 1 ? "Tes fichiers déjà déposés sont gardés : ils seront rendus avec ton nouvel envoi. Touche ✕ pour en retirer un." : "Ton fichier déjà déposé est gardé : il sera rendu avec ton nouvel envoi. Touche ✕ pour le retirer."}</p>` : ""}
+      ${fichiersGardes(d.id).length || S.files.length ? `<div class="att rcards mini">${fichiersGardes(d.id).map((f, i) => carteEdit({ label: f.nom || "Fichier", pending: true }, "rmgarde", i, " · déjà déposé")).join("")}${S.files.map((f, i) => carteEdit({ label: f.name, pending: f }, "rmfile", i, " · " + tailleTxt(f.size))).join("")}</div>` : ""}
       ${S.lienOpen ? `<div class="field"><label for="lien">Lien (OneDrive, vidéo…)</label><input id="lien" type="url" placeholder="https://…" value="${esc(S.lien)}"></div>` : ""}
       ${(() => { const aCopie = copiesEleve("devoir", d.id, moi()).length > 0, ouvre = S.autresRendus || S.files.length || S.lienOpen || S.menu === "ajouter";
         const autres = `${(d.ressources || []).map((x, i) => ficheAnnotable(x) ? `<button class="btn tonal ecrirefiche" data-act="ecrirefiche" data-id="${d.id}" data-i="${i}">${icon("pen")} Écrire sur « ${esc(x.label || "la fiche")} »</button>` : "").join("")}
@@ -944,7 +945,7 @@ function vDevoir(r){
       <input type="file" id="fileIn" multiple hidden>
       ${!ouvert(d) ? `<p class="notice" style="margin:0;font-size:.85rem">La date limite est passée : ton travail sera marqué <b>en retard</b>.</p>` : ""}
       <div id="depErr" class="err" hidden></div>${quiRend()}
-      <button class="btn" data-act="submit" data-id="${d.id}" ${S.sending ? "disabled" : ""}>${S.sending ? "Envoi en cours…" : (S.files.length || S.lien || copiesEleve("devoir", d.id, moi()).length ? "Rendre" : "Marquer comme terminé")}</button>
+      <button class="btn" data-act="submit" data-id="${d.id}" ${S.sending ? "disabled" : ""}>${S.sending ? "Envoi en cours…" : (S.files.length || fichiersGardes(d.id).length || S.lien || copiesEleve("devoir", d.id, moi()).length ? "Rendre" : "Marquer comme terminé")}</button>
       <p class="muted" style="margin:0;font-size:.78rem">50 Mo maximum par fichier · pas de fichier Word (enregistre-le en PDF)${d.formats ? " · " + esc(d.formats) : ""}</p>`;
   }
   return `<div class="page wide" style="--c:var(${k.c})"><div class="dv dveleve">
@@ -967,6 +968,47 @@ function vDevoir(r){
 function nonAnnulable(rd){
   return S.nonAnnulable && S.nonAnnulable[rd.id] ? `<p class="muted" style="margin:0;font-size:.8rem">Ton professeur a commencé à corriger ce travail : tu ne peux plus annuler ni modifier ton envoi.</p>` : "";
 }
+/* ---------- fichiers d'un envoi annulé (demande de Jalal du 11/12/2026, script 59) ----------
+   « Annuler l'envoi » ne fait plus disparaître les fichiers déjà déposés : ils restent dans le stockage du site (ou dans le OneDrive
+   du professeur s'ils y étaient déjà rangés) et reviennent dans « Ton travail » ; ils repartent avec le nouvel envoi, sauf ceux que
+   l'élève retire lui-même (✕). La liste vient de la base (pp_fichiers_annules : le dernier envoi que l'élève a lui-même annulé pour
+   ce devoir, seulement les fichiers encore là) : elle suit l'élève d'un appareil à l'autre et après un rechargement de la page.
+   Un fichier retiré par l'élève n'est pas effacé tout de suite (un geste malheureux se rattrape en rechargeant… sur un autre
+   appareil) : il est noté sur cet appareil et n'est plus proposé ; le stockage le libère avec « Fichiers inutilisés », 30 jours plus tard. */
+const cleFichier = f => (f && (f.chemin || (f.od && "od:" + f.od.id))) || "";
+const cleGardes = did => cleTel("g" + did);
+function fichiersGardes(did){ const L = (S.gardes || {})[did]; return Array.isArray(L) ? L : []; }
+async function chargerGardes(d, secours){
+  if (!d || S.prof || !S.user || d.type === "question") return;
+  S.gardes = S.gardes || {};
+  if (S.gardes[d.id] !== undefined) return;
+  S.gardes[d.id] = "charge";
+  /* seule la dernière lecture demandée pour ce devoir compte (une annulation relance la lecture pendant qu'une autre est en route) */
+  const jeton = {}; (S.gardesJeton = S.gardesJeton || {})[d.id] = jeton;
+  const { data, error } = await sb.rpc("pp_fichiers_annules", { p_devoir: d.id });
+  if (S.gardesJeton[d.id] !== jeton) return;
+  /* un fichier n'est remis que s'il est rangé dans le dossier de l'élève pour ce devoir, ou dans OneDrive à une adresse Microsoft
+     (même contrôle que pour un travail rendu), jamais un fichier Word (règle du 01/12/2026), jamais un fichier que l'élève a retiré */
+  const retires = new Set(lireLS(cleGardes(d.id)) || []), sur = { devoir_id: d.id, auteur: S.user.id };
+  /* secours : la base n'a pas pu répondre (réseau, ou script 59 pas encore posé) juste après une annulation faite sur cet appareil :
+     les fichiers du stockage de l'envoi annulé, connus de la page, sont remis quand même (pas ceux déjà rangés dans OneDrive,
+     que la base n'accepte d'un élève qu'avec le script 59) */
+  const src = !error && Array.isArray(data) ? data : (secours || []).filter(f => f && f.chemin && !f.od);
+  const L = src.filter(f => fichierRenduSur(sur, f) && !estWord({ name: f.nom }) && !retires.has(cleFichier(f))).slice(0, 100)
+    .map(f => f.od ? { nom: f.nom || "Fichier", taille: f.taille, od: { id: f.od.id, web: f.od.web } } : { chemin: f.chemin, nom: f.nom || "Fichier", taille: f.taille });
+  S.gardes[d.id] = L;
+  if (L.length) render();
+}
+function retirerGarde(did, i){
+  const L = fichiersGardes(did), f = L[i]; if (!f) return;
+  const k = cleGardes(did), deja = lireLS(k) || [];
+  ecrireLS(k, [...deja.filter(x => x !== cleFichier(f)), cleFichier(f)].slice(-200));
+  S.gardes[did] = L.filter((_, j) => j !== i);
+  toast("« " + (f.nom || "Fichier") + " » retiré de ton travail");
+}
+/* après un envoi réussi : plus rien à remettre ; la liste sera relue à la prochaine annulation */
+function oublierGardes(did){ if (S.gardes) delete S.gardes[did]; ecrireLS(cleGardes(did), null); }
+
 function travailQuestion(d, c, e, rd, open, Q){
   if (rd) return `<div class="reponse">${linkify(rd.reponse || "")}</div>
     <p class="muted" style="margin:0;font-size:.8rem">Envoyée le ${fmtShort(D(rd.rendu_le))} à ${fmtT(D(rd.rendu_le))}</p>
@@ -1008,11 +1050,14 @@ async function rendreDevoir(d){
     S.reponse = ""; S.sending = false; await rafraichir(); render(); confirmationRendu(d, "Réponse envoyée !"); return;
   }
   if (S.files.some(estWord)) { S.files = sansWord(S.files); return fail("Les fichiers Word ne sont pas acceptés : enregistre ton travail en PDF, puis dépose le PDF."); }
-  if (!S.files.length && !S.lien && copiesEleve("devoir", d.id, moi()).length) { S.modal = { kind: "pasword", copie: true }; return fail("Dépose ta copie enregistrée en PDF avant de rendre."); }
+  const gardes = fichiersGardes(d.id);
+  if (!S.files.length && !gardes.length && !S.lien && copiesEleve("devoir", d.id, moi()).length) { S.modal = { kind: "pasword", copie: true }; return fail("Dépose ta copie enregistrée en PDF avant de rendre."); }
   if (d.mode === "binome" && !S.partenaire) return fail("Choisis ton binôme avant de rendre.");
   if (S.lien && !/^https:\/\//.test(S.lien)) return fail("Le lien doit commencer par https://");
   if (!enLigne()) return fail("Pas de connexion Internet : ton travail reste gardé sur ce téléphone. Réessaie dès que le réseau revient.");
   S.sending = true; render();
+  /* les fichiers gardés d'un envoi annulé sont déjà dans le stockage (ou dans OneDrive) : ils sont cités tels quels, sans nouvel envoi,
+     et ne sont jamais effacés si le rendu échoue (seuls les fichiers envoyés à l'instant le sont) */
   const fichiers = [], aEnvoyer = [];
   for (const f0 of S.files) aEnvoyer.push(await alleger(f0));
   const total = aEnvoyer.reduce((a, f) => a + (f.size || 0), 0) || 1; let fait = 0;
@@ -1025,10 +1070,10 @@ async function rendreDevoir(d){
     fichiers.push({ chemin, nom: f.name, taille: f.size }); fait += f.size || 0;
   }
   progressionEnvoi(aEnvoyer.length, aEnvoyer.length, 1, "");
-  const { error } = await envoiAvecEssais(() => sb.from("rendus").insert({ devoir_id: d.id, auteur: S.user.id, auteur_email: moi(), binome_email: d.mode === "binome" ? S.partenaire : null, fichiers, lien: S.lien || null }));
+  const { error } = await envoiAvecEssais(() => sb.from("rendus").insert({ devoir_id: d.id, auteur: S.user.id, auteur_email: moi(), binome_email: d.mode === "binome" ? S.partenaire : null, fichiers: [...gardes, ...fichiers], lien: S.lien || null }));
   progressionEnvoi();
   if (error) { if (fichiers.length) await sb.storage.from("rendus").remove(fichiers.map(x => x.chemin)); return fail(/row-level|policy/i.test(error.message) ? "Rendu impossible : le dépôt est fermé, ou ton binôme a déjà rendu ce devoir." : "Rendu impossible : " + error.message); }
-  S.files = []; S.lien = ""; S.lienOpen = false; S.partenaire = ""; S.sending = false;
+  S.files = []; S.lien = ""; S.lienOpen = false; S.partenaire = ""; S.sending = false; oublierGardes(d.id);
   await rafraichir(); render(); confirmationRendu(d, "Devoir rendu !");
 }
 
@@ -3124,8 +3169,12 @@ async function transfererRendus(silencieux){
         } catch (e) { console.warn("transfert rendu", e); fichiers.push(f); }
       }
       if (!change) continue;
-      const { error } = await sb.from("rendus").update({ fichiers }).eq("id", r.id);
+      /* .select("id") : si l'élève a annulé son envoi entre-temps (page du prof ouverte sur une liste plus ancienne), la base ne met
+         rien à jour ; ses fichiers doivent alors rester dans le stockage, car ils lui sont remis pour son nouvel envoi (script 59).
+         La copie OneDrive qui vient d'être faite est retirée (corbeille OneDrive) pour ne pas laisser de doublon. */
+      const { data: maj, error } = await sb.from("rendus").update({ fichiers }).eq("id", r.id).select("id");
       if (error) { console.warn("maj rendu", error); if (/policy|row-level/i.test(error.message)) break; continue; }
+      if (!maj || !maj.length) { for (const f of fichiers) if (f.od && !(r.fichiers || []).some(x => x.od && x.od.id === f.od.id)) { try { await graph("/me/drive/items/" + encodeURIComponent(f.od.id), { method: "DELETE" }, false); } catch (_) {} } n -= fichiers.filter(f => f.od && !(r.fichiers || []).some(x => x.od && x.od.id === f.od.id)).length; continue; }
       r.fichiers = fichiers;
       await sb.storage.from("rendus").remove(aSupprimer);
     }
@@ -7401,6 +7450,8 @@ APRES_RENDU.push(() => {
   if (!S.user || S.public) return;
   const r = route();
   if (!S.prof && r.v === "devoir") gererBrouillonDevoir(r.a);
+  /* fichiers d'un envoi annulé à remettre dans « Ton travail » (04-devoirs.js, script 59) */
+  if (!S.prof && r.v === "devoir") { const d = S.devoirs.find(x => String(x.id) === r.a); if (d && d.type !== "question" && !renduDe(d, moi()) && depotOuvert(d)) chargerGardes(d); }
   if (!S.prof && r.v === "quiz") restaurerQuiz(r.a);
 });
 
@@ -9044,8 +9095,9 @@ async function render(){
       if (!S.prof && r.v === "accueil" && !actives().length && !S.joinAuto && !S.modal) { S.joinAuto = true; S.modal = {kind:"join"}; }
       content = ({agenda:vAgenda, todo:vTodo, outils:vOutils, archives:vArchives, ...VUES_PRO})[r.v]?.(r) ?? vAccueil();
     }
-    const foc = document.activeElement && document.activeElement.id;
+    const foc = document.activeElement && document.activeElement.id, posListe = memoListeEleves();
     app.innerHTML = topbar(r) + `<div class="shell">${drawer(r)}<main class="content">${content}</main></div>` + navMobile(r) + (S.modal ? vModal() : "");
+    remettreListeEleves(posListe);
     { const c0 = r.a && typeof cls === "function" ? cls(r.a) : null, T = { agenda: "Agenda", todo: S.prof ? "À corriger" : "À faire", suivi: "Suivi des élèves", urgences: "Messagerie d'urgence", rendezvous: "Rendez-vous", admin: "Paramètres", outils: "Boîte à outils", archives: "Cours archivés", chat: "Discussion" };
       Object.assign(T, { semaine: "Ma semaine", revisions: "Révisions", simulations: "Simulations", physique: "Outils scientifiques", programmes: "Publications programmées", telephone: "Mon téléphone", partage: "Partager", mesnotes: "Mes notes", donnees: "Tes données" }); const dv0 = r.v === "devoir" ? (S.devoirs || []).find(d => String(d.id) === String(r.a)) : r.v === "quiz" ? (S.quiz || []).find(q => String(q.id) === String(r.a)) : null, cd0 = dv0 ? cls(dv0.classe_id) : null;
       document.title = (dv0 ? dv0.titre + (cd0 ? " · " + cd0.nom : "") + " · " : r.v === "classe" && c0 ? c0.nom + " · " : T[r.v] ? T[r.v] + " · " : "") + "PhysiquePro";  titreAvecCompteur(); }
@@ -9058,6 +9110,15 @@ async function render(){
   } catch (e) {
     app.innerHTML = topbar(r) + `<div class="shell">${drawer(r)}<main class="content"><div class="page"><div class="emptystate"><b>Impossible de charger cette page.</b><span>${esc(e.message || e)}</span><button class="btn ghost" data-act="reload">Réessayer</button></div></div></main></div>`;
   }
+}
+/* page de correction : la liste des élèves (à gauche) garde sa place quand on choisit un élève, et l'élève choisi reste visible */
+function memoListeEleves(){ const l = document.querySelector(".sw .list"); return l ? { h: l.scrollTop, url: location.hash } : null; }
+function remettreListeEleves(p){
+  const l = document.querySelector(".sw .list"); if (!l) return;
+  if (p && p.url === location.hash) l.scrollTop = p.h;
+  const b = l.querySelector('button.st[data-n][aria-current="true"]:not([data-n=""])'); if (!b || l.scrollHeight <= l.clientHeight + 1) return;
+  const lr = l.getBoundingClientRect(), br = b.getBoundingClientRect(), outils = l.querySelector(".swtools"), haut = outils && getComputedStyle(outils).position === "sticky" ? outils.offsetHeight : 0;
+  if (br.top < lr.top + haut) l.scrollTop -= lr.top + haut - br.top + 8; else if (br.bottom > lr.bottom) l.scrollTop += br.bottom - lr.bottom + 8;
 }
 function apresRendu(foc){
   apresRenduPlus();
@@ -9272,6 +9333,7 @@ document.addEventListener("click", async e => {
     case "pickfile": e.preventDefault(); S.menu = null; document.getElementById("fileIn").click(); render(); return;
     case "lienopen": e.preventDefault(); S.menu = null; S.lienOpen = true; render(); setTimeout(() => { const l = document.getElementById("lien"); if (l) l.focus(); }, 0); return;
     case "rmfile": S.files.splice(Number(a.dataset.i), 1); render(); return;
+    case "rmgarde": { const r = route(); if (r.v === "devoir") retirerGarde(Number(r.a), Number(a.dataset.i)); render(); return; }
     case "submit": rendreDevoir(S.devoirs.find(x => String(x.id) === a.dataset.id)); return;
     case "sanscopie": { const d = S.devoirs.find(x => String(x.id) === a.dataset.d), email = a.dataset.e, uid = uidEleve(email); if (!d) return;
       if (renduDe(d, email)) { render(); return; }
@@ -9300,8 +9362,14 @@ document.addEventListener("click", async e => {
       if (!retires || !retires.length) { await rafraichir(); render();
         toast(S.rendus.some(x => String(x.id) === a.dataset.id) ? "Annulation impossible : ton professeur a déjà noté ce travail, ou le dépôt est fermé." : "Cet envoi était déjà annulé."); return; }
       if (rd && rd.reponse) S.reponse = rd.reponse;
-      const f = ((rd && rd.fichiers) || []).map(x => x.chemin).filter(Boolean); if (f.length) await sb.storage.from("rendus").remove(f);
-      await rafraichir(); render(); toast("Envoi annulé : tu peux modifier ton travail et le rendre à nouveau."); return; }
+      /* demande de Jalal du 11/12/2026 : les fichiers de l'envoi annulé ne sont plus effacés. Ils restent dans le stockage et sont
+         remis dans « Ton travail » (chargerGardes, 04-devoirs.js, liste lue dans la base : script 59) ; un fichier ne disparaît que
+         si l'élève le retire lui-même. */
+      const did = rd ? rd.devoir_id : null, nf = ((rd && rd.fichiers) || []).filter(x => x && !x.refuse).length;
+      if (did != null) oublierGardes(did);
+      await rafraichir();
+      if (did != null) { if (S.gardes) delete S.gardes[did]; await chargerGardes(S.devoirs.find(x => x.id === did), ((rd && rd.fichiers) || []).filter(x => x && !x.refuse)); }
+      render(); toast(nf ? "Envoi annulé : " + (nf > 1 ? "tes fichiers sont gardés" : "ton fichier est gardé") + ". Ajoute ou retire ce que tu veux, puis rends à nouveau." : "Envoi annulé : tu peux modifier ton travail et le rendre à nouveau."); return; }
     case "cpsend": { const inp = document.getElementById("cpIn"), t = inp.value.trim(); if (!t) return;
       const { error } = await sb.from("commentaires_prives").insert({ devoir_id: Number(a.dataset.d), eleve_email: a.dataset.e, auteur_nom: S.nom, texte: t });
       if (error) { toast("Commentaire impossible : " + error.message); return; }
