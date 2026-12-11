@@ -12,6 +12,10 @@
      C. professeur avec OneDrive (faux Microsoft Graph) : le rangement automatique ne copie, ne partage et ne
         retire que les bons fichiers ;
      D. élève : sa page du devoir, et l'annulation de son envoi ;
+     G. « Annuler l'envoi » garde les fichiers déjà déposés (demande de Jalal du 11/12/2026, script 59) : ils sont remis
+        dans « Ton travail », reviennent au retour sur la page, repartent avec le nouvel envoi (même un fichier déjà rangé
+        dans OneDrive), sauf ceux que l'élève retire ; rien n'est remis après « Marquer comme non rendu » ; le rangement
+        OneDrive du prof sur une liste ancienne ne retire pas les fichiers gardés ;
      E. travaux normaux (fichier du stockage, fichier OneDrive) : rien n'est mis de côté, aucune carte d'alerte ;
      F. corbeille du site (audit du 09/12/2026, constat C ; choix de Jalal du 10/12/2026) : un devoir ou une documentation
         supprimés gardent leurs fichiers tant qu'ils sont dans la corbeille ; restaurés, ils reviennent complets et leurs
@@ -267,10 +271,13 @@ const sansFauxLien = page => page.evaluate(faux => { const h = [...document.quer
       const lus = [...await chemins(page, "createSignedUrl"), ...await chemins(page, "createSignedUrls")];
       verifier(lus.every(c => c === BON_A), "élève : un fichier mis de côté a été demandé au stockage", lus.join(" | "));
       verifier(v.bouton, "élève : le bouton « Annuler l'envoi » manque");
+      /* depuis le 11/12/2026 (demande de Jalal, script 59) : l'annulation ne retire plus rien du stockage ; seul le bon fichier est remis */
       if (v.bouton) { const n0 = await repere(page);
-        await page.click('[data-act="unsubmit"][data-id="802"]'); await page.waitForTimeout(1000);
+        await page.click('[data-act="unsubmit"][data-id="802"]'); await page.waitForTimeout(1200);
         const r = await chemins(page, "remove", n0);
-        verifier(memes(r, [BON_A]), "élève : l'annulation devrait retirer seulement son bon fichier", r.join(" | ")); }
+        verifier(!r.length, "élève : l'annulation ne devrait plus rien retirer du stockage", r.join(" | "));
+        const g = await page.evaluate(() => [...document.querySelectorAll('.yourwork [data-act="rmgarde"]')].map(b => b.closest(".rcard").innerText.replace(/\s+/g, " ").trim()));
+        verifier(g.length === 1 && /devoirA\.pdf/.test(g[0]) && /déjà déposé/.test(g[0]), "élève : après l'annulation, seul son bon fichier devrait être gardé", g.join(" | ")); }
       verifier(!G.appels.length && !G.dehors.some(h => /faux-onedrive/.test(h)), "élève : le site a appelé Microsoft ou la fausse adresse", G.appels.concat(G.dehors).join(" | "));
       await ctx.close(); }
 
@@ -286,6 +293,84 @@ const sansFauxLien = page => page.evaluate(faux => { const h = [...document.quer
       await aller(page, "#/devoir/1", 1000);
       const v = await page.evaluate(() => { const z = document.querySelector(".yourwork") || document.querySelector("#app"); return { cartes: z.querySelectorAll(".rcard").length, ecartes: document.querySelectorAll(".rcard.ecarte, .fecartes").length, od: !!z.querySelector('a[href="https://exemple.sharepoint.com/personal/prof/Documents/ancien.docx"]') }; });
       verifier(v.cartes === 2 && v.ecartes === 0 && v.od, "travail normal (élève) : ses 2 fichiers affichés, dont celui rangé dans OneDrive, et aucun mis de côté", JSON.stringify(v));
+      await ctx.close(); }
+
+    /* ================= G. « Annuler l'envoi » garde les fichiers déjà déposés (demande de Jalal du 11/12/2026, script 59) ================= */
+    const cartesGardees = page => page.evaluate(() => [...document.querySelectorAll('.yourwork [data-act="rmgarde"]')].map(b => b.closest(".rcard").innerText.replace(/\s+/g, " ").trim()));
+    const nouveauRendu = page => page.evaluate(A => (window.__PP_BOUCHON.DB.rendus.find(r => r.devoir_id === 1 && r.auteur === A) || null), A);
+    const ANCIEN_OD = { id: "01RANGE", web: "https://exemple.sharepoint.com/personal/prof/Documents/Travaux%20rendus/Eleve%20-%20range.pdf" };
+    /* G1. un fichier du stockage et un fichier déjà rangé dans OneDrive : annuler, recharger, retirer l'un, ajouter un nouveau, rendre */
+    { const { ctx, page } = await ouvrir(nav, base, { nom: "élève, annuler puis rendre à nouveau", role: "eleve", propre: true });
+      await page.evaluate(od => { const r = window.__PP_BOUCHON.DB.rendus.find(x => x.id === 802); r.fichiers[1] = { nom: "rangé.pdf", taille: 7, od }; }, ANCIEN_OD);
+      await page.evaluate(() => window.__ppTest.rafraichir()); await aller(page, "#/devoir/1", 1000);
+      const n0 = await repere(page);
+      await page.click('[data-act="unsubmit"][data-id="802"]'); await page.waitForTimeout(1200);
+      verifier(!(await chemins(page, "remove", n0)).length, "annuler l'envoi : un fichier a été retiré du stockage");
+      let g = await cartesGardees(page);
+      verifier(g.length === 2 && /devoirA\.pdf/.test(g[0]) && /rangé\.pdf/.test(g[1]) && g.every(x => /déjà déposé/.test(x)), "annuler l'envoi : les 2 fichiers déjà déposés devraient être remis dans « Ton travail »", g.join(" | "));
+      verifier(/tes fichiers sont gardés/.test(await toastDit(page)), "annuler l'envoi : le message devrait dire que les fichiers sont gardés", await toastDit(page));
+      verifier(/^Rendre$/.test((await page.textContent('[data-act="submit"]')).trim()), "annuler l'envoi : le bouton devrait dire « Rendre »");
+      verifier(/sont gardés\s*: ils seront rendus avec ton nouvel envoi/.test(await page.evaluate(() => ((document.querySelector(".gardesnote") || {}).textContent || "").replace(/[\u00a0\u202f]/g, " "))), "annuler l'envoi : la phrase d'explication manque");
+      /* la même page plus tard (rechargement : l'état du site est oublié, la base, elle, sait toujours) */
+      await page.evaluate(() => { const S = window.__ppTest.etat(); S.gardes = {}; }); await aller(page, "#/accueil", 400); await aller(page, "#/devoir/1", 1000);
+      g = await cartesGardees(page);
+      verifier(g.length === 2, "annuler l'envoi : après un retour sur la page, les fichiers gardés devraient revenir (liste lue dans la base)", g.join(" | "));
+      /* l'élève retire lui-même le fichier OneDrive */
+      const n1 = await repere(page);
+      await page.click('.yourwork [data-act="rmgarde"][data-i="1"]'); await page.waitForTimeout(400);
+      g = await cartesGardees(page);
+      verifier(g.length === 1 && /devoirA\.pdf/.test(g[0]), "retirer un fichier gardé : il devrait disparaître de « Ton travail »", g.join(" | "));
+      await page.evaluate(() => { window.__ppTest.etat().gardes = {}; }); await aller(page, "#/accueil", 400); await aller(page, "#/devoir/1", 1000);
+      g = await cartesGardees(page);
+      verifier(g.length === 1 && /devoirA\.pdf/.test(g[0]), "retirer un fichier gardé : il ne devrait pas revenir au retour sur la page", g.join(" | "));
+      /* un nouveau fichier, puis « Rendre » : le fichier gardé repart tel quel, sans nouvel envoi ; rien n'est retiré */
+      await page.setInputFiles("#fileIn", [{ name: "nouveau.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 essai") }]); await page.waitForTimeout(300);
+      await page.click('[data-act="submit"]'); await page.waitForTimeout(1800);
+      const r = await nouveauRendu(page), envois = await page.evaluate(n => window.__PP_APPELS.slice(n).filter(a => a.bucket === "rendus" && a.op === "upload").map(a => a.chemin), n1);
+      verifier(r && r.fichiers.length === 2 && r.fichiers[0].chemin === BON_A && /^1\/[^/]+\/\d+-nouveau\.pdf$/.test(r.fichiers[1].chemin || ""), "rendre à nouveau : le travail devrait citer le fichier gardé puis le nouveau", JSON.stringify(r && r.fichiers));
+      verifier(envois.length === 1 && /nouveau\.pdf$/.test(envois[0]), "rendre à nouveau : seul le nouveau fichier devrait être envoyé", envois.join(" | "));
+      verifier(!(await chemins(page, "remove", n0)).length, "rendre à nouveau : un fichier a été retiré du stockage");
+      verifier(!(await page.$('.yourwork [data-act="rmgarde"]')) && await page.$('[data-act="unsubmit"]'), "rendre à nouveau : la page devrait montrer le travail rendu, sans fichier gardé");
+      await ctx.close(); }
+    /* G2. le fichier déjà rangé dans OneDrive repart avec le nouvel envoi, à l'identique */
+    { const { ctx, page } = await ouvrir(nav, base, { nom: "élève, fichier OneDrive gardé", role: "eleve", propre: true });
+      await page.evaluate(od => { const r = window.__PP_BOUCHON.DB.rendus.find(x => x.id === 802); r.fichiers = [{ nom: "rangé.pdf", taille: 7, od }]; }, ANCIEN_OD);
+      await page.evaluate(() => window.__ppTest.rafraichir()); await aller(page, "#/devoir/1", 1000);
+      await page.click('[data-act="unsubmit"][data-id="802"]'); await page.waitForTimeout(1200);
+      verifier(/ton fichier est gardé/.test(await toastDit(page)), "fichier OneDrive : le message devrait dire que le fichier est gardé", await toastDit(page));
+      await page.click('[data-act="submit"]'); await page.waitForTimeout(1500);
+      const r = await nouveauRendu(page);
+      verifier(r && r.fichiers.length === 1 && !r.fichiers[0].chemin && JSON.stringify(r.fichiers[0].od) === JSON.stringify(ANCIEN_OD) && r.fichiers[0].nom === "rangé.pdf", "fichier OneDrive : il devrait repartir à l'identique avec le nouvel envoi", JSON.stringify(r && r.fichiers));
+      await ctx.close(); }
+    /* G5. la base ne connaît pas encore pp_fichiers_annules (script 59 pas posé) : juste après l'annulation, le fichier du stockage est
+       gardé quand même (connu de la page) ; le fichier déjà rangé dans OneDrive ne l'est pas (la base le refuserait) */
+    { const { ctx, page } = await ouvrir(nav, base, { nom: "élève, base sans le script 59", role: "eleve", propre: true });
+      await page.evaluate(od => { window.__PP_RPC_ABSENTES = ["pp_fichiers_annules"]; const r = window.__PP_BOUCHON.DB.rendus.find(x => x.id === 802); r.fichiers[1] = { nom: "rangé.pdf", taille: 7, od }; }, ANCIEN_OD);
+      await page.evaluate(() => window.__ppTest.rafraichir()); await aller(page, "#/devoir/1", 1000);
+      const n0 = await repere(page);
+      await page.click('[data-act="unsubmit"][data-id="802"]'); await page.waitForTimeout(1200);
+      const g = await cartesGardees(page);
+      verifier(g.length === 1 && /devoirA\.pdf/.test(g[0]) && !(await chemins(page, "remove", n0)).length, "base sans le script 59 : le fichier du stockage devrait être gardé, et rien retiré", g.join(" | "));
+      await page.click('[data-act="submit"]'); await page.waitForTimeout(1500);
+      const r = await nouveauRendu(page);
+      verifier(r && r.fichiers.length === 1 && r.fichiers[0].chemin === BON_A, "base sans le script 59 : le nouvel envoi devrait citer le fichier gardé", JSON.stringify(r && r.fichiers));
+      await ctx.close(); }
+    /* G3. « Marquer comme non rendu » par le professeur : rien n'est remis à l'élève (la base sait qui a retiré l'envoi) */
+    { const { ctx, page } = await ouvrir(nav, base, { nom: "élève, travail marqué non rendu", role: "eleve", propre: true });
+      await page.evaluate(() => { const DB = window.__PP_BOUCHON.DB, r = DB.rendus.find(x => x.id === 802);
+        DB.rendus = DB.rendus.filter(x => x !== r); (DB.__annules = DB.__annules || []).push({ par: "00000000-0000-4000-8000-000000000001", ligne: r }); window.__ppTest.etat().gardes = {}; });
+      await page.evaluate(() => window.__ppTest.rafraichir()); await aller(page, "#/accueil", 400); await aller(page, "#/devoir/1", 1000);
+      verifier(!(await cartesGardees(page)).length && /Marquer comme terminé|Rendre/.test(await page.textContent('[data-act="submit"]')), "marqué non rendu : aucun fichier ne devrait être remis à l'élève");
+      await ctx.close(); }
+    /* G4. le professeur range les travaux avec une liste ancienne, alors que l'élève vient d'annuler : ses fichiers restent dans le stockage */
+    { const { ctx, page, G } = await ouvrir(nav, base, { nom: "prof, rangement après une annulation", role: "prof", od: true, propre: true });
+      try { await page.waitForFunction(() => { const r = window.__PP_BOUCHON.DB.rendus.find(x => x.id === 801); return r && r.fichiers[0] && r.fichiers[0].od; }, null, { timeout: 40000 }); } catch (_) {}
+      await page.waitForTimeout(1500);
+      const garde = "1/" + A + "/1700000000099-garde-fiche-test.pdf", n0 = await repere(page), s0 = G.suppressions.length, e0 = G.envois.length;
+      await page.evaluate(([A, garde, email]) => { window.__ppTest.etat().rendus.push({ id: 899, devoir_id: 1, auteur: A, auteur_email: email, binome_email: null, lien: null, rendu_le: new Date().toISOString(), reponse: null, fichiers: [{ chemin: garde, nom: "garde.pdf", taille: 9 }] }); }, [A, garde, EMAIL_A]);
+      await page.evaluate(() => window.__ppTest.transferer()); await page.waitForTimeout(1500);
+      verifier(!(await chemins(page, "remove", n0)).includes(garde), "rangement après une annulation : le fichier gardé par l'élève a été retiré du stockage");
+      verifier(G.envois.length === e0 + 1 && G.suppressions.length === s0 + 1 && /RANGE-/.test(G.suppressions[s0] || ""), "rangement après une annulation : la copie OneDrive faite pour rien devrait partir à la corbeille OneDrive", G.envois.slice(e0).join(" | ") + " / " + G.suppressions.slice(s0).join(" | "));
       await ctx.close(); }
 
     /* ================= F. corbeille du site (constat C) ================= */
