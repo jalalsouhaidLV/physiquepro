@@ -6,7 +6,7 @@ create temp table t_res (n serial, groupe text, test text, obtenu text, ok boole
 create temp table t_ids (k text primary key, v text);
 grant all on t_res, t_ids to authenticated; grant usage on sequence t_res_n_seq to authenticated;
 do $$
-declare a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); d1 bigint; d3 bigint; d2 bigint; d4 bigint; d5 bigint; d6 bigint; d7 bigint; d8 bigint; d9 bigint; d10 bigint; p uuid := gen_random_uuid();
+declare a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); d1 bigint; d3 bigint; d2 bigint; d4 bigint; d5 bigint; d6 bigint; d7 bigint; d8 bigint; d9 bigint; d10 bigint; d11 bigint; d12 bigint; d13 bigint; p uuid := gen_random_uuid();
 begin
   insert into auth.users (id, instance_id, aud, role, email, created_at, updated_at) values
     (a, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'lv.zz.testa@lycee-verdun.edu.lb', now(), now()),
@@ -55,6 +55,17 @@ begin
     -- chemin détourné : il commence bien par le dossier de A, mais un navigateur lit « \ » comme « / » et remonte par « .. » jusqu'au fichier de B (chr(92) = barre inversée)
     ('F_DETOURNE', d8 || '/' || a || '/..' || chr(92) || '..' || chr(92) || d1 || chr(92) || b || chr(92) || 'copieB.pdf'),
     ('F_POINTS', d9 || '/' || a || '/..');
+  -- étape 59 : A a rendu D11 avec un fichier déjà rangé dans OneDrive (il annulera lui-même) ; le professeur a « marqué non rendu »
+  -- le travail de A sur D12 (ligne retirée sans compte connecté : comme le professeur, ce n'est pas A) ; D13 sert à essayer de réutiliser
+  -- le fichier OneDrive de D11 sur un autre devoir
+  insert into devoirs (classe_id, titre, date_limite) values ('zz_x', 'D11', now() + interval '7 days') returning id into d11;
+  insert into devoirs (classe_id, titre, date_limite) values ('zz_x', 'D12', now() + interval '7 days') returning id into d12;
+  insert into devoirs (classe_id, titre, date_limite) values ('zz_x', 'D13', now() + interval '7 days') returning id into d13;
+  insert into rendus (devoir_id, auteur, auteur_email, fichiers) values
+    (d11, a, 'lv.zz.testa@lycee-verdun.edu.lb', '[{"nom":"rangé.pdf","taille":10,"od":{"id":"OD-11","web":"https://exemple.sharepoint.com/personal/prof/Documents/A11.pdf"}}]'::jsonb),
+    (d12, a, 'lv.zz.testa@lycee-verdun.edu.lb', '[{"nom":"non-rendu.pdf","taille":10,"od":{"id":"OD-12","web":"https://exemple.sharepoint.com/personal/prof/Documents/A12.pdf"}}]'::jsonb);
+  delete from rendus where devoir_id = d12;
+  insert into t_ids values ('D11', d11), ('D12', d12), ('D13', d13);
 end $$;
 create function pg_temp.lire(g text, t text, sql text) returns void language plpgsql as $f$
 declare n int; begin execute 'select count(*) from (' || sql || ') s' into n;
@@ -67,6 +78,10 @@ exception when others then insert into t_res (groupe, test, obtenu, ok) values (
 create function pg_temp.permis(g text, t text, sql text) returns void language plpgsql as $f$
 declare n int; begin execute sql; get diagnostics n = row_count;
   insert into t_res (groupe, test, obtenu, ok) values (g, t, n || ' ligne(s)', n = 1);
+exception when others then insert into t_res (groupe, test, obtenu, ok) values (g, t, 'refuse (' || sqlstate || ') ' || left(sqlerrm, 80), false); end $f$;
+create function pg_temp.vaut(g text, t text, sql text, attendu int) returns void language plpgsql as $f$
+declare n int; begin execute sql into n;
+  insert into t_res (groupe, test, obtenu, ok) values (g, t, coalesce(n::text, 'rien') || ' fichier(s)', n is not distinct from attendu);
 exception when others then insert into t_res (groupe, test, obtenu, ok) values (g, t, 'refuse (' || sqlstate || ') ' || left(sqlerrm, 80), false); end $f$;
 grant execute on all functions in schema pg_temp to authenticated;
 select set_config('request.jwt.claims', json_build_object('sub', (select v from t_ids where k = 'A'), 'role', 'authenticated', 'email', 'lv.zz.testa@lycee-verdun.edu.lb')::text, true);
@@ -102,7 +117,21 @@ select pg_temp.permis('Temoin', 'Retirer le fichier que l''on vient de deposer (
 select pg_temp.permis('Temoin', 'Retirer une photo dont le message prive n''est pas parti', $$delete from storage.objects where bucket_id = 'rendus' and name = (select v from t_ids where k = 'F_PHOTO')$$);
 select pg_temp.permis('Temoin', 'Retirer de son dossier un fichier pas rendu', $$delete from storage.objects where bucket_id = 'rendus' and name = (select v from t_ids where k = 'F_PAS_RENDU')$$);
 select pg_temp.permis('Temoin', 'Annuler son envoi (pas encore corrige)', $$delete from rendus where devoir_id = (select v::bigint from t_ids where k = 'D2') and auteur = auth.uid()$$);
+-- ÉTAPE 59 : après « Annuler l'envoi », les fichiers de l'envoi annulé sont remis à l'élève (seulement ceux encore là)
+select pg_temp.vaut('Temoin', 'Apres l''annulation, retrouver le fichier de l''envoi annule (pas celui jamais depose)', $$select jsonb_array_length(pp_fichiers_annules((select v::bigint from t_ids where k = 'D2')))$$, 1);
+select set_config('request.jwt.claims', json_build_object('sub', (select v from t_ids where k = 'B'), 'role', 'authenticated', 'email', 'lv.zz.testb@lycee-verdun.edu.lb')::text, true);
+select pg_temp.vaut('Tricher', 'Un camarade demande les fichiers annules de A', $$select jsonb_array_length(pp_fichiers_annules((select v::bigint from t_ids where k = 'D2')))$$, 0);
+select set_config('request.jwt.claims', json_build_object('sub', (select v from t_ids where k = 'A'), 'role', 'authenticated', 'email', 'lv.zz.testa@lycee-verdun.edu.lb')::text, true);
 select pg_temp.permis('Temoin', 'Puis retirer le fichier de l''envoi annule', $$delete from storage.objects where bucket_id = 'rendus' and name = (select v from t_ids where k = 'F_RENDU')$$);
+select pg_temp.vaut('Temoin', 'Un fichier retire par l''eleve n''est plus remis', $$select jsonb_array_length(pp_fichiers_annules((select v::bigint from t_ids where k = 'D2')))$$, 0);
+select pg_temp.permis('Temoin', 'Annuler son envoi dont le fichier est deja range dans OneDrive', $$delete from rendus where devoir_id = (select v::bigint from t_ids where k = 'D11') and auteur = auth.uid()$$);
+select pg_temp.vaut('Temoin', 'Retrouver le fichier OneDrive de l''envoi annule', $$select jsonb_array_length(pp_fichiers_annules((select v::bigint from t_ids where k = 'D11')))$$, 1);
+select pg_temp.vaut('Tricher', 'Retrouver les fichiers d''un travail que le professeur a marque non rendu', $$select jsonb_array_length(pp_fichiers_annules((select v::bigint from t_ids where k = 'D12')))$$, 0);
+select pg_temp.ecrire('Tricher', 'Rendre un travail avec le fichier OneDrive d''un travail marque non rendu par le professeur', $$insert into rendus (devoir_id, auteur, auteur_email, fichiers) values ((select v::bigint from t_ids where k = 'D12'), auth.uid(), 'lv.zz.testa@lycee-verdun.edu.lb', '[{"nom":"non-rendu.pdf","od":{"id":"OD-12","web":"https://exemple.sharepoint.com/personal/prof/Documents/A12.pdf"}}]'::jsonb)$$);
+select pg_temp.ecrire('Tricher', 'Rendre un autre devoir avec le fichier OneDrive de son envoi annule', $$insert into rendus (devoir_id, auteur, auteur_email, fichiers) values ((select v::bigint from t_ids where k = 'D13'), auth.uid(), 'lv.zz.testa@lycee-verdun.edu.lb', '[{"nom":"rangé.pdf","od":{"id":"OD-11","web":"https://exemple.sharepoint.com/personal/prof/Documents/A11.pdf"}}]'::jsonb)$$);
+select pg_temp.ecrire('Tricher', 'Rendre avec le fichier OneDrive de son envoi annule, adresse changee', $$insert into rendus (devoir_id, auteur, auteur_email, fichiers) values ((select v::bigint from t_ids where k = 'D11'), auth.uid(), 'lv.zz.testa@lycee-verdun.edu.lb', '[{"nom":"rangé.pdf","od":{"id":"OD-11","web":"https://exemple.sharepoint.com/personal/prof/Documents/AUTRE.pdf"}}]'::jsonb)$$);
+select pg_temp.permis('Temoin', 'Rendre a nouveau avec le fichier OneDrive de son envoi annule', $$insert into rendus (devoir_id, auteur, auteur_email, fichiers) values ((select v::bigint from t_ids where k = 'D11'), auth.uid(), 'lv.zz.testa@lycee-verdun.edu.lb', (select pp_fichiers_annules((select v::bigint from t_ids where k = 'D11'))))$$);
+select pg_temp.vaut('Temoin', 'Une fois rendu a nouveau, plus rien n''est remis', $$select jsonb_array_length(pp_fichiers_annules((select v::bigint from t_ids where k = 'D11')))$$, 0);
 insert into t_ids values ('ctrl', (select count(*) from storage.objects where bucket_id = 'documents' and name like 'zz_x/%')::text);
 reset role;
 select set_config('request.jwt.claims', '', true);
