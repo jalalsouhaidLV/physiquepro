@@ -317,6 +317,38 @@ async function testerRole(navigateur, base, role) {
     await page.evaluate(() => { location.hash = "#/classe/tle/notes"; }); await page.waitForTimeout(800);
     if (!await page.$('.gradebook [data-act="sanscopie"]')) note("tableau des notes : pas de bouton « Noter » pour un élève sans dépôt");
   }
+  /* 11/12/2026 : « Copier le lien » dans le menu ⋮ d'un travail et d'un thème ; le lien ouvre vraiment le travail (élève comme prof) */
+  {
+    const base0 = await page.evaluate(() => location.origin + location.pathname);
+    if (role === "prof") {
+      await contexte.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(base0).origin }).catch(() => {});
+      const essais = [['[data-wk="devoir:1"] [data-act="menu"]', "#/devoir/1"], ['[data-wk="quiz:1"] [data-act="menu"]', "#/quiz/1"], ['[data-wk="support:1"] [data-act="menu"]', "#/classe/tle/travaux/s1"],
+        ['section.theme[data-tid="1"] .themehead [data-act="menu"]', "#/classe/tle/travaux/t1"]];
+      for (const [sel, attendu] of essais) {
+        await page.evaluate(() => { location.hash = "#/classe/tle/travaux"; }); await page.waitForTimeout(700);
+        if (!(await page.$(sel))) { note("copier le lien : menu introuvable " + sel); continue; }
+        await page.click(sel); await page.waitForTimeout(250);
+        const b = await page.$('.dd-menu [data-act="copierlien"]');
+        if (!b || !/Copier le lien/.test(await b.innerText())) { note("copier le lien : absent du menu " + sel); continue; }
+        await b.click(); await page.waitForTimeout(500);
+        const vu = await page.evaluate(async () => ({ toast: (document.getElementById("toast") || {}).textContent, cp: await navigator.clipboard.readText().catch(() => "") }));
+        if (vu.toast !== "Lien copié") note("copier le lien : message « Lien copié » absent (" + vu.toast + ")");
+        if (vu.cp !== base0 + attendu) note("copier le lien : lien copié inattendu " + vu.cp + " (attendu " + base0 + attendu + ")");
+      }
+    }
+    if (role === "eleve" || role === "prof") {
+      await page.evaluate(() => { location.hash = "#/accueil"; }); await page.waitForTimeout(500);
+      await page.evaluate(() => { location.hash = "#/classe/tle/travaux/s1"; }); await page.waitForTimeout(1200);
+      const r1 = await page.evaluate(() => { const w = document.getElementById("w-s1"); if (!w) return null; const b = w.getBoundingClientRect(); return { ouvert: !!w.querySelector(".workd"), haut: b.top, vh: innerHeight }; });
+      if (!r1) note("lien d'une documentation : documentation introuvable dans le cours");
+      else { if (!r1.ouvert) note("lien d'une documentation : la documentation n'est pas ouverte"); if (r1.haut < 0 || r1.haut > r1.vh * 0.6) note("lien d'une documentation : pas amenée à l'écran (haut " + Math.round(r1.haut) + ")"); }
+      await page.evaluate(() => { location.hash = "#/classe/tle/travaux/t2"; }); await page.waitForTimeout(1200);
+      const r2 = await page.evaluate(() => { const t = document.querySelector('section.theme[data-tid="2"]'); if (!t) return null; const h = t.getBoundingClientRect().top, reste = document.documentElement.scrollHeight - innerHeight - scrollY; return h > 500 && reste < h - 120 ? 0 : h; });
+      if (r2 == null || r2 < 0 || r2 > 500) note("lien d'un thème : thème pas amené à l'écran (" + r2 + ")");
+      await page.evaluate(() => { location.hash = "#/classe/tle/travaux/s999"; }); await page.waitForTimeout(900);
+      if (!/pas \(ou plus\) visible/.test(await page.evaluate(() => (document.getElementById("toast") || {}).textContent))) note("lien d'une documentation inconnue : pas de message");
+    }
+  }
   await contexte.close();
   return { erreurs, inconnus };
 }

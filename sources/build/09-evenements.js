@@ -151,6 +151,7 @@ document.addEventListener("click", async e => {
     case "rmcat": S.settings.categories.splice(Number(a.dataset.i), 1); render(); return;
     case "copylien": { e.preventDefault(); S.menu = null; const lien = ICI + "#/rejoindre/" + encodeURIComponent(a.dataset.code);
       try { navigator.clipboard.writeText(lien).then(() => toast("Lien d'invitation copié"), () => toast(lien)); } catch (_) { toast(lien); } render(); return; }
+    case "copierlien": { e.preventDefault(); S.menu = null; const lien = ICI + a.dataset.l; render(); copierTexteLien(lien); return; }
     case "deplacer": e.preventDefault(); S.menu = null; deplacerA(a.dataset.c, Number(a.dataset.pos)); return;
     case "placercours": { e.preventDefault(); S.menu = null; const c = cls(a.dataset.c); S.modal = {kind:"placercours", id:c.id, nom:c.nom}; render(); return; }
     case "copiercours": { e.preventDefault(); S.menu = null; const c = cls(a.dataset.c); S.modal = {kind:"copiercours", id:c.id, nom:c.nom}; render(); return; }
@@ -522,6 +523,7 @@ document.addEventListener("keydown", e => {
 window.addEventListener("hashchange", () => {
   const r = route();
   if (r.v !== "editer") S.ed = null;
+  S.lienSuivi = null;
   if (!(r.v === "classe" && r.t === "parametres")) S.settings = null;
   if (r.v !== "admin") S.adm = null;
   S.outilsEdit = false;

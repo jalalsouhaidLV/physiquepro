@@ -37,6 +37,13 @@ const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.get
 const hm = d => pad(d.getHours()) + ":" + pad(d.getMinutes());
 let toastT;
 const toast = m => { const t = document.getElementById("toast"); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3500); };
+/* copie un lien dans le presse-papiers ; si le navigateur refuse, ancienne méthode, puis le lien affiché pour le copier à la main */
+function copierTexteLien(lien){
+  const secours = () => { try { const t = document.createElement("textarea"); t.value = lien; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;top:0;left:0;opacity:0"; document.body.appendChild(t); t.select(); t.setSelectionRange(0, lien.length); const ok = document.execCommand("copy"); t.remove(); if (ok) { toast("Lien copié"); return; } } catch (_) {}
+    S.modal = { kind: "confirm", titre: "Lien du travail", texte: "Copie ce lien à la main (appui long puis Copier) :\n" + lien, ok: "Fermer", action: "rien" }; render(); };
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(lien).then(() => toast("Lien copié"), secours); return; } } catch (_) {}
+  secours();
+}
 
 const IC = {
   menu:'<path d="M4 6h16M4 12h16M4 18h16"/>', home:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
@@ -743,8 +750,32 @@ function workItem(it){
       <a href="#" data-act="moveitem" data-wk="${it.k}:${rid}" data-to="last">${icon("down")} Placer en dernier</a>
       <a href="#" data-act="dupliquer" data-k="${it.k}" data-id="${rid}">${icon("copy")} Dupliquer</a>
       <a href="#" data-act="reutiliser" data-k="${it.k}" data-id="${rid}">${icon("reuse")} Réutiliser dans un autre cours</a>
+      <a href="#" data-act="copierlien" data-l="${esc(lienTravail(it))}">${icon("links")} Copier le lien</a>
       <a href="#" data-act="suppr" data-k="${it.k}" data-id="${rid}" data-titre="${esc(it.titre)}" style="color:var(--bad)">${icon("trash")} Supprimer</a></div>` : ""}</div>` : "";
-  return `<div class="work${draft ? " isdraft" : ""}"${S.prof ? ` data-wk="${it.k}:${rid}"` : ""}><div class="workrow"><button data-act="toggle" data-id="${it.id}" aria-expanded="${op}"><span class="ico ${it.k === "support" ? "pale" : ""}">${icon(it.q2 ? "question" : it.k, "")}</span><span class="tt">${esc(it.titre)}</span>${S.prof ? cible : ""}${right}</button>${menu}</div>${op ? `<div class="workd">${detail}</div>` : ""}</div>`;
+  return `<div class="work${draft ? " isdraft" : ""}" id="w-${esc(it.id)}"${S.prof ? ` data-wk="${it.k}:${rid}"` : ""}><div class="workrow"><button data-act="toggle" data-id="${it.id}" aria-expanded="${op}"><span class="ico ${it.k === "support" ? "pale" : ""}">${icon(it.q2 ? "question" : it.k, "")}</span><span class="tt">${esc(it.titre)}</span>${S.prof ? cible : ""}${right}</button>${menu}</div>${op ? `<div class="workd">${detail}</div>` : ""}</div>`;
+}
+/* « Copier le lien » (11/12/2026, demande de Jalal) : adresse directe d'un travail, comme dans Classroom.
+   Devoir et question : leur page ; questionnaire : sa page ; documentation : le cours, documentation ouverte.
+   Sans connexion, le site garde l'adresse et l'ouvre juste après la connexion Microsoft (pp_next). */
+function lienTravail(it){
+  const obj = it.s || it.d || it.q, rid = encodeURIComponent(it.id.slice(1));
+  return it.k === "devoir" ? "#/devoir/" + rid : it.k === "quiz" ? "#/quiz/" + rid : "#/classe/" + encodeURIComponent(obj.classe_id) + "/travaux/" + encodeURIComponent(it.id);
+}
+/* lien direct vers une documentation (…/travaux/s12) ou un thème (…/travaux/t3) : ouvre, déplie et amène à l'écran, une fois par adresse */
+function suivreLienTravaux(r, data){
+  if (!r.x || S.lienSuivi === location.hash) return;
+  S.lienSuivi = location.hash;
+  const m = /^([sdqt])(.+)$/.exec(r.x); if (!m) return;
+  let tid = null, cible = null;
+  if (m[1] === "t") { tid = m[2]; cible = () => document.querySelector(`section.theme[data-tid="${CSS.escape(tid)}"]`); }
+  else {
+    const o = m[1] === "s" ? data.supports.find(x => String(x.id) === m[2]) : m[1] === "d" ? S.devoirs.find(x => String(x.id) === m[2]) : S.quiz.find(x => String(x.id) === m[2]);
+    if (!o) { setTimeout(() => toast("Ce travail n'est pas (ou plus) visible dans ce cours."), 300); return; }
+    tid = o.theme_id == null ? "none" : String(o.theme_id); S.open = r.x;
+    cible = () => document.getElementById("w-" + r.x);
+  }
+  S.reduits.delete(String(tid)); S.filtreTheme = "";
+  setTimeout(() => { const el = cible(); if (!el) return; el.scrollIntoView({ block: "start", behavior: "auto" }); window.scrollBy(0, -90); }, 450);
 }
 function statsDevoir(d, lien = true){
   const el = elevesDuDevoir(d, inscritsDe(d.classe_id)), n = el.filter(e => renduDe(d, e.email)).length;
@@ -765,6 +796,7 @@ function vTravaux(c, data){
     <a href="#" data-act="placertheme" data-id="${g.t.id}" data-titre="${esc(g.t.titre)}" data-c="${esc(c.id)}">${icon("reuse")} Déplacer avant / après…</a>
     ${g.i > 0 ? `<a href="#" data-act="movetheme" data-id="${g.t.id}" data-to="0" data-c="${esc(c.id)}">${icon("up")} Placer en premier</a><a href="#" data-act="movetheme" data-id="${g.t.id}" data-dir="-1" data-c="${esc(c.id)}">${icon("up")} Monter</a>` : ""}
     ${g.i < data.themes.length - 1 ? `<a href="#" data-act="movetheme" data-id="${g.t.id}" data-dir="1" data-c="${esc(c.id)}">${icon("down")} Descendre</a><a href="#" data-act="movetheme" data-id="${g.t.id}" data-to="999" data-c="${esc(c.id)}">${icon("down")} Placer en dernier</a>` : ""}
+    <a href="#" data-act="copierlien" data-l="${esc("#/classe/" + encodeURIComponent(c.id) + "/travaux/t" + encodeURIComponent(g.t.id))}">${icon("links")} Copier le lien</a>
     <a href="#" data-act="supprtheme" data-id="${g.t.id}" data-titre="${esc(g.t.titre)}" data-c="${esc(c.id)}" style="color:var(--bad)">${icon("trash")} Supprimer</a></div>` : ""}</div>`;
   const gid = g => g.t ? String(g.t.id) : "none";
   const head = `<div class="travhead">
@@ -856,6 +888,7 @@ function vClasse(r, data){
   const c = cls(r.a); if (!c) return `<div class="page"><div class="emptystate"><b>Cours introuvable.</b><a href="#/">Retour à l'accueil</a></div></div>`;
   let tab = ["flux", "travaux", "personnes", "notes"].concat(S.prof ? ["corriger"] : []).includes(r.t) ? r.t : (fluxVisible(c) ? "flux" : "travaux");
   if (tab === "flux" && !fluxVisible(c)) tab = "travaux";
+  if (tab === "travaux") suivreLienTravaux(r, data);
   const inner = tab === "flux" ? vFlux(c, data) : tab === "personnes" ? vPersonnes(c, data) : tab === "notes" ? (S.prof ? vNotes(c, data) : vMesNotes(c)) : tab === "corriger" ? vCorrigerClasse(c) : vTravaux(c, data);
   return classTabs(c, tab) + inner;
 }
@@ -9097,6 +9130,7 @@ document.addEventListener("click", async e => {
     case "rmcat": S.settings.categories.splice(Number(a.dataset.i), 1); render(); return;
     case "copylien": { e.preventDefault(); S.menu = null; const lien = ICI + "#/rejoindre/" + encodeURIComponent(a.dataset.code);
       try { navigator.clipboard.writeText(lien).then(() => toast("Lien d'invitation copié"), () => toast(lien)); } catch (_) { toast(lien); } render(); return; }
+    case "copierlien": { e.preventDefault(); S.menu = null; const lien = ICI + a.dataset.l; render(); copierTexteLien(lien); return; }
     case "deplacer": e.preventDefault(); S.menu = null; deplacerA(a.dataset.c, Number(a.dataset.pos)); return;
     case "placercours": { e.preventDefault(); S.menu = null; const c = cls(a.dataset.c); S.modal = {kind:"placercours", id:c.id, nom:c.nom}; render(); return; }
     case "copiercours": { e.preventDefault(); S.menu = null; const c = cls(a.dataset.c); S.modal = {kind:"copiercours", id:c.id, nom:c.nom}; render(); return; }
@@ -9468,6 +9502,7 @@ document.addEventListener("keydown", e => {
 window.addEventListener("hashchange", () => {
   const r = route();
   if (r.v !== "editer") S.ed = null;
+  S.lienSuivi = null;
   if (!(r.v === "classe" && r.t === "parametres")) S.settings = null;
   if (r.v !== "admin") S.adm = null;
   S.outilsEdit = false;

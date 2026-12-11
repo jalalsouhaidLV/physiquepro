@@ -37,6 +37,13 @@ const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.get
 const hm = d => pad(d.getHours()) + ":" + pad(d.getMinutes());
 let toastT;
 const toast = m => { const t = document.getElementById("toast"); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 3500); };
+/* copie un lien dans le presse-papiers ; si le navigateur refuse, ancienne méthode, puis le lien affiché pour le copier à la main */
+function copierTexteLien(lien){
+  const secours = () => { try { const t = document.createElement("textarea"); t.value = lien; t.setAttribute("readonly", ""); t.style.cssText = "position:fixed;top:0;left:0;opacity:0"; document.body.appendChild(t); t.select(); t.setSelectionRange(0, lien.length); const ok = document.execCommand("copy"); t.remove(); if (ok) { toast("Lien copié"); return; } } catch (_) {}
+    S.modal = { kind: "confirm", titre: "Lien du travail", texte: "Copie ce lien à la main (appui long puis Copier) :\n" + lien, ok: "Fermer", action: "rien" }; render(); };
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(lien).then(() => toast("Lien copié"), secours); return; } } catch (_) {}
+  secours();
+}
 
 const IC = {
   menu:'<path d="M4 6h16M4 12h16M4 18h16"/>', home:'<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>',
