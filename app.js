@@ -9011,8 +9011,9 @@ async function render(){
       if (!S.prof && r.v === "accueil" && !actives().length && !S.joinAuto && !S.modal) { S.joinAuto = true; S.modal = {kind:"join"}; }
       content = ({agenda:vAgenda, todo:vTodo, outils:vOutils, archives:vArchives, ...VUES_PRO})[r.v]?.(r) ?? vAccueil();
     }
-    const foc = document.activeElement && document.activeElement.id;
+    const foc = document.activeElement && document.activeElement.id, posListe = memoListeEleves();
     app.innerHTML = topbar(r) + `<div class="shell">${drawer(r)}<main class="content">${content}</main></div>` + navMobile(r) + (S.modal ? vModal() : "");
+    remettreListeEleves(posListe);
     { const c0 = r.a && typeof cls === "function" ? cls(r.a) : null, T = { agenda: "Agenda", todo: S.prof ? "À corriger" : "À faire", suivi: "Suivi des élèves", urgences: "Messagerie d'urgence", rendezvous: "Rendez-vous", admin: "Paramètres", outils: "Boîte à outils", archives: "Cours archivés", chat: "Discussion" };
       Object.assign(T, { semaine: "Ma semaine", revisions: "Révisions", simulations: "Simulations", physique: "Outils scientifiques", programmes: "Publications programmées", telephone: "Mon téléphone", partage: "Partager", mesnotes: "Mes notes", donnees: "Tes données" }); const dv0 = r.v === "devoir" ? (S.devoirs || []).find(d => String(d.id) === String(r.a)) : r.v === "quiz" ? (S.quiz || []).find(q => String(q.id) === String(r.a)) : null, cd0 = dv0 ? cls(dv0.classe_id) : null;
       document.title = (dv0 ? dv0.titre + (cd0 ? " · " + cd0.nom : "") + " · " : r.v === "classe" && c0 ? c0.nom + " · " : T[r.v] ? T[r.v] + " · " : "") + "PhysiquePro";  titreAvecCompteur(); }
@@ -9025,6 +9026,15 @@ async function render(){
   } catch (e) {
     app.innerHTML = topbar(r) + `<div class="shell">${drawer(r)}<main class="content"><div class="page"><div class="emptystate"><b>Impossible de charger cette page.</b><span>${esc(e.message || e)}</span><button class="btn ghost" data-act="reload">Réessayer</button></div></div></main></div>`;
   }
+}
+/* page de correction : la liste des élèves (à gauche) garde sa place quand on choisit un élève, et l'élève choisi reste visible */
+function memoListeEleves(){ const l = document.querySelector(".sw .list"); return l ? { h: l.scrollTop, url: location.hash } : null; }
+function remettreListeEleves(p){
+  const l = document.querySelector(".sw .list"); if (!l) return;
+  if (p && p.url === location.hash) l.scrollTop = p.h;
+  const b = l.querySelector('button.st[data-n][aria-current="true"]:not([data-n=""])'); if (!b || l.scrollHeight <= l.clientHeight + 1) return;
+  const lr = l.getBoundingClientRect(), br = b.getBoundingClientRect(), outils = l.querySelector(".swtools"), haut = outils && getComputedStyle(outils).position === "sticky" ? outils.offsetHeight : 0;
+  if (br.top < lr.top + haut) l.scrollTop -= lr.top + haut - br.top + 8; else if (br.bottom > lr.bottom) l.scrollTop += br.bottom - lr.bottom + 8;
 }
 function apresRendu(foc){
   apresRenduPlus();

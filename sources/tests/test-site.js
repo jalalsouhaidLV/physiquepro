@@ -314,6 +314,23 @@ async function testerRole(navigateur, base, role) {
       if (vuNR) break;
     }
     if (!vuNR) note("non rendu : bouton « Marquer comme non rendu » introuvable");
+    /* liste des élèves de la page de correction (11/12/2026) : elle garde sa place quand on choisit un élève, et l'élève choisi reste visible */
+    await page.evaluate(() => { location.hash = "#/devoir/1"; }); await page.waitForTimeout(700);
+    await page.addStyleTag({ content: ".sw .list{max-height:300px!important}.sw .list .st{min-height:150px!important}" }); await page.waitForTimeout(100);
+    const liste = await page.evaluate(() => { const l = document.querySelector(".sw .list"); if (!l || l.scrollHeight <= l.clientHeight + 20) return null; l.scrollTop = l.scrollHeight;
+      const bs = [...l.querySelectorAll('button.st[data-n*="@"]')], b = bs[bs.length - 1]; if (bs.length < 2) return null;
+      l.scrollTop += b.getBoundingClientRect().top - (l.getBoundingClientRect().top + l.querySelector(".swtools").offsetHeight + 10); return { h: l.scrollTop, n: b.dataset.n }; });
+    if (!liste || !liste.h) note("liste des élèves : impossible de la faire défiler pour l'essai");
+    else {
+      await page.click('.sw .list button.st[data-n="' + liste.n + '"]'); await page.waitForTimeout(500);
+      const apres = await page.evaluate(() => document.querySelector(".sw .list").scrollTop);
+      if (Math.abs(apres - liste.h) > 2) note("liste des élèves : elle remonte quand on choisit un élève (" + liste.h + " → " + apres + ")");
+      await page.keyboard.press("Alt+ArrowLeft"); await page.waitForTimeout(500);
+      const vu = await page.evaluate(n => { const l = document.querySelector(".sw .list"), b = l.querySelector('button.st[aria-current="true"][data-n*="@"]'); if (!b) return "aucun élève choisi"; if (b.dataset.n === n) return "Alt+← n'a pas changé d'élève";
+        const t = l.querySelector(".swtools"), lr = l.getBoundingClientRect(), br = b.getBoundingClientRect(), haut = lr.top + (t ? t.offsetHeight : 0);
+        return br.top >= haut - 1 && br.bottom <= lr.bottom + 1 ? "" : "élève choisi caché (" + Math.round(br.top) + "/" + Math.round(haut) + ")"; }, liste.n);
+      if (vu) note("liste des élèves (Alt+←) : " + vu);
+    }
     await page.evaluate(() => { location.hash = "#/classe/tle/notes"; }); await page.waitForTimeout(800);
     if (!await page.$('.gradebook [data-act="sanscopie"]')) note("tableau des notes : pas de bouton « Noter » pour un élève sans dépôt");
   }
