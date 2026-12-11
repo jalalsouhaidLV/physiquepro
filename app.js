@@ -1113,7 +1113,7 @@ function vDevoirProf(d, c){
         ${blocNotation(d, rd, cr)}`
       : rd ? `<p class="muted" style="margin:0;font-size:.85rem">Rendu le ${fmtD(D(rd.rendu_le))} à ${fmtT(D(rd.rendu_le))}${enRetard(d, rd) ? ` <span class="pill bad">en retard</span>` : ""}</p>
         ${isQ ? `<div class="reponse">${linkify(rd.reponse || "")}</div>` : `${(rd.fichiers || []).length || rd.lien ? `<div class="att rcards mini">${(rd.fichiers || []).map((f, fj) => { if (f.refuse) return `<div class="rcard ecarte"><span class="rtxt" title="${esc(f.cite || f.nom)}"><b>${esc(f.nom)}</b><small>Fichier mis de côté</small></span></div>`;
-          const fam = familleRes(f.nom), lien = `href="#" data-act="voir" data-d="${d.id}" data-e="${esc(sel)}" data-i="${fj}"`; return `<div class="rcard"><a class="rtxt" ${lien} title="${esc(f.nom)}"><b>${esc(f.nom)}</b><small>${esc(fam ? TYPE_RES[fam][0] : "Fichier")}</small></a><a class="rthumb-l" ${lien} tabindex="-1" aria-hidden="true">${vignetteRes({ label: f.nom, bucket: "rendus" }, fam)}</a></div>`; }).join("")}${rd.lien ? carteRes({ label: rd.lien, url: rd.lien }) : ""}</div>` : `<div class="att"><span class="muted">Marqué comme terminé, sans fichier joint.</span></div>`}`}
+          const fam = familleRes(f.nom), lien = f.od ? `href="${esc(f.od.web)}" target="_blank" rel="noopener"` : `href="#" data-act="ouvrirrendu" data-d="${d.id}" data-e="${esc(sel)}" data-i="${fj}"`; return `<div class="rcard"><a class="rtxt" ${lien} title="${esc(f.nom)}"><b>${esc(f.nom)}</b><small>${esc(fam ? TYPE_RES[fam][0] : "Fichier")}</small></a><a class="rthumb-l" ${lien} tabindex="-1" aria-hidden="true">${vignetteRes({ label: f.nom, bucket: "rendus" }, fam)}</a></div>`; }).join("")}${rd.lien ? carteRes({ label: rd.lien, url: rd.lien }) : ""}</div>` : `<div class="att"><span class="muted">Marqué comme terminé, sans fichier joint.</span></div>`}`}
         ${fichiersEcartes(rd)}${(rd.fichiers || []).some(f => !f.refuse) ? `<div><button class="btn ghost sm" data-act="voir" data-d="${d.id}" data-e="${esc(sel)}" data-i="${(rd.fichiers || []).findIndex(f => !f.refuse)}">${icon("expand")} Ouvrir dans la visionneuse</button></div>` : ""}
         ${blocNotation(d, rd, cr)}
         <div><button class="btn ghost sm" data-act="nonrendu" data-id="${rd.id}" data-nom="${esc(e.nom)}">${icon("x")} Marquer comme non rendu</button></div>`
@@ -9262,6 +9262,18 @@ document.addEventListener("click", async e => {
       if (error || !data) { if (w) w.close(); toast("Fichier introuvable ou accès refusé."); return; }
       const cible = lienOffice(a.dataset.path, data.signedUrl);
       if (w) w.location = cible; else location.href = cible; return; }
+    /* carte d'un fichier rendu (page de correction) : le fichier s'ouvre dans un nouvel onglet du navigateur (choix de Jalal
+       du 11/12/2026). L'onglet est ouvert tout de suite, dans le geste du clic, sinon le navigateur le bloque ; l'adresse
+       signée arrive ensuite. Un fichier rangé dans OneDrive a un lien direct (04-devoirs.js) et ne passe pas par ici. */
+    case "ouvrirrendu": { e.preventDefault();
+      const d = S.devoirs.find(x => x.id === Number(a.dataset.d)), rd = d && renduDe(d, a.dataset.e), f = rd && (rd.fichiers || [])[Number(a.dataset.i) || 0];
+      if (!f || !fichierRenduSur(rd, f)) { toast("Fichier introuvable."); return; }
+      if (f.od) { window.open(f.od.web, "_blank", "noopener"); return; }
+      const w = window.open("", "_blank"); if (w) { try { w.opener = null; } catch (_) {} attente(w, "Ouverture du fichier…"); }
+      const { data, error } = await sb.storage.from("rendus").createSignedUrl(f.chemin, 3600);
+      if (error || !data) { if (w) w.close(); toast("Fichier introuvable ou accès refusé."); return; }
+      const cible = lienOffice(f.nom, data.signedUrl);
+      if (w) w.location.href = cible; else location.href = cible; return; }
     case "dlfile": { e.preventDefault(); const nom = a.dataset.nom || a.dataset.path.split("/").pop().replace(/^\d+-/, "");
       const { data, error } = await sb.storage.from(a.dataset.bucket || "documents").createSignedUrl(a.dataset.path, 600, { download: nom });
       if (error || !data) { toast("Téléchargement impossible."); return; }

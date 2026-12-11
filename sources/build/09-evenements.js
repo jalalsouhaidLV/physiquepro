@@ -232,6 +232,18 @@ document.addEventListener("click", async e => {
       if (error || !data) { if (w) w.close(); toast("Fichier introuvable ou accès refusé."); return; }
       const cible = lienOffice(a.dataset.path, data.signedUrl);
       if (w) w.location = cible; else location.href = cible; return; }
+    /* carte d'un fichier rendu (page de correction) : le fichier s'ouvre dans un nouvel onglet du navigateur (choix de Jalal
+       du 11/12/2026). L'onglet est ouvert tout de suite, dans le geste du clic, sinon le navigateur le bloque ; l'adresse
+       signée arrive ensuite. Un fichier rangé dans OneDrive a un lien direct (04-devoirs.js) et ne passe pas par ici. */
+    case "ouvrirrendu": { e.preventDefault();
+      const d = S.devoirs.find(x => x.id === Number(a.dataset.d)), rd = d && renduDe(d, a.dataset.e), f = rd && (rd.fichiers || [])[Number(a.dataset.i) || 0];
+      if (!f || !fichierRenduSur(rd, f)) { toast("Fichier introuvable."); return; }
+      if (f.od) { window.open(f.od.web, "_blank", "noopener"); return; }
+      const w = window.open("", "_blank"); if (w) { try { w.opener = null; } catch (_) {} attente(w, "Ouverture du fichier…"); }
+      const { data, error } = await sb.storage.from("rendus").createSignedUrl(f.chemin, 3600);
+      if (error || !data) { if (w) w.close(); toast("Fichier introuvable ou accès refusé."); return; }
+      const cible = lienOffice(f.nom, data.signedUrl);
+      if (w) w.location.href = cible; else location.href = cible; return; }
     case "dlfile": { e.preventDefault(); const nom = a.dataset.nom || a.dataset.path.split("/").pop().replace(/^\d+-/, "");
       const { data, error } = await sb.storage.from(a.dataset.bucket || "documents").createSignedUrl(a.dataset.path, 600, { download: nom });
       if (error || !data) { toast("Téléchargement impossible."); return; }

@@ -187,8 +187,20 @@ const sansFauxLien = page => page.evaluate(faux => { const h = [...document.quer
       verifier(v.visionneuse === "0", "prof : « Ouvrir dans la visionneuse » devrait ouvrir le bon fichier", v.visionneuse);
       verifier(await sansFauxLien(page), "prof : la fausse adresse OneDrive est un lien dans la page du devoir");
       /* visionneuse : le bon fichier s'ouvre, les fichiers mis de côté ne sont jamais demandés */
+      /* carte du fichier (choix de Jalal du 11/12/2026) : le fichier s'ouvre dans un nouvel onglet, avec la seule adresse du bon fichier */
       let n0 = await repere(page);
-      await page.click('.att.rcards .rcard:not(.ecarte) a[data-act="voir"]'); await page.waitForTimeout(900);
+      const demandes = []; const noter = q => demandes.push(q.url()); ctx.on("request", noter);
+      const [onglet] = await Promise.all([ctx.waitForEvent("page", { timeout: 5000 }).catch(() => null), page.click('.att.rcards .rcard:not(.ecarte) a.rtxt')]);
+      await page.waitForTimeout(700);
+      verifier(!!onglet, "prof : cliquer sur la carte du fichier rendu devrait ouvrir un nouvel onglet");
+      if (onglet) { for (let k = 0; k < 25 && !demandes.some(u => /\/sources\/tests\/fiche-test\.pdf$/.test(u)); k++) await page.waitForTimeout(200);
+        /* Chromium sans écran télécharge le PDF au lieu de l'afficher : on vérifie que le nouvel onglet l'a bien demandé */
+        verifier(demandes.some(u => /\/sources\/tests\/fiche-test\.pdf$/.test(u)), "prof : le nouvel onglet devrait ouvrir le fichier (adresse signée)", onglet.url()); await onglet.close().catch(() => {}); }
+      ctx.off("request", noter);
+      verifier(memes(await chemins(page, "createSignedUrl", n0), [BON_A]), "prof : la carte devrait demander seulement le bon fichier", (await chemins(page, "createSignedUrl", n0)).join(" | "));
+      verifier(await page.evaluate(() => !document.querySelector(".vbody") && !!document.querySelector(".att.rcards")), "prof : la carte ne devrait pas quitter la page de correction");
+      n0 = await repere(page);
+      await page.click('button[data-act="voir"]'); await page.waitForTimeout(900);
       verifier(memes(await chemins(page, "createSignedUrl", n0), [BON_A]), "visionneuse : seul le bon fichier devrait être ouvert", (await chemins(page, "createSignedUrl", n0)).join(" | "));
       for (const i of [1, 2, 3, 4, 5, 6, 7]) {
         n0 = await repere(page); const g0 = G.appels.length;
@@ -470,8 +482,10 @@ const sansFauxLien = page => page.evaluate(faux => { const h = [...document.quer
       await page.click('button.st[data-n="' + EMAIL_A + '"]'); await page.waitForTimeout(500);
       const cartes = await page.evaluate(() => document.querySelectorAll(".att.rcards .rcard:not(.ecarte)").length);
       verifier(cartes === 2, "devoir restauré : les 2 fichiers de l'élève devraient être affichés", cartes + " cartes");
+      const odLien = await page.evaluate(() => [...document.querySelectorAll(".att.rcards .rcard:not(.ecarte) a.rtxt")].map(x => (x.getAttribute("href") || "") + " " + (x.getAttribute("target") || "")));
+      verifier(odLien.includes("https://exemple.sharepoint.com/personal/prof/Documents/ancien.docx _blank"), "carte d'un fichier rangé dans OneDrive : lien direct vers OneDrive, dans un nouvel onglet", odLien.join(" | "));
       n0 = await repere(page);
-      await page.click('.att.rcards .rcard:not(.ecarte) a[data-act="voir"]'); await page.waitForTimeout(900);
+      await page.click('button[data-act="voir"]'); await page.waitForTimeout(900);
       verifier(memes(await chemins(page, "createSignedUrl", n0), [BON_A]), "devoir restauré : le fichier de l'élève devrait s'ouvrir dans la visionneuse", (await chemins(page, "createSignedUrl", n0)).join(" | "));
       await page.click('[data-act="vclose"]'); await page.waitForTimeout(400);
       /* une documentation : même règle */
