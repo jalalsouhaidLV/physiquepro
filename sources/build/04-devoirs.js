@@ -6,11 +6,14 @@ async function chargerCP(did, email, force){
   const { data, error } = await lireTable("commentaires_prives", "*", x => x.eq("devoir_id", did).eq("eleve_email", email).order("cree_le"));
   return S.cp[k] = error ? [] : data;
 }
+/* Depuis le 11/12/2026 (script 60), l'échange privé sur un devoir se fait dans la discussion sous la note (blocChatDevoir, 40-chat.js).
+   Les anciens commentaires privés restent lisibles ici, sans zone pour écrire ; rien ne s'affiche s'il n'y en a pas. */
 function vCP(did, email){
   const list = (S.cp || {})[cpKey(did, email)] || [];
-  return `<div class="yourwork"><header><h2 style="font-size:1rem">${icon("comment")} Commentaires privés</h2></header>
-    ${list.map(x => `<div class="com">${avatarP(x.auteur_nom, "sm")}<div style="flex:1;min-width:0"><b>${esc(x.auteur_nom)}</b> <small class="muted">${fmtQuand(D(x.cree_le))}</small><div>${linkify(x.texte)}</div>${x.photo ? photoCP(x.photo) : ""}</div></div>`).join("") || `<span class="muted" style="font-size:.85rem">${S.prof ? "Aucun échange avec cet élève." : "Pose une question à ton professeur : seul lui verra ce message."}</span>`}
-    <div class="comform"><input id="cpIn" placeholder="${S.prof ? "Écrire à l'élève…" : "Ton message…"}" aria-label="Commentaire privé">${boutonPhotoCP(did, email)}<button class="ib" data-act="cpsend" data-d="${did}" data-e="${esc(email)}" aria-label="Envoyer">${icon("send")}</button></div></div>`;
+  if (!list.length) return "";
+  return `<div class="yourwork"><header><h2 style="font-size:1rem">${icon("comment")} Anciens commentaires privés</h2></header>
+    ${list.map(x => `<div class="com">${avatarP(x.auteur_nom, "sm")}<div style="flex:1;min-width:0"><b>${esc(x.auteur_nom)}</b> <small class="muted">${fmtQuand(D(x.cree_le))}</small><div>${linkify(x.texte)}</div>${x.photo ? photoCP(x.photo) : ""}</div></div>`).join("")}
+    <small class="muted">Pour continuer l'échange, écris dans la discussion privée ${S.prof ? "sous la note" : "ci-dessus"}.</small></div>`;
 }
 
 /* fichiers d'un travail mis de côté par verifierFichiersRendu (01-core.js, audit du 09/12/2026, point 5) : une phrase, jamais de lien */
@@ -66,7 +69,7 @@ function vDevoir(r){
     </div>
     <aside class="dvside" style="display:grid;gap:16px;align-content:start">
       <div class="yourwork"><header><h2>${isQ ? "Ta réponse" : "Ton travail"}</h2><span class="pill ${e.k}">${e.t === "Rendu" && isQ ? "Envoyée" : libEtat(e.t)}${e.retard ? " en retard" : ""}</span></header>${work}</div>
-      ${vCP(d.id, moi())}${actionsTelDevoir(d, "devoir")}
+      ${blocChatDevoir(d, moi())}${vCP(d.id, moi())}${actionsTelDevoir(d, "devoir")}
     </aside></div>${pageFoot()}</div>`;
 }
 /* la base vient de refuser l'annulation parce que le professeur a commencé à corriger (script 54) : l'élève ne voit pas la note en brouillon,
@@ -74,7 +77,7 @@ function vDevoir(r){
 function nonAnnulable(rd){
   return S.nonAnnulable && S.nonAnnulable[rd.id] ? `<p class="muted" style="margin:0;font-size:.8rem">Ton professeur a commencé à corriger ce travail : tu ne peux plus annuler ni modifier ton envoi.</p>` : "";
 }
-/* ---------- fichiers d'un envoi annulé (demande de Jalal du 11/12/2026, script 59) ----------
+/* ---------- fichiers d'un envoi annulé (demande de Jalal du 11/12/2026, script 60) ----------
    « Annuler l'envoi » ne fait plus disparaître les fichiers déjà déposés : ils restent dans le stockage du site (ou dans le OneDrive
    du professeur s'ils y étaient déjà rangés) et reviennent dans « Ton travail » ; ils repartent avec le nouvel envoi, sauf ceux que
    l'élève retire lui-même (✕). La liste vient de la base (pp_fichiers_annules : le dernier envoi que l'élève a lui-même annulé pour
@@ -96,9 +99,9 @@ async function chargerGardes(d, secours){
   /* un fichier n'est remis que s'il est rangé dans le dossier de l'élève pour ce devoir, ou dans OneDrive à une adresse Microsoft
      (même contrôle que pour un travail rendu), jamais un fichier Word (règle du 01/12/2026), jamais un fichier que l'élève a retiré */
   const retires = new Set(lireLS(cleGardes(d.id)) || []), sur = { devoir_id: d.id, auteur: S.user.id };
-  /* secours : la base n'a pas pu répondre (réseau, ou script 59 pas encore posé) juste après une annulation faite sur cet appareil :
+  /* secours : la base n'a pas pu répondre (réseau, ou script 60 pas encore posé) juste après une annulation faite sur cet appareil :
      les fichiers du stockage de l'envoi annulé, connus de la page, sont remis quand même (pas ceux déjà rangés dans OneDrive,
-     que la base n'accepte d'un élève qu'avec le script 59) */
+     que la base n'accepte d'un élève qu'avec le script 60) */
   const src = !error && Array.isArray(data) ? data : (secours || []).filter(f => f && f.chemin && !f.od);
   const L = src.filter(f => fichierRenduSur(sur, f) && !estWord({ name: f.nom }) && !retires.has(cleFichier(f))).slice(0, 100)
     .map(f => f.od ? { nom: f.nom || "Fichier", taille: f.taille, od: { id: f.od.id, web: f.od.web } } : { chemin: f.chemin, nom: f.nom || "Fichier", taille: f.taille });
@@ -216,16 +219,16 @@ function vDevoirProf(d, c){
     const e = el.find(x => x.email === sel), rd = renduDe(d, sel), cr = correctionDe(rd);
     detail = `${barreCorrection()}<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h2 style="font-size:1.35rem">${esc(e.nom)}${rd && rd.binome_email ? ` <span class="muted" style="font-size:.95rem">avec ${esc(nomDe(c.id, rd.auteur_email === sel ? rd.binome_email : rd.auteur_email))}</span>` : ""}</h2><span class="pill ${etat(d, sel).k}">${etat(d, sel).t}</span></div>
       ${rd && rd.sans_copie ? `<div class="att sanscopie"><span class="muted">${icon("edit")} Noté sans copie déposée (absence, copie sur papier, membre d'un groupe de TP…). La note et le commentaire s'affichent pour cet élève comme pour les autres, une fois rendus.</span><button class="btn ghost sm" data-act="sanscopiex" data-id="${rd.id}">${icon("x")} Retirer cette fiche</button></div>
-        ${blocNotation(d, rd, cr)}`
+        ${blocNotation(d, rd, cr)}${blocChatDevoir(d, sel)}`
       : rd ? `<p class="muted" style="margin:0;font-size:.85rem">Rendu le ${fmtD(D(rd.rendu_le))} à ${fmtT(D(rd.rendu_le))}${enRetard(d, rd) ? ` <span class="pill bad">en retard</span>` : ""}</p>
         ${isQ ? `<div class="reponse">${linkify(rd.reponse || "")}</div>` : `${(rd.fichiers || []).length || rd.lien ? `<div class="att rcards mini">${(rd.fichiers || []).map((f, fj) => { if (f.refuse) return `<div class="rcard ecarte"><span class="rtxt" title="${esc(f.cite || f.nom)}"><b>${esc(f.nom)}</b><small>Fichier mis de côté</small></span></div>`;
           const fam = familleRes(f.nom), lien = f.od ? `href="${esc(f.od.web)}" target="_blank" rel="noopener"` : `href="#" data-act="ouvrirrendu" data-d="${d.id}" data-e="${esc(sel)}" data-i="${fj}"`; return `<div class="rcard"><a class="rtxt" ${lien} title="${esc(f.nom)}"><b>${esc(f.nom)}</b><small>${esc(fam ? TYPE_RES[fam][0] : "Fichier")}</small></a><a class="rthumb-l" ${lien} tabindex="-1" aria-hidden="true">${vignetteRes({ label: f.nom, bucket: "rendus" }, fam)}</a></div>`; }).join("")}${rd.lien ? carteRes({ label: rd.lien, url: rd.lien }) : ""}</div>` : `<div class="att"><span class="muted">Marqué comme terminé, sans fichier joint.</span></div>`}`}
         ${fichiersEcartes(rd)}${(rd.fichiers || []).some(f => !f.refuse) ? `<div><button class="btn ghost sm" data-act="voir" data-d="${d.id}" data-e="${esc(sel)}" data-i="${(rd.fichiers || []).findIndex(f => !f.refuse)}">${icon("expand")} Ouvrir dans la visionneuse</button></div>` : ""}
-        ${blocNotation(d, rd, cr)}
+        ${blocNotation(d, rd, cr)}${blocChatDevoir(d, sel)}
         <div><button class="btn ghost sm" data-act="nonrendu" data-id="${rd.id}" data-nom="${esc(e.nom)}">${icon("x")} Marquer comme non rendu</button></div>`
       : `<p class="muted" style="margin:0">${ouvert(d) ? "Cet élève n'a pas encore rendu son travail." : "Cet élève n'a rien rendu avant la date limite."}</p>${isQ ? "" : `<div class="sanscopie-aide"><button class="btn tonal" data-act="sanscopie" data-d="${d.id}" data-e="${esc(sel)}">${icon("edit")} Noter sans copie</button><small class="muted">Absent, copie rendue sur papier, membre d'un groupe de TP dont un camarade a déposé la copie : tu peux quand même mettre une note et un commentaire.</small></div>`}`}
       ${copiesEleve("devoir", d.id, sel).length ? `<div class="copierow" style="flex-direction:column;align-items:stretch">${copiesEleve("devoir", d.id, sel).map(x => `<div style="display:flex;gap:8px;align-items:center">${icon("edit")}<span style="flex:1">Copie de l'élève : <b>${esc(x.nom)}</b></span>${telephone() ? `<a href="#" data-act="wordtel" data-copie="${esc(x.id)}" data-devoir="${esc(d.id)}" class="btn sm">Ouvrir</a>` : `<a href="${esc(x.web)}" target="_blank" rel="noopener" class="btn ghost sm">Ouvrir</a>`}</div>`).join("")}</div>` : ""}
-      ${vCP(d.id, sel)}`;
+      ${rd ? "" : blocChatDevoir(d, sel)}${vCP(d.id, sel)}`;
   }
   /* filtre (Tous / Remis / Attribués / Notés / À noter) et tri (statut, nom de famille, prénom), comme Classroom */
   const filtre = S.swFiltre || "tous", tri = S.swTri || "statut", lblA = "Non rendus";

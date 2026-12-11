@@ -900,11 +900,14 @@ async function chargerCP(did, email, force){
   const { data, error } = await lireTable("commentaires_prives", "*", x => x.eq("devoir_id", did).eq("eleve_email", email).order("cree_le"));
   return S.cp[k] = error ? [] : data;
 }
+/* Depuis le 11/12/2026 (script 60), l'échange privé sur un devoir se fait dans la discussion sous la note (blocChatDevoir, 40-chat.js).
+   Les anciens commentaires privés restent lisibles ici, sans zone pour écrire ; rien ne s'affiche s'il n'y en a pas. */
 function vCP(did, email){
   const list = (S.cp || {})[cpKey(did, email)] || [];
-  return `<div class="yourwork"><header><h2 style="font-size:1rem">${icon("comment")} Commentaires privés</h2></header>
-    ${list.map(x => `<div class="com">${avatarP(x.auteur_nom, "sm")}<div style="flex:1;min-width:0"><b>${esc(x.auteur_nom)}</b> <small class="muted">${fmtQuand(D(x.cree_le))}</small><div>${linkify(x.texte)}</div>${x.photo ? photoCP(x.photo) : ""}</div></div>`).join("") || `<span class="muted" style="font-size:.85rem">${S.prof ? "Aucun échange avec cet élève." : "Pose une question à ton professeur : seul lui verra ce message."}</span>`}
-    <div class="comform"><input id="cpIn" placeholder="${S.prof ? "Écrire à l'élève…" : "Ton message…"}" aria-label="Commentaire privé">${boutonPhotoCP(did, email)}<button class="ib" data-act="cpsend" data-d="${did}" data-e="${esc(email)}" aria-label="Envoyer">${icon("send")}</button></div></div>`;
+  if (!list.length) return "";
+  return `<div class="yourwork"><header><h2 style="font-size:1rem">${icon("comment")} Anciens commentaires privés</h2></header>
+    ${list.map(x => `<div class="com">${avatarP(x.auteur_nom, "sm")}<div style="flex:1;min-width:0"><b>${esc(x.auteur_nom)}</b> <small class="muted">${fmtQuand(D(x.cree_le))}</small><div>${linkify(x.texte)}</div>${x.photo ? photoCP(x.photo) : ""}</div></div>`).join("")}
+    <small class="muted">Pour continuer l'échange, écris dans la discussion privée ${S.prof ? "sous la note" : "ci-dessus"}.</small></div>`;
 }
 
 /* fichiers d'un travail mis de côté par verifierFichiersRendu (01-core.js, audit du 09/12/2026, point 5) : une phrase, jamais de lien */
@@ -960,7 +963,7 @@ function vDevoir(r){
     </div>
     <aside class="dvside" style="display:grid;gap:16px;align-content:start">
       <div class="yourwork"><header><h2>${isQ ? "Ta réponse" : "Ton travail"}</h2><span class="pill ${e.k}">${e.t === "Rendu" && isQ ? "Envoyée" : libEtat(e.t)}${e.retard ? " en retard" : ""}</span></header>${work}</div>
-      ${vCP(d.id, moi())}${actionsTelDevoir(d, "devoir")}
+      ${blocChatDevoir(d, moi())}${vCP(d.id, moi())}${actionsTelDevoir(d, "devoir")}
     </aside></div>${pageFoot()}</div>`;
 }
 /* la base vient de refuser l'annulation parce que le professeur a commencé à corriger (script 54) : l'élève ne voit pas la note en brouillon,
@@ -968,7 +971,7 @@ function vDevoir(r){
 function nonAnnulable(rd){
   return S.nonAnnulable && S.nonAnnulable[rd.id] ? `<p class="muted" style="margin:0;font-size:.8rem">Ton professeur a commencé à corriger ce travail : tu ne peux plus annuler ni modifier ton envoi.</p>` : "";
 }
-/* ---------- fichiers d'un envoi annulé (demande de Jalal du 11/12/2026, script 59) ----------
+/* ---------- fichiers d'un envoi annulé (demande de Jalal du 11/12/2026, script 60) ----------
    « Annuler l'envoi » ne fait plus disparaître les fichiers déjà déposés : ils restent dans le stockage du site (ou dans le OneDrive
    du professeur s'ils y étaient déjà rangés) et reviennent dans « Ton travail » ; ils repartent avec le nouvel envoi, sauf ceux que
    l'élève retire lui-même (✕). La liste vient de la base (pp_fichiers_annules : le dernier envoi que l'élève a lui-même annulé pour
@@ -990,9 +993,9 @@ async function chargerGardes(d, secours){
   /* un fichier n'est remis que s'il est rangé dans le dossier de l'élève pour ce devoir, ou dans OneDrive à une adresse Microsoft
      (même contrôle que pour un travail rendu), jamais un fichier Word (règle du 01/12/2026), jamais un fichier que l'élève a retiré */
   const retires = new Set(lireLS(cleGardes(d.id)) || []), sur = { devoir_id: d.id, auteur: S.user.id };
-  /* secours : la base n'a pas pu répondre (réseau, ou script 59 pas encore posé) juste après une annulation faite sur cet appareil :
+  /* secours : la base n'a pas pu répondre (réseau, ou script 60 pas encore posé) juste après une annulation faite sur cet appareil :
      les fichiers du stockage de l'envoi annulé, connus de la page, sont remis quand même (pas ceux déjà rangés dans OneDrive,
-     que la base n'accepte d'un élève qu'avec le script 59) */
+     que la base n'accepte d'un élève qu'avec le script 60) */
   const src = !error && Array.isArray(data) ? data : (secours || []).filter(f => f && f.chemin && !f.od);
   const L = src.filter(f => fichierRenduSur(sur, f) && !estWord({ name: f.nom }) && !retires.has(cleFichier(f))).slice(0, 100)
     .map(f => f.od ? { nom: f.nom || "Fichier", taille: f.taille, od: { id: f.od.id, web: f.od.web } } : { chemin: f.chemin, nom: f.nom || "Fichier", taille: f.taille });
@@ -1110,16 +1113,16 @@ function vDevoirProf(d, c){
     const e = el.find(x => x.email === sel), rd = renduDe(d, sel), cr = correctionDe(rd);
     detail = `${barreCorrection()}<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center"><h2 style="font-size:1.35rem">${esc(e.nom)}${rd && rd.binome_email ? ` <span class="muted" style="font-size:.95rem">avec ${esc(nomDe(c.id, rd.auteur_email === sel ? rd.binome_email : rd.auteur_email))}</span>` : ""}</h2><span class="pill ${etat(d, sel).k}">${etat(d, sel).t}</span></div>
       ${rd && rd.sans_copie ? `<div class="att sanscopie"><span class="muted">${icon("edit")} Noté sans copie déposée (absence, copie sur papier, membre d'un groupe de TP…). La note et le commentaire s'affichent pour cet élève comme pour les autres, une fois rendus.</span><button class="btn ghost sm" data-act="sanscopiex" data-id="${rd.id}">${icon("x")} Retirer cette fiche</button></div>
-        ${blocNotation(d, rd, cr)}`
+        ${blocNotation(d, rd, cr)}${blocChatDevoir(d, sel)}`
       : rd ? `<p class="muted" style="margin:0;font-size:.85rem">Rendu le ${fmtD(D(rd.rendu_le))} à ${fmtT(D(rd.rendu_le))}${enRetard(d, rd) ? ` <span class="pill bad">en retard</span>` : ""}</p>
         ${isQ ? `<div class="reponse">${linkify(rd.reponse || "")}</div>` : `${(rd.fichiers || []).length || rd.lien ? `<div class="att rcards mini">${(rd.fichiers || []).map((f, fj) => { if (f.refuse) return `<div class="rcard ecarte"><span class="rtxt" title="${esc(f.cite || f.nom)}"><b>${esc(f.nom)}</b><small>Fichier mis de côté</small></span></div>`;
           const fam = familleRes(f.nom), lien = f.od ? `href="${esc(f.od.web)}" target="_blank" rel="noopener"` : `href="#" data-act="ouvrirrendu" data-d="${d.id}" data-e="${esc(sel)}" data-i="${fj}"`; return `<div class="rcard"><a class="rtxt" ${lien} title="${esc(f.nom)}"><b>${esc(f.nom)}</b><small>${esc(fam ? TYPE_RES[fam][0] : "Fichier")}</small></a><a class="rthumb-l" ${lien} tabindex="-1" aria-hidden="true">${vignetteRes({ label: f.nom, bucket: "rendus" }, fam)}</a></div>`; }).join("")}${rd.lien ? carteRes({ label: rd.lien, url: rd.lien }) : ""}</div>` : `<div class="att"><span class="muted">Marqué comme terminé, sans fichier joint.</span></div>`}`}
         ${fichiersEcartes(rd)}${(rd.fichiers || []).some(f => !f.refuse) ? `<div><button class="btn ghost sm" data-act="voir" data-d="${d.id}" data-e="${esc(sel)}" data-i="${(rd.fichiers || []).findIndex(f => !f.refuse)}">${icon("expand")} Ouvrir dans la visionneuse</button></div>` : ""}
-        ${blocNotation(d, rd, cr)}
+        ${blocNotation(d, rd, cr)}${blocChatDevoir(d, sel)}
         <div><button class="btn ghost sm" data-act="nonrendu" data-id="${rd.id}" data-nom="${esc(e.nom)}">${icon("x")} Marquer comme non rendu</button></div>`
       : `<p class="muted" style="margin:0">${ouvert(d) ? "Cet élève n'a pas encore rendu son travail." : "Cet élève n'a rien rendu avant la date limite."}</p>${isQ ? "" : `<div class="sanscopie-aide"><button class="btn tonal" data-act="sanscopie" data-d="${d.id}" data-e="${esc(sel)}">${icon("edit")} Noter sans copie</button><small class="muted">Absent, copie rendue sur papier, membre d'un groupe de TP dont un camarade a déposé la copie : tu peux quand même mettre une note et un commentaire.</small></div>`}`}
       ${copiesEleve("devoir", d.id, sel).length ? `<div class="copierow" style="flex-direction:column;align-items:stretch">${copiesEleve("devoir", d.id, sel).map(x => `<div style="display:flex;gap:8px;align-items:center">${icon("edit")}<span style="flex:1">Copie de l'élève : <b>${esc(x.nom)}</b></span>${telephone() ? `<a href="#" data-act="wordtel" data-copie="${esc(x.id)}" data-devoir="${esc(d.id)}" class="btn sm">Ouvrir</a>` : `<a href="${esc(x.web)}" target="_blank" rel="noopener" class="btn ghost sm">Ouvrir</a>`}</div>`).join("")}</div>` : ""}
-      ${vCP(d.id, sel)}`;
+      ${rd ? "" : blocChatDevoir(d, sel)}${vCP(d.id, sel)}`;
   }
   /* filtre (Tous / Remis / Attribués / Notés / À noter) et tri (statut, nom de famille, prénom), comme Classroom */
   const filtre = S.swFiltre || "tous", tri = S.swTri || "statut", lblA = "Non rendus";
@@ -2635,7 +2638,7 @@ function vViewer(){
         ${fs.length && fs[fi].chemin && S.vurl && S.vurl[fs[fi].chemin] ? `<div class="vfoot"><a href="${esc(lienOffice(fs[fi].nom, S.vurl[fs[fi].chemin]))}" target="_blank" rel="noopener">${icon("expand")} ${appOffice(fs[fi].nom) ? "Ouvrir dans " + appOffice(fs[fi].nom) + " en ligne" : "Ouvrir dans un nouvel onglet"}</a><a href="#" data-act="dlfile" data-bucket="rendus" data-path="${esc(fs[fi].chemin)}" data-nom="${esc(fs[fi].nom)}">${icon("down")} Télécharger</a></div>` : ""}</div>
       <aside class="vside">${rd ? `<p class="muted" style="margin:0;font-size:.85rem">Rendu le ${fmtD(D(rd.rendu_le))} à ${fmtT(D(rd.rendu_le))}${enRetard(d, rd) ? ` <span class="pill bad">en retard</span>` : ""}</p>
         ${rd.lien ? `<a href="${esc(rd.lien)}" target="_blank" rel="noopener">${icon("links")} Lien rendu</a>` : ""}${blocNotation(d, rd, cr)}` : ""}
-        ${vCP(d.id, V.email)}</aside></div>`;
+        ${blocChatDevoir(d, V.email)}${vCP(d.id, V.email)}</aside></div>`;
 }
 
 /* ---------- suivi des élèves (prof) ---------- */
@@ -8514,6 +8517,17 @@ function chatConv(r){
   if (r.t === "eleves") return S.prof ? "eleves" : S.user.id;
   return S.prof ? r.t : S.user.id;
 }
+/* Discussion sous la note d'un devoir (11/12/2026, demande de Jalal, script 60) : la page de correction (prof, sous la note) et le
+   devoir de l'élève montrent la conversation PRIVÉE prof ↔ élève, limitée aux messages marqués de ce devoir (devoir_id). Ce sont
+   les mêmes messages que dans l'onglet Discussion, où ils portent le nom du devoir. chatIci() dit quelle conversation est à
+   l'écran : celle de l'adresse #/chat/…, ou celle de la boîte .chatboite[data-chatd] posée dans la page d'un devoir.
+   k = clé de la boîte (brouillon, repère de lecture) ; les messages restent rangés par conversation (cleConv). */
+function chatIci(){
+  const r = route();
+  if (r.v === "chat") { if (!r.a) return null; const conv = chatConv(r); return conv === "eleves" ? null : { cid: r.a, conv, did: null, k: cleConv(r.a, conv) }; }
+  const b = document.querySelector(".chatboite[data-chatd]"); if (!b) return null;
+  const did = Number(b.dataset.chatd); return { cid: b.dataset.chatc, conv: b.dataset.chatconv, did, k: cleConv(b.dataset.chatc, b.dataset.chatconv) + "|d" + did };
+}
 const nonLus = (cid, conv) => CHAT.nonlus.filter(x => x.classe_id === cid && (conv == null || x.conv === conv)).reduce((s, x) => s + Number(x.n || 0), 0);
 const nonLusPrives = cid => CHAT.nonlus.filter(x => x.classe_id === cid && x.conv !== "classe").reduce((s, x) => s + Number(x.n || 0), 0);
 const nonLusTous = () => CHAT.nonlus.filter(x => actives().some(c => c.id === x.classe_id)).reduce((s, x) => s + Number(x.n || 0), 0);
@@ -8548,6 +8562,15 @@ async function marquerVu(cid, conv){
   try { await sb.from("chat_vus").upsert({ user_id: S.user.id, classe_id: cid, conv, vu_le: new Date().toISOString() }); } catch (_) {}
 }
 
+/* boîte d'un devoir : la conversation n'est marquée « lue » que si TOUS ses messages non lus parlent de ce devoir
+   (un message sur un autre devoir garde sa pastille dans l'onglet Discussion) */
+function vuDevoir(ctx){
+  const ici = chatIci(); if (!ctx || !ici || ici.k !== ctx.k || document.visibilityState !== "visible") return;
+  const n = nonLus(ctx.cid, ctx.conv); if (!n) return;
+  const L = (CHAT.msgs[cleConv(ctx.cid, ctx.conv)] || []).filter(m => m.auteur !== S.user.id).slice(-n);
+  if (L.length === n && L.every(m => m.devoir_id === ctx.did)) marquerVu(ctx.cid, ctx.conv);
+}
+
 /* ---------- en direct (Supabase Realtime : chacun ne reçoit que ce que les règles RLS lui laissent lire) ---------- */
 function brancherDirect(){
   if (CHAT.canal || !S.user || !sb.channel) return;
@@ -8560,17 +8583,18 @@ function brancherDirect(){
   } catch (_) { CHAT.canal = null; }
 }
 /* retour sur l'onglet ou réseau revenu : on recharge ce qui a pu manquer */
-function rafraichirChat(){ CHAT.charge = {}; chargerNonLus(); const r = route(); if (r.v === "chat" && r.a) { const conv = chatConv(r); if (conv !== "eleves") chargerConv(r.a, conv).then(majListeChat); } }
+function rafraichirChat(){ CHAT.charge = {}; chargerNonLus(); const ctx = chatIci(); if (ctx) chargerConv(ctx.cid, ctx.conv).then(() => majListeChat()); }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.user && CHAT.canal) rafraichirChat(); });
 async function recuDirect(m, maj){
   if (!m || !m.classe_id) return;
   const conv = m.eleve || "classe", k = cleConv(m.classe_id, conv);
   if (CHAT.msgs[k]) { const L = CHAT.msgs[k], i = L.findIndex(x => x.id === m.id); if (i >= 0) L[i] = m; else if (!maj) L.push(m); await urlsChat([m]); }
   if (maj) { majListeChat(); return; }
-  const r = route(), ici = r.v === "chat" && r.a === m.classe_id && chatConv(r) === conv && document.visibilityState === "visible";
+  const r = route(), ctx = chatIci(), ici = !!ctx && ctx.cid === m.classe_id && ctx.conv === conv && (ctx.did == null || ctx.did === m.devoir_id) && document.visibilityState === "visible";
   if (m.auteur !== S.user.id) {
-    if (ici) marquerVu(m.classe_id, conv);
-    else { const x = CHAT.nonlus.find(y => y.classe_id === m.classe_id && y.conv === conv); if (x) x.n = Number(x.n || 0) + 1; else CHAT.nonlus.push({ classe_id: m.classe_id, conv, n: 1, dernier: m.cree_le }); }
+    if (ici && ctx.did == null) marquerVu(m.classe_id, conv);
+    else { const x = CHAT.nonlus.find(y => y.classe_id === m.classe_id && y.conv === conv); if (x) x.n = Number(x.n || 0) + 1; else CHAT.nonlus.push({ classe_id: m.classe_id, conv, n: 1, dernier: m.cree_le });
+      if (ici) vuDevoir(ctx); }
   }
   if (r.v === "chat" && r.a === m.classe_id && chatConv(r) === "eleves") { render(); return; }
   if (ici) majListeChat(m.auteur === S.user.id ? true : "autre");
@@ -8611,8 +8635,8 @@ function remettreVue(box, v){
 }
 function majListeChat(enBas){
   const box = document.getElementById("chatListe"); if (!box) return;
-  const r = route(), conv = chatConv(r); if (r.v !== "chat" || !r.a || conv === "eleves") return;
-  const k = cleConv(r.a, conv), html = listeChat(r.a, conv), meme = box.dataset.k === k, ancien = meme ? box._html || "" : "";
+  const ctx = chatIci(); if (!ctx) return;
+  const k = ctx.k, html = listeChat(ctx.cid, ctx.conv, ctx.did), meme = box.dataset.k === k, ancien = meme ? box._html || "" : "";
   const bas = enBas === true || chatDistBas(box) < 120;
   if (meme && ancien === html) { if (bas) box.scrollTop = box.scrollHeight; return; }
   const v = bas ? null : (CHAT.vue && CHAT.vue.k === k ? CHAT.vue : vueChat(box));
@@ -8658,7 +8682,14 @@ function contenuFichier(m){
   if (/^image\//.test(m.fichier_type || "")) return u ? `<a class="chatimg" href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(m.fichier_nom || "Photo")}" loading="lazy"></a>` : `<p class="muted">${icon("camera")} Photo…</p>`;
   return `<a class="chatfichier" ${u ? `href="${esc(u)}" target="_blank" rel="noopener" download="${esc(m.fichier_nom || "fichier")}"` : ""}>${icon("file")}<span><b>${esc(m.fichier_nom || "Fichier")}</b><small class="muted">${m.fichier_taille != null ? chatTaille(m.fichier_taille) : ""}</small></span></a>`;
 }
-function bulle(m, prec){
+/* étiquette « à propos du devoir … » d'un message écrit sous la note d'un devoir (onglet Discussion seulement) */
+function tagDevoir(m){
+  if (m.devoir_id == null) return "";
+  const d = (S.devoirs || []).find(x => x.id === m.devoir_id), titre = d ? d.titre : "un devoir";
+  const em = S.prof ? (S.profils || {})[m.eleve] : "";
+  return d ? `<a href="#/devoir/${d.id}" class="chatdevtag" data-act="chatdevoir" data-d="${d.id}" data-e="${esc(em || "")}">${icon("devoir")} ${esc(titre)}</a>` : `<span class="chatdevtag">${icon("devoir")} ${esc(titre)}</span>`;
+}
+function bulle(m, prec, dansDevoir){
   const moiAuteur = m.auteur === S.user.id, d = D(m.cree_le), jour = !prec || !sameDay(D(prec.cree_le), d);
   const suite = prec && !jour && prec.auteur === m.auteur && d - D(prec.cree_le) < 5 * 60e3;
   const nom = m.de_prof ? (S.prof && moiAuteur ? "Toi" : nomProfCourt() + " · professeur") : moiAuteur ? "Toi" : (m.auteur_nom || "Élève");
@@ -8668,14 +8699,16 @@ function bulle(m, prec){
   return (jour ? `<div class="chatjour"><span>${sameDay(d, now()) ? "Aujourd'hui" : fmtD(d).replace(/^./, x => x.toUpperCase())}</span></div>` : "")
     + `<div class="chatmsg${moiAuteur ? " moi" : ""}${m.de_prof ? " prof" : ""}${suite ? " suite" : ""}" data-id="${m.id}">
       ${suite ? "" : `<small class="chatqui">${esc(nom)}</small>`}
-      <div class="chatbulle">${m.texte ? `<p>${linkify(m.texte)}</p>` : ""}${contenuFichier(m)}<small class="chatheure">${fmtT(d)}</small></div>${supp}</div>`;
+      <div class="chatbulle">${dansDevoir ? "" : tagDevoir(m)}${m.texte ? `<p>${linkify(m.texte)}</p>` : ""}${contenuFichier(m)}<small class="chatheure">${fmtT(d)}</small></div>${supp}</div>`;
 }
-function listeChat(cid, conv){
-  const k = cleConv(cid, conv), L = CHAT.msgs[k] || [];
+function listeChat(cid, conv, did){
+  const k = cleConv(cid, conv), tous = CHAT.msgs[k] || [], L = did == null ? tous : tous.filter(m => m.devoir_id === did);
   if (!CHAT.charge[k]) return `<div class="chatvide">Chargement des messages…</div>`;
+  if (!L.length && did != null) return (tous.length >= (CHAT.plus[k] || 150) ? `<div class="chatjour"><button class="btn ghost sm" data-act="chatplus">Voir les messages plus anciens</button></div>` : "")
+    + `<div class="chatvide">${icon("chat")}<b>Aucun message sur ce devoir.</b><span>${S.prof ? "Écris ici à cet élève : seuls toi et lui verrez ces messages." : "Une question sur ce devoir ? Écris-la ici : seul ton professeur la lira."}</span></div>`;
   if (!L.length) return `<div class="chatvide">${icon("chat")}<b>Aucun message pour l'instant.</b><span>${conv === "classe" ? "Ce que tu écris ici, toute la classe et ton professeur le lisent." : S.prof ? "Seuls toi et cet élève voyez cette conversation." : "Seuls toi et ton professeur voyez cette conversation."}</span></div>`;
-  return (L.length >= (CHAT.plus[k] || 150) ? `<div class="chatjour"><button class="btn ghost sm" data-act="chatplus">Voir les messages plus anciens</button></div>` : "")
-    + L.map((m, i) => bulle(m, L[i - 1])).join("");
+  return (tous.length >= (CHAT.plus[k] || 150) ? `<div class="chatjour"><button class="btn ghost sm" data-act="chatplus">Voir les messages plus anciens</button></div>` : "")
+    + L.map((m, i) => bulle(m, L[i - 1], did != null)).join("");
 }
 function saisieChat(cid, conv, c){
   if (!S.prof && c && c.archive) return `<div class="chatferme">${icon("archive")} Ce cours est archivé : tu peux relire les messages.</div>`;
@@ -8751,8 +8784,8 @@ function vChatAccueil(){
 }
 
 /* ---------- envoi ---------- */
-async function envoyerChat({ texte = "", fichier = null, oral = null } = {}){
-  const r = route(), cid = r.a, conv = chatConv(r); if (r.v !== "chat" || !cid || conv === "eleves" || CHAT.envoi) return;
+async function envoyerChat({ texte = "", fichier = null, oral = null, ctx = chatIci() } = {}){
+  if (!ctx || CHAT.envoi) return; const cid = ctx.cid, conv = ctx.conv;
   if (!S.prof && chatNuit()) { toast("La discussion est fermée de 21 h à 7 h."); render(); return; }
   texte = String(texte || "").trim(); if (!texte && !fichier) return;
   const max = S.prof ? CHAT_MAX_PROF : CHAT_MAX_ELEVE;
@@ -8769,25 +8802,26 @@ async function envoyerChat({ texte = "", fichier = null, oral = null } = {}){
     const ligne = { classe_id: cid, eleve: conv === "classe" ? null : conv, auteur: S.user.id, texte,
       fichier_chemin: chemin, fichier_nom: fichier ? String(fichier.name).slice(0, 200) : null, fichier_type: fichier ? (fichier.type || "").slice(0, 120) || null : null,
       fichier_taille: fichier ? fichier.size : null, oral_secondes: oral };
+    if (ctx.did != null) ligne.devoir_id = ctx.did;   /* message écrit sous la note d'un devoir (script 60) */
     const { data, error } = await sb.from("chat_messages").insert(ligne).select().single();
     if (error) throw error;
     const k = cleConv(cid, conv); CHAT.msgs[k] = CHAT.msgs[k] || [];
     if (!CHAT.msgs[k].some(x => x.id === data.id)) CHAT.msgs[k].push(data);
     if (chemin && fichier) { try { CHAT.url[chemin] = URL.createObjectURL(fichier); } catch (_) {} }
     const t = document.getElementById("chatTxt"); if (t && texte) { t.value = ""; t.style.height = ""; }
-    try { sessionStorage.removeItem("pp_chat_brouillon_" + k); } catch (_) {}
+    try { sessionStorage.removeItem("pp_chat_brouillon_" + ctx.k); } catch (_) {}
   } catch (e) {
     if (chemin) { try { await sb.storage.from("chat").remove([chemin]); } catch (_) {} }
     const m = String((e && e.message) || e || "");
-    toast(/fermée/i.test(m) ? "La discussion est fermée de 21 h à 7 h." : /row-level|policy|inscrit/i.test(m) ? "Envoi refusé : tu n'es pas inscrit à ce cours." : /Failed to fetch|NetworkError|network/i.test(m) ? "Le réseau a coupé : ton message n'est pas parti. Réessaie." : "Envoi impossible : " + m);
+    toast(/fermée/i.test(m) ? "La discussion est fermée de 21 h à 7 h." : /devoir_id/i.test(m) ? "Envoi impossible pour l'instant : la discussion des devoirs n'est pas encore installée." : /row-level|policy|inscrit/i.test(m) ? "Envoi refusé : tu n'es pas inscrit à ce cours." : /Failed to fetch|NetworkError|network/i.test(m) ? "Le réseau a coupé : ton message n'est pas parti. Réessaie." : "Envoi impossible : " + m);
   } finally { CHAT.envoi = false; CHAT.envoiTxt = ""; majSaisie(); majListeChat(true); }
 }
 function majSaisie(){
-  const r = route(); if (r.v !== "chat" || !r.a) return;
+  const ctx = chatIci(); if (!ctx) return;
   const box = document.querySelector(".chatboite"); if (!box) return;
   const t = document.getElementById("chatTxt"), val = t ? t.value : "", foc = document.activeElement === t;
   box.querySelectorAll(".chatsaisie, .chatferme, .chatprog").forEach(x => x.remove());
-  box.insertAdjacentHTML("beforeend", saisieChat(r.a, chatConv(r), cls(r.a)));
+  box.insertAdjacentHTML("beforeend", saisieChat(ctx.cid, ctx.conv, cls(ctx.cid)));
   const t2 = document.getElementById("chatTxt"); if (t2) { t2.value = val; if (foc) t2.focus(); }
   brancherSaisie();
 }
@@ -8806,23 +8840,26 @@ function brancherSaisie(){
   const t = document.getElementById("chatTxt");
   if (t && !t.dataset.branche) {
     t.dataset.branche = "1";
-    const r = route(), k = cleConv(r.a, chatConv(r));
+    const ctx = chatIci(); if (!ctx) return; const k = ctx.k;
     try { const b = sessionStorage.getItem("pp_chat_brouillon_" + k); if (b && !t.value) t.value = b; } catch (_) {}
     const ajuste = () => { t.style.height = ""; t.style.height = Math.min(t.scrollHeight, 160) + "px"; }; ajuste();
     t.addEventListener("input", () => { ajuste(); try { sessionStorage.setItem("pp_chat_brouillon_" + k, t.value); } catch (_) {} });
     /* ordinateur : Entrée envoie, Maj+Entrée va à la ligne ; téléphone : Entrée va à la ligne (bouton Envoyer) */
-    t.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); envoyerChat({ texte: t.value }); } });
+    t.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); envoyerChat({ texte: t.value }); } });
   }
-  for (const id of ["chatFile", "chatPhoto"]) { const f = document.getElementById(id); if (f && !f.onchange) f.onchange = async () => { const x = f.files[0]; f.value = ""; if (!x) return;
-    envoyerChat({ texte: ((document.getElementById("chatTxt") || {}).value || ""), fichier: /^image\//.test(x.type) ? await reduirePhoto(x) : x }); }; }
+  for (const id of ["chatFile", "chatPhoto"]) { const f = document.getElementById(id); if (f && !f.onchange) f.onchange = async () => { const x = f.files[0]; f.value = ""; if (!x) return; const ctx = chatIci();
+    envoyerChat({ ctx,  texte: ((document.getElementById("chatTxt") || {}).value || ""), fichier: /^image\//.test(x.type) ? await reduirePhoto(x) : x }); }; }
 }
 APRES_RENDU.push(() => {
   if (!S.user) return;
   if (!CHAT.demarre) { CHAT.demarre = true; brancherDirect(); chargerNonLus(); }
-  const r = route();
+  const r = route(), ctx = chatIci();
   if (!(r.v === "chat" && r.a)) CHAT.place = "";
-  if (r.v === "chat" && r.a) { brancherSaisie(); ajusterHauteurChat(); const box = document.getElementById("chatListe"); if (box && !box.dataset.bas) {
-    box.dataset.bas = "1"; const k = cleConv(r.a, chatConv(r)); box.dataset.k = k; box._html = box.innerHTML === "" ? "" : listeChat(r.a, chatConv(r));
+  /* oral en cours d'enregistrement et autre conversation à l'écran (prof passé à l'élève suivant) : l'enregistrement est annulé */
+  if (CHAT.rec && CHAT.rec.ctx && (!ctx || CHAT.rec.ctx.k !== ctx.k)) finOral(true);
+  if (r.v === "chat" && r.a) ajusterHauteurChat();   /* aussi sur la liste des élèves (pas de boîte) : la place retenue est oubliée */
+  if (ctx) { brancherSaisie(); const box = document.getElementById("chatListe"); if (box && !box.dataset.bas) {
+    box.dataset.bas = "1"; const k = ctx.k; box.dataset.k = k; box._html = box.innerHTML === "" ? "" : listeChat(ctx.cid, ctx.conv, ctx.did);
     /* page redessinée pendant qu'on lisait plus haut : on reste au même endroit ; sinon on arrive en bas, sur le dernier message */
     if (CHAT.vue && CHAT.vue.k === k && CHAT.vue.haut) { box.dataset.haut = "1"; remettreVue(box, CHAT.vue); } else box.scrollTop = box.scrollHeight;
     collerEnBas(box); preparerOraux(box); } }
@@ -8938,7 +8975,7 @@ async function debutOral(){
   catch (_) { toast("Micro refusé : autorise le micro pour ce site dans les réglages du navigateur."); return; }
   const type = (appleWebKit() ? ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"] : ["audio/webm;codecs=opus", "audio/webm", "audio/ogg", "audio/mp4"]).find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || "";
   const mr = new MediaRecorder(flux, type ? { mimeType: type } : undefined), morceaux = [];
-  const rec = CHAT.rec = { mr, flux, morceaux, debut: Date.now(), s: 0, annule: false };
+  const rec = CHAT.rec = { mr, flux, morceaux, debut: Date.now(), s: 0, annule: false, ctx: chatIci() };
   mr.ondataavailable = e => { if (e.data && e.data.size) morceaux.push(e.data); };
   mr.onstop = () => {
     flux.getTracks().forEach(t => t.stop()); clearInterval(rec.t); CHAT.rec = null;
@@ -8946,11 +8983,11 @@ async function debutOral(){
     if (rec.annule || !morceaux.length) { majSaisie(); return; }
     const mime = (mr.mimeType || type || "audio/webm").split(";")[0], nom = "message-oral-" + new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
     const brut = new Blob(morceaux, { type: mime }), oral = Math.min(s, chatOralMax());
-    if (/mp4|aac|mpeg/.test(mime)) { majSaisie(); envoyerChat({ fichier: new File([brut], nom + ".m4a", { type: "audio/mp4" }), oral }); return; }
+    if (/mp4|aac|mpeg/.test(mime)) { majSaisie(); envoyerChat({ fichier: new File([brut], nom + ".m4a", { type: "audio/mp4" }), oral, ctx: rec.ctx }); return; }
     /* WebM / Ogg : transformé en WAV pour qu'un iPhone puisse l'écouter ; si la transformation échoue, le fichier part tel quel */
     CHAT.envoiTxt = "Préparation du message oral…"; majSaisie();
     versWav(brut).then(w => new File([w], nom + ".wav", { type: "audio/wav" }), () => new File([brut], nom + "." + (/ogg/.test(mime) ? "ogg" : "webm"), { type: mime }))
-      .then(f => { CHAT.envoiTxt = ""; envoyerChat({ fichier: f, oral }); });
+      .then(f => { CHAT.envoiTxt = ""; envoyerChat({ fichier: f, oral, ctx: rec.ctx }); });
   };
   mr.start(1000);
   rec.t = setInterval(() => { rec.s = Math.round((Date.now() - rec.debut) / 1000); const el = document.getElementById("chatRecT"); if (el) el.textContent = dureeTxt(rec.s); if (rec.s >= chatOralMax()) { toast("Durée maximale atteinte : le message part."); finOral(false); } }, 500);
@@ -8962,11 +8999,13 @@ window.addEventListener("hashchange", () => { CHAT.vue = null; if (CHAT.rec) fin
 /* ---------- actions ---------- */
 ACTIONS_PLUS.chatbas = (a, e) => { e.preventDefault(); const b = document.getElementById("chatListe"); cacherNouveaux(); if (b) b.scrollTo({ top: b.scrollHeight, behavior: moinsAnim() ? "auto" : "smooth" }); };
 ACTIONS_PLUS.chatenv = (a, e) => { e.preventDefault(); envoyerChat({ texte: (document.getElementById("chatTxt") || {}).value || "" }); };
+/* étiquette d'un message dans l'onglet Discussion : ouvre le devoir (prof : directement sur la copie de cet élève) */
+ACTIONS_PLUS.chatdevoir = (a, e) => { e.preventDefault(); if (S.prof && a.dataset.e) { S.sel = a.dataset.e; S.ptab = "travaux"; } go("/devoir/" + a.dataset.d); };
 ACTIONS_PLUS.chatfich = (a, e) => { e.preventDefault(); const f = document.getElementById("chatFile"); if (f) f.click(); };
 ACTIONS_PLUS.chatphoto = (a, e) => { e.preventDefault(); const f = document.getElementById("chatPhoto"); if (f) f.click(); };
 ACTIONS_PLUS.chatoral = (a, e) => { e.preventDefault(); if (!CHAT.rec) debutOral(); };
 ACTIONS_PLUS.chatoralstop = (a, e) => { e.preventDefault(); finOral(a.dataset.annuler === "1"); };
-ACTIONS_PLUS.chatplus = (a, e) => { e.preventDefault(); const r = route(), k = cleConv(r.a, chatConv(r)); CHAT.plus[k] = (CHAT.plus[k] || 150) + 300; CHAT.charge[k] = false; chargerConv(r.a, chatConv(r)).then(() => majListeChat()); };
+ACTIONS_PLUS.chatplus = (a, e) => { e.preventDefault(); const ctx = chatIci(); if (!ctx) return; const k = cleConv(ctx.cid, ctx.conv); CHAT.plus[k] = (CHAT.plus[k] || 150) + 300; CHAT.charge[k] = false; chargerConv(ctx.cid, ctx.conv).then(() => majListeChat()); };
 ACTIONS_PLUS.chatsuppr = (a, e) => { e.preventDefault(); if (!S.prof) return; CHAT.aSuppr = a.dataset.id ? Number(a.dataset.id) : null; majListeChat(); };
 ACTIONS_PLUS.chatsupprok = async (a, e) => {
   e.preventDefault(); if (!S.prof) return; const id = Number(a.dataset.id); CHAT.aSuppr = null;
@@ -9028,6 +9067,22 @@ APRES_RENDU.push(() => {
   veilleOnglets.disconnect();
   const sc = document.querySelector(".tabsbar .tabs"); if (sc) { veilleOnglets.observe(sc); sc.querySelectorAll("a").forEach(a => veilleOnglets.observe(a)); }
 });
+
+/* ---------- boîte de discussion sous la note d'un devoir (11/12/2026, script 60) ----------
+   Prof : page de correction et visionneuse, sous le cadre de la note, avec l'élève choisi. Élève : dans son devoir, sous « Ton travail ».
+   Une seule boîte à la fois dans la page (identifiant chatListe). */
+function blocChatDevoir(d, email){
+  const c = d && cls(d.classe_id); if (!c || !S.user) return "";
+  const conv = S.prof ? uidEleve(email) : S.user.id;
+  const tete = `<header><h2 style="font-size:1rem">${icon("chat")} Discussion privée${S.prof ? "" : " avec " + esc(nomProfCourt())}</h2></header>
+    <small class="muted chatdevexpl">${icon("lock")} ${S.prof ? "Seuls toi et cet élève voyez ces messages." : "Seuls toi et ton professeur voyez ces messages."} Ils sont aussi dans l'onglet Discussion du cours.</small>`;
+  if (!conv) return `<div class="yourwork chatdev">${tete}<p class="muted" style="margin:0">Cet élève ne s'est encore jamais connecté : la discussion sera possible après sa première connexion.</p></div>`;
+  const k = cleConv(c.id, conv), ctx = { cid: c.id, conv, did: d.id, k: k + "|d" + d.id };
+  if (!CHAT.charge[k]) chargerConv(c.id, conv).then(() => { const ici = chatIci(); if (ici && ici.k === ctx.k) { majListeChat(true); vuDevoir(ctx); } });
+  else setTimeout(() => vuDevoir(ctx), 0);
+  return `<div class="yourwork chatdev">${tete}<div class="chatboite chatdevoir" data-chatc="${esc(c.id)}" data-chatconv="${esc(conv)}" data-chatd="${d.id}">
+    <div class="chatliste" id="chatListe" tabindex="0" role="log" aria-label="Messages privés sur ce devoir" aria-live="polite">${listeChat(c.id, conv, d.id)}</div>${saisieChat(c.id, conv, c)}</div></div>`;
+}
 /* ---------- rendu ---------- */
 let renderId = 0;
 const chargement = (r) => topbar(r) + `<div class="shell">${drawer(r)}<main class="content">${squelette()}</main></div>`;

@@ -3297,3 +3297,26 @@ button.cpt.actifs b{color:#8A5F00}
   #coinPerso .cpbar{background:linear-gradient(to right,#fff9c4 40%,rgba(255,249,196,0)) 0 0/36px 100% no-repeat local,linear-gradient(to left,#fff9c4 40%,rgba(255,249,196,0)) 100% 0/36px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,rgba(60,50,0,.4),rgba(60,50,0,0)) 0 0/14px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(60,50,0,.4),rgba(60,50,0,0)) 100% 0/14px 100% no-repeat scroll,#fff9c4}
   #coinPerso .cppal{top:102px;left:8px}
 }
+/* 11/12/2026 (script 60) : discussion privée sous la note d'un devoir (prof) et dans le devoir de l'élève */
+.chatdev{display:grid;gap:8px}
+.chatdevexpl{font-size:.8rem}
+.chatdevexpl svg{width:14px;height:14px;vertical-align:-2px}
+.chatboite.chatdevoir{height:min(440px,65dvh);min-height:260px;border-radius:12px}
+.vside .chatboite.chatdevoir .chatenv .tl{display:none}
+.chatdevtag{display:inline-flex;align-items:center;gap:4px;margin:0 0 4px;padding:2px 8px;border-radius:999px;background:var(--surface-2);color:var(--ink);font-size:.74rem;font-weight:600;text-decoration:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chatdevtag svg{width:13px;height:13px;flex:none}
+a.chatdevtag:hover{text-decoration:underline}
+/* boîte d'un devoir sur téléphone : moins de marges, Envoyer en icône ; très petit écran : bouton photo retiré (le trombone propose aussi l'appareil photo) */
+@media (max-width:760px){
+  .chatdev{padding:12px 8px}
+  .chatboite.chatdevoir .chatsaisie{gap:2px;padding:6px 4px}
+  .chatboite.chatdevoir .chatsaisie .ib{width:38px;height:38px}
+  .chatboite.chatdevoir .chatenv .tl{display:none}
+  .chatboite.chatdevoir .chatenv{padding:0 12px}
+}
+@media (max-width:360px){
+  .chatdev{padding:10px 4px}
+  .chatboite.chatdevoir [data-act="chatphoto"]{display:none}
+  .chatboite.chatdevoir .chatsaisie .ib{width:36px;height:36px}
+  .chatboite.chatdevoir .chatenv{padding:0 10px}
+}

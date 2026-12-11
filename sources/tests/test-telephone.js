@@ -155,10 +155,11 @@ async function testsIPhone() {
   let ics = ""; if (dl) { const p = await dl.path(); ics = fs.readFileSync(p, "utf8"); }
   verif("B16 « Ajouter à mon agenda » : fichier .ics avec rappels la veille et 2 h avant", /BEGIN:VEVENT/.test(ics) && /TRIGGER:-P1D/.test(ics) && /TRIGGER:-PT2H/.test(ics) && /Exercices sur les ondes/.test(ics), dl ? dl.suggestedFilename() : "pas de téléchargement");
   await capture(page, "B16-D26-outils");
-  /* C21 photo dans un commentaire privé */
-  await choisirFichier(page, 'input[data-cpphoto="1"]', "exercice.jpg", "image/jpeg", 3000); await page.waitForTimeout(1200);
-  const cp = await page.evaluate(() => ({ img: !!document.querySelector("img.cpphoto"), ins: (window.__PP_BOUCHON.DB.commentaires_prives || []).slice(-1)[0] }));
-  verif("C21 Question au professeur avec une photo", cp.img && cp.ins && cp.ins.photo && /\/question-\d+-exercice\.jpg$/.test(cp.ins.photo.chemin), cp.ins && cp.ins.photo ? cp.ins.photo.chemin : "");
+  /* C21 photo envoyée au professeur : depuis le 11/12/2026 (script 60), dans la discussion privée du devoir (bouton appareil photo) */
+  verif("C21 bouton « Prendre ou joindre une photo » visible dans la discussion du devoir", await page.isVisible('.chatdevoir [data-act="chatphoto"]'));
+  await choisirFichier(page, "#chatPhoto", "exercice.jpg", "image/jpeg", 3000); await page.waitForTimeout(1200);
+  const cp = await page.evaluate(() => ({ img: !!document.querySelector(".chatdevoir .chatimg img"), ins: window.__PP_BOUCHON.DB.chat_messages.slice(-1)[0] }));
+  verif("C21 Question au professeur avec une photo", cp.img && cp.ins && cp.ins.devoir_id === 1 && /^image\//.test(cp.ins.fichier_type || "") && /-exercice\.jpg$/.test(cp.ins.fichier_chemin || ""), cp.ins ? cp.ins.fichier_chemin : "");
   /* C22 reprise de lecture */
   await page.evaluate(() => { document.body.style.paddingBottom = "1500px"; window.scrollTo(0, 700); }); await page.waitForTimeout(700);
   await aller(page, "#/accueil"); await aller(page, "#/devoir/1", 1200);

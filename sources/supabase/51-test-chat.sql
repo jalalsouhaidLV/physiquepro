@@ -1,17 +1,18 @@
 -- =====================================================================
 --  PhysiquePro · contrôle de sécurité de la Discussion (script 51), 09/12/2026
 --  À lancer APRÈS 51-chat.sql. Crée 1 prof et 3 élèves FICTIFS dans une
---  transaction, essaie 30 situations, puis ANNULE TOUT (raise exception) :
+--  transaction, essaie 35 situations, puis ANNULE TOUT (raise exception) :
 --  le résultat s'affiche dans le message d'erreur « RESULTATS (tout annulé) ».
 --  Attendu : aucune ligne « FAILLE » ni « REFUS ».
 --  Essai du 09/12/2026 sur la base d'essai : 23/23 conformes. Situations 24 à 30 : étape 57 (taille réelle
 --  des fichiers, fichiers sans message), essayées sur la copie de travail locale (sources/supabase/essai-local).
+--  Situations 31 à 35 : étape 60 (messages marqués d'un devoir, 11/12/2026).
 -- =====================================================================
 do $t$
 declare
   P uuid := 'aaaaaaaa-0000-4000-8000-000000000001'; E1 uuid := 'aaaaaaaa-0000-4000-8000-000000000002';
   E2 uuid := 'aaaaaaaa-0000-4000-8000-000000000003'; E3 uuid := 'aaaaaaaa-0000-4000-8000-000000000004';
-  r text := ''; nb int; v text; pe text := 'prof.essai.chat@lycee-verdun.edu.lb';
+  r text := ''; nb int; v text; D1 bigint; D2 bigint; pe text := 'prof.essai.chat@lycee-verdun.edu.lb';
 begin
   insert into auth.users (id, email, aud, role) values (P, pe, 'authenticated','authenticated'),
     (E1, 'lv.e1.essai@lycee-verdun.edu.lb','authenticated','authenticated'), (E2, 'lv.e2.essai@lycee-verdun.edu.lb','authenticated','authenticated'),
@@ -101,6 +102,30 @@ begin
   perform set_config('role', 'service_role', true);
   select count(*) into nb from public.pp_chat_fichiers_sans_message(1000) x where x like 'tzchat/%'; r := r || ' |29 menage : ' || nb || ' fichier(s) sans message de plus d''un jour (attendu 1)';
   select count(*) into nb from public.pp_chat_fichiers_sans_message(1000) x where x like 'tzchat/%' and x not like '%/vieux-sans-message.pdf'; r := r || ' |30 menage : ' || nb || ' fichier(s) cite(s) ou recent(s) dans la liste (attendu 0)';
+  perform set_config('role', 'postgres', true);
+
+  -- ÉTAPE 60 : messages marqués d'un devoir (discussion privée sous la note)
+  insert into public.classes (id, nom) values ('tzchat2', 'Autre cours essai') on conflict do nothing;
+  insert into public.devoirs (classe_id, titre) values ('tzchat', 'Devoir essai chat') returning id into D1;
+  insert into public.devoirs (classe_id, titre) values ('tzchat2', 'Devoir autre cours') returning id into D2;
+  perform set_config('request.jwt.claims', json_build_object('sub', E1, 'email', 'lv.e1.essai@lycee-verdun.edu.lb', 'role','authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  begin insert into public.chat_messages (classe_id, eleve, devoir_id, texte) values ('tzchat', E1, D1, 'question sur le devoir'); r := r || ' |31 E1 prive sur son devoir OK';
+  exception when others then r := r || ' |31 E1 prive sur son devoir REFUS ' || sqlerrm; end;
+  begin insert into public.chat_messages (classe_id, devoir_id, texte) values ('tzchat', D1, 'devoir dans le chat de classe'); r := r || ' |32 devoir dans le chat de classe OK (FAILLE)';
+  exception when others then r := r || ' |32 devoir dans le chat de classe refuse: ' || sqlerrm; end;
+  begin insert into public.chat_messages (classe_id, eleve, devoir_id, texte) values ('tzchat', E1, D2, 'devoir d un autre cours'); r := r || ' |33 devoir d''un autre cours OK (FAILLE)';
+  exception when others then r := r || ' |33 devoir d''un autre cours refuse: ' || sqlerrm; end;
+  perform set_config('role', 'postgres', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', E2, 'email', 'lv.e2.essai@lycee-verdun.edu.lb', 'role','authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  select count(*) into nb from public.chat_messages where devoir_id = D1; r := r || ' |34 messages du devoir de E1 lus par E2 : ' || nb || ' (attendu 0)';
+  perform set_config('role', 'postgres', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', P, 'email', pe, 'role','authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  begin insert into public.chat_messages (classe_id, eleve, devoir_id, texte) values ('tzchat', E1, D1, 'reponse du prof');
+    select count(*) into nb from public.chat_messages where devoir_id = D1; r := r || ' |35 prof repond sur le devoir OK, ' || nb || ' message(s) (attendu 2)';
+  exception when others then r := r || ' |35 prof repond sur le devoir REFUS ' || sqlerrm; end;
   perform set_config('role', 'postgres', true);
 
   perform set_config('role', 'anon', true);
