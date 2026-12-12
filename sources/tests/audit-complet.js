@@ -200,7 +200,7 @@ function mesurer({ tel, zone, largeur, bloc, seul }) {
           const c = document.createRange(); c.setStart(n, m.index + i); c.setEnd(n, m.index + i + 1);
           const rc = [...c.getClientRects()].filter(r => r.width > 0.5).pop(); if (!rc) continue;   /* le dernier morceau : après une césure invisible, la lettre suivante en a deux */
           const h = Math.round(rc.top / 4);
-          if (haut !== null && h !== haut && !/[-\u2010\u00ad]/.test(m[0].slice(der, i))) entreLettres = true;
+          if (haut !== null && h !== haut && !/[-\u2010\u00ad\u2013\u2014]/.test(m[0].slice(der, i))) entreLettres = true;
           haut = h; der = i; }
         if (!entreLettres) continue;
         R.push({ f: "mot coupé", el: chemin(p), t: w.slice(0, 40) });

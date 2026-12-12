@@ -3297,3 +3297,5 @@ button.cpt.actifs b{color:#8A5F00}
   #coinPerso .cpbar{background:linear-gradient(to right,#fff9c4 40%,rgba(255,249,196,0)) 0 0/36px 100% no-repeat local,linear-gradient(to left,#fff9c4 40%,rgba(255,249,196,0)) 100% 0/36px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,rgba(60,50,0,.4),rgba(60,50,0,0)) 0 0/14px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(60,50,0,.4),rgba(60,50,0,0)) 100% 0/14px 100% no-repeat scroll,#fff9c4}
   #coinPerso .cppal{top:102px;left:8px}
 }
+/* Joindre à mon devoir : le nom de l'image se lit en entier (contrôle niveau 3, 10/12/2026) */
+.att.rcards.jt .rtxt b{display:block;overflow:visible;-webkit-line-clamp:unset;-webkit-box-orient:unset;max-height:none;word-break:break-word}
