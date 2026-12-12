@@ -3320,3 +3320,24 @@ a.chatdevtag:hover{text-decoration:underline}
   .chatboite.chatdevoir .chatsaisie .ib{width:36px;height:36px}
   .chatboite.chatdevoir .chatenv{padding:0 10px}
 }
+/* 12/12/2026 (choix de Jalal) : partout, les pièces jointes s'affichent une sous l'autre (une seule colonne), avec le nom
+   du fichier en entier (il passe à la ligne, plus jamais de « … ») et la ligne du bas en entier ; la carte grandit s'il le faut
+   et la grosse vignette (PDF rouge, Word bleu…) garde sa taille et suit la hauteur de la carte */
+.att.rcards{grid-template-columns:1fr}
+.att.rcards .rcard{height:auto;min-height:122px}
+.att.rcards .rtxt b,.att.rcards .rtxt small{display:block;white-space:normal!important;overflow:visible;text-overflow:clip;-webkit-line-clamp:unset;overflow-wrap:anywhere;line-height:1.3}
+.att.rcards .rthumb-l{align-self:stretch;height:auto;display:flex;flex-direction:column}
+.att.rcards .rthumb-l>.rthumb{flex:1;height:auto;min-height:120px}
+.att.rcards a.rthumb{align-self:stretch;height:auto;min-height:120px}
+.att.rcards .rthumb.yt img{position:absolute;inset:0}
+.att.rcards .rcard:has(.dlbtn) .rtxt{padding-right:52px}
+.att.rcards.mini .rcard{min-height:72px}
+.att.rcards.mini .rthumb-l>.rthumb,.att.rcards.mini a.rthumb{min-height:70px}
+.att.rcards.mini .rglyph{transform:none}
+@media (max-width:520px){
+  .att.rcards .rcard{min-height:96px}
+  .att.rcards .rthumb-l>.rthumb,.att.rcards a.rthumb{min-height:94px}
+  .att.rcards.mini .rcard{min-height:72px}
+  .att.rcards.mini .rthumb-l>.rthumb,.att.rcards.mini a.rthumb{min-height:70px}
+}
+.chatfichier b{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
