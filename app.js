@@ -1574,7 +1574,7 @@ function vParametres(c){
           <p class="muted">Le même lien reste valable toute l'année : un clic sur « Rejoindre » ouvre la visio de cette classe. Selon les réglages du lycée, les élèves peuvent passer par la salle d'attente.</p></details>
       </section>
       <section class="edcard"><h2>${icon("folder")} Dossier OneDrive du cours</h2>
-        ${f("dossier_onedrive", "Lien de partage du dossier OneDrive", "https://lyceeverdun-my.sharepoint.com/…", "url")}
+        ${f("dossier_onedrive", "Lien de partage du dossier OneDrive", "https://glfl-my.sharepoint.com/:f:/g/personal/…", "url")}
         <details class="aide"><summary>Organisation conseillée</summary>
           <p>Dans ton OneDrive, un dossier principal <b>ONEDRIVE SITE PHYSIQUEPRO</b>, puis un sous-dossier par cours (ex. <b>${esc(s.nom)}</b>). Partage le sous-dossier avec « Personnes de MLF disposant du lien » en lecture, puis colle le lien ici. Le bouton dossier apparaîtra sur la carte et la page du cours.</p></details>
       </section>
