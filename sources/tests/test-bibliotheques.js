@@ -115,6 +115,7 @@ function testsFichiers() {
   const index = fs.readFileSync(path.join(RACINE, "index.html"), "utf8"), app = fs.readFileSync(path.join(RACINE, "app.js"), "utf8");
   const csp = (index.match(/Content-Security-Policy" content="([^"]*)"/) || [])[1] || "";
   verif("Règle de sécurité (CSP) : les programmes ne viennent plus que du site lui-même (ni cdnjs, ni jsDelivr)", !/cdnjs|jsdelivr/i.test(index) && /script-src 'self';/.test(csp) && /worker-src 'self' blob:;/.test(csp), (csp.match(/script-src[^;]*/) || [""])[0]);
+  verif("Règle de sécurité (CSP) : connect-src permet « blob: » (copies OneDrive ouvertes par le lecteur de PDF)", /connect-src [^;]*\bblob:/.test(csp), (csp.match(/connect-src[^;]*/) || [""])[0]);
   /* supabase-js et msal-browser : rangées dans le dépôt le 09/12/2026 (audit du 09/12/2026, point 6) */
   const balises = [...index.matchAll(/<(?:script|link)\b[^>]*>/g)].map(m => m[0]);
   const dehors = balises.filter(b => /\b(?:src|href)="(?:https?:)?\/\//.test(b));
@@ -201,6 +202,22 @@ async function testsProf() {
       await page.waitForFunction(() => !document.querySelector(".annot"), null, { timeout: 30000 }).catch(() => {});
       const t = await toast(page), envoi = await page.evaluate(() => window.__PP_APPELS.filter(a => a.bucket === "rendus" && a.op === "upload").pop());
       verif("Annotation (prof) : la copie corrigée est enregistrée en PDF (jsPDF)", /Copie corrigée enregistrée/.test(t) && envoi && envoi.type === "application/pdf" && envoi.taille > 5000, envoi ? envoi.chemin.split("/").pop() + ", " + envoi.taille + " octets" : t);
+    }
+    /* copie rangée dans OneDrive : urlRendu (14-outils.js) la donne en adresse « blob: », que pdf.js lit par XMLHttpRequest.
+       Sans « blob: » dans connect-src (règle CSP d'index.html) : « Unexpected server response (0) » (signalé par Jalal le 13/12/2026). */
+    const prep = await page.evaluate(async () => {
+      const S = window.__ppTest.etat(), V = S.viewer; if (!V) return "visionneuse fermée";
+      const d = S.devoirs.find(x => x.id === V.did), rd = d && (S.rendus || []).find(r => r.devoir_id === d.id && r.auteur_email === V.email), f = rd && (rd.fichiers || [])[V.fi || 0];
+      const k = f && (f.chemin || ("od:" + (f.od && f.od.id))), u = k && S.vurl && S.vurl[k]; if (!u) return "adresse du fichier introuvable";
+      const b = await (await fetch(u)).blob(); S.vurl[k] = URL.createObjectURL(new Blob([b], { type: "application/pdf" })); return "";
+    }).catch(e => String(e));
+    if (prep) verif("Lecteur de PDF (prof) : copie venue de OneDrive (adresse blob:) ouverte", false, prep);
+    else {
+      await page.evaluate(() => { const b = document.querySelector('[data-act="annoter"]'); if (b) b.click(); });
+      await page.waitForFunction(() => document.querySelector(".annot .anpage") || /Impossible/.test((document.querySelector(".annot .vempty") || {}).textContent || ""), null, { timeout: 30000 }).catch(() => {});
+      e = await pagesAnnot(page);
+      verif("Lecteur de PDF (prof) : copie venue de OneDrive (adresse blob:) ouverte, 2 pages", e.pages === 2, e.pages ? e.pages + " pages" : e.msg);
+      await page.evaluate(() => { const b = document.querySelector('.annot [data-o="fermer"]'); if (b) b.click(); });
     }
   }
   /* import d'un .zip (JSZip) */
