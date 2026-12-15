@@ -16,6 +16,9 @@
         dans « Ton travail », reviennent au retour sur la page, repartent avec le nouvel envoi (même un fichier déjà rangé
         dans OneDrive), sauf ceux que l'élève retire ; rien n'est remis après « Marquer comme non rendu » ; le rangement
         OneDrive du prof sur une liste ancienne ne retire pas les fichiers gardés ;
+     H. seule la dernière version rendue reste dans OneDrive (demande de Jalal du 15/12/2026) : un fichier OneDrive d'un envoi
+        que l'élève a lui-même annulé, puis retiré avant de renvoyer, part dans la corbeille OneDrive, avant le rangement du
+        nouveau fichier ; rien d'autre (fichier gardé, envoi retiré par le prof, envoi pas encore refait, hors « Travaux rendus ») ;
      E. travaux normaux (fichier du stockage, fichier OneDrive) : rien n'est mis de côté, aucune carte d'alerte ;
      F. corbeille du site (audit du 09/12/2026, constat C ; choix de Jalal du 10/12/2026) : un devoir ou une documentation
         supprimés gardent leurs fichiers tant qu'ils sont dans la corbeille ; restaurés, ils reviennent complets et leurs
@@ -57,10 +60,23 @@ function preparer(o) {
       DB.pp_fichiers_test = [{ bucket: "documents", chemin: o.sujet, taille: 3000, cree_le: vieux }, { bucket: "documents", chemin: o.cours, taille: 4000, cree_le: vieux },
         { bucket: "rendus", chemin: o.bonA, taille: 1000, cree_le: vieux }, { bucket: "rendus", chemin: o.bonB, taille: 2000, cree_le: vieux }];
     }
+    if (o.retires) {                                            /* H : envois annulés par l'élève, puis renvoyés (demande de Jalal du 15/12/2026) */
+      const il = h => new Date(Date.now() - h * 36e5).toISOString(), od = id => ({ id, web: "https://exemple.sharepoint.com/personal/prof/Documents/" + id });
+      const ligne = (fichiers, rendu_le) => ({ id: 700, devoir_id: 1, auteur: A, auteur_email: o.emailA, binome_email: null, lien: null, rendu_le, reponse: null, fichiers });
+      DB.corbeille.push(
+        { id: 71, lot: 71, table_nom: "rendus", supprime_par: A, supprime_le: il(3), restaure_le: null,          /* l'élève annule, retire l'ancien PDF, garde l'autre */
+          ligne: ligne([{ nom: "devoirA.pdf", taille: 9, od: od("01VIEUX") }, { nom: "annexe.pdf", taille: 9, od: od("01GARDE") }, { nom: "x.pdf", od: od("01AILLEURS") }], il(5)) },
+        { id: 72, lot: 72, table_nom: "rendus", supprime_par: o.prof, supprime_le: il(4), restaure_le: null,     /* « Marquer comme non rendu » du prof */
+          ligne: ligne([{ nom: "prof.pdf", od: od("01PROF") }], il(6)) },
+        { id: 73, lot: 73, table_nom: "rendus", supprime_par: A, supprime_le: new Date(Date.now() + 6e4).toISOString(), restaure_le: null,   /* annulé APRÈS l'envoi actuel */
+          ligne: ligne([{ nom: "recent.pdf", od: od("01RECENT") }], il(1)) },
+        { id: 74, lot: 74, table_nom: "rendus", supprime_par: B, supprime_le: il(3), restaure_le: null,          /* le camarade n'a pas renvoyé */
+          ligne: Object.assign(ligne([{ nom: "b.pdf", od: od("01CAMARADE") }], il(5)), { auteur: B, auteur_email: o.emailB }) });
+    }
     DB.rendus.push({ id: 801, devoir_id: 1, auteur: B, auteur_email: o.emailB, binome_email: null, lien: null, rendu_le: hier, reponse: null,
       fichiers: [{ chemin: o.bonB, nom: "devoirB.pdf", taille: 2000 }] });
-    DB.rendus.push({ id: 802, devoir_id: 1, auteur: A, auteur_email: o.emailA, binome_email: null, lien: null, rendu_le: hier, reponse: null,
-      fichiers: o.propre ? [{ chemin: o.bonA, nom: "devoirA.pdf", taille: 1000 }, { nom: "ancien.docx", taille: 5, od: { id: "01ANCIEN", web: "https://exemple.sharepoint.com/personal/prof/Documents/ancien.docx" } }] : [
+    DB.rendus.push({ id: 802, devoir_id: 1, auteur: A, auteur_email: o.emailA, binome_email: null, lien: null, rendu_le: o.retires ? new Date(Date.now() - 36e5).toISOString() : hier, reponse: null,
+      fichiers: o.retires ? [{ chemin: o.bonA, nom: "devoirA.pdf", taille: 1000 }, { nom: "annexe.pdf", taille: 9, od: { id: "01GARDE", web: "https://exemple.sharepoint.com/personal/prof/Documents/01GARDE" } }] : o.propre ? [{ chemin: o.bonA, nom: "devoirA.pdf", taille: 1000 }, { nom: "ancien.docx", taille: 5, od: { id: "01ANCIEN", web: "https://exemple.sharepoint.com/personal/prof/Documents/ancien.docx" } }] : [
         { chemin: o.bonA, nom: "devoirA.pdf", taille: 1000 },                                             /* 0 : le seul bon fichier */
         { chemin: o.bonB, nom: "copie.pdf", taille: 2000 },                                               /* 1 : le fichier du camarade */
         { chemin: "1/" + A + "/..\\" + B + "\\" + o.nomB, nom: "ruse.pdf" },                              /* 2 : sortie du dossier par « \ » */
@@ -87,13 +103,14 @@ function fauxGraph(route, G) {
   if (m === "GET" && p === "/me/drive") return json({ owner: { user: { id: "PROF-OD" } } });
   if (m === "GET" && /^\/me\/drive\/root:\//.test(p)) { const ch = p.replace(/^\/me\/drive\/root:/, ""); return json({ id: "DOSSIER:" + ch, name: ch.split("/").pop(), folder: {} }); }
   if (m === "GET" && /\/permissions$/.test(p)) return json({ value: [] });
-  if (m === "GET" && /^\/me\/drive\/items\/[^/]+$/.test(p)) { const id = p.split("/").pop(); return json({ id, name: id, webUrl: "https://exemple.sharepoint.com/" + id, "@microsoft.graph.downloadUrl": "https://telechargement.exemple.test/" + id }); }
+  if (m === "GET" && /^\/me\/drive\/items\/[^/]+$/.test(p)) { const id = p.split("/").pop(); return json({ id, name: id, webUrl: "https://exemple.sharepoint.com/" + id, "@microsoft.graph.downloadUrl": "https://telechargement.exemple.test/" + id,
+    parentReference: { path: "/drive/root:/PhysiquePro/Tle/Exercices/" + (/AILLEURS/.test(id) ? "Copies élèves" : "Travaux%20rendus") } }); }
   return json({ value: [] });
 }
 
 async function ouvrir(nav, base, o) {
   const ctx = await nav.newContext({ serviceWorkers: "block", locale: "fr-FR", viewport: { width: 1280, height: 860 } });
-  await ctx.addInitScript(preparer, Object.assign({ A, B, emailA: EMAIL_A, emailB: EMAIL_B, bonA: BON_A, bonB: BON_B, nomB: NOM_B, fauxOD: FAUX_OD, sujet: SUJET, cours: COURS }, o));
+  await ctx.addInitScript(preparer, Object.assign({ A, B, prof: "00000000-0000-4000-8000-000000000001", emailA: EMAIL_A, emailB: EMAIL_B, bonA: BON_A, bonB: BON_B, nomB: NOM_B, fauxOD: FAUX_OD, sujet: SUJET, cours: COURS }, o));
   const page = await ctx.newPage(), G = { appels: [], envois: [], invitations: [], suppressions: [], dehors: [] };
   await page.route("**/*", r => { const u = new URL(r.request().url());
     if (["127.0.0.1", "localhost"].includes(u.hostname) || /^(data|blob):/.test(u.protocol)) return r.continue();
@@ -383,6 +400,23 @@ const sansFauxLien = page => page.evaluate(faux => { const h = [...document.quer
       await page.evaluate(() => window.__ppTest.transferer()); await page.waitForTimeout(1500);
       verifier(!(await chemins(page, "remove", n0)).includes(garde), "rangement après une annulation : le fichier gardé par l'élève a été retiré du stockage");
       verifier(G.envois.length === e0 + 1 && G.suppressions.length === s0 + 1 && /RANGE-/.test(G.suppressions[s0] || ""), "rangement après une annulation : la copie OneDrive faite pour rien devrait partir à la corbeille OneDrive", G.envois.slice(e0).join(" | ") + " / " + G.suppressions.slice(s0).join(" | "));
+      await ctx.close(); }
+
+    /* ================= H. seule la dernière version rendue reste dans OneDrive (demande de Jalal du 15/12/2026) ================= */
+    { const { ctx, page, G } = await ouvrir(nav, base, { nom: "prof, versions retirées par l'élève", role: "prof", od: true, retires: true });
+      let fini = false;
+      try { await page.waitForFunction(() => { const r = window.__PP_BOUCHON.DB.rendus.find(x => x.id === 802); return r && r.fichiers[0] && r.fichiers[0].od; }, null, { timeout: 40000 }); fini = true; } catch (_) {}
+      await page.waitForTimeout(1500);
+      verifier(fini, "dernière version : la version corrigée de l'élève devrait être rangée dans OneDrive");
+      const sup = G.suppressions.map(x => x.split("/").pop());
+      verifier(sup.includes("01VIEUX"), "dernière version : l'ancien PDF retiré par l'élève devrait partir à la corbeille OneDrive", sup.join(" | "));
+      for (const [id, pourquoi] of [["01GARDE", "fichier gardé dans le nouvel envoi"], ["01PROF", "envoi retiré par le professeur"], ["01RECENT", "envoi annulé après l'envoi actuel"], ["01CAMARADE", "élève qui n'a pas encore renvoyé"], ["01AILLEURS", "fichier hors de « Travaux rendus »"]])
+        verifier(!sup.includes(id), "dernière version : rien ne devrait être retiré pour un " + pourquoi, sup.join(" | "));
+      const iSup = G.appels.findIndex(a => /^DELETE .*01VIEUX/.test(a)), iEnv = G.appels.findIndex(a => /^PUT .*Travaux rendus\/Élève Test - devoirA\.pdf:\/content$/.test(a));
+      verifier(iSup >= 0 && iEnv > iSup, "dernière version : l'ancien PDF devrait partir avant le rangement du nouveau, qui garde son nom sans « 1 »", G.appels.filter(a => /01VIEUX|devoirA/.test(a)).join(" | "));
+      const a0 = G.appels.length;
+      await page.evaluate(() => window.__ppTest.transferer()); await page.waitForTimeout(1200);
+      verifier(!G.appels.slice(a0).some(a => /01VIEUX/.test(a)), "dernière version : un second passage ne devrait plus rien demander pour l'ancien PDF", G.appels.slice(a0).join(" | "));
       await ctx.close(); }
 
     /* ================= F. corbeille du site (constat C) ================= */

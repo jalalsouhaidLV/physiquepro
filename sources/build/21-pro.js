@@ -227,7 +227,8 @@ function celebrer(texte){
 /* ---------- #5 Cartes de cours plus parlantes ---------- */
 function badgeCarte(c){
   const dv = S.devoirs.filter(d => d.classe_id === c.id && !d.brouillon && D(d.publie_le) <= now());
-  if (S.prof) { const ac = dv.reduce((a, d) => a + aCorriger(d), 0); return ac ? `<span class="cbadge" title="${ac} rendu(s) à corriger">${ac} à corriger</span>` : ""; }
+  /* choix de Jalal (15/12/2026) : plus d'étiquette « N à corriger » sur les cartes de cours du prof (le nombre reste dans l'accueil et dans « À corriger ») */
+  if (S.prof) return "";
   const pour = dv.filter(d => !d.eleves || d.eleves.includes(moi())); if (!pour.length) return "";
   const faits = pour.filter(d => { const e = etat(d, moi()); return e.t === "Rendu" || e.t === "Noté"; }).length, pc = Math.round(faits / pour.length * 100);
   return `<span class="cprog" title="${faits} travail${faits > 1 ? "x" : ""} rendu${faits > 1 ? "s" : ""} sur ${pour.length}"><i style="width:${Math.round(pc * 0.34)}px"></i><small>${faits} rendu${faits > 1 ? "s" : ""} sur ${pour.length}</small></span>`;
