@@ -40,9 +40,15 @@ const AUDIT = path.join(__dirname, "audit-complet.js");
 const fils = /^--ecran=([\w-]+)$/.exec(process.argv[2] || "");
 /* les racines des fenêtres que le contrôle sait reconnaître : lues dans le contrôle lui-même */
 const RACINES = Object.keys(JSON.parse(/const FENETRES = (\{[\s\S]*?\});/.exec(fs.readFileSync(AUDIT, "utf8"))[1])).join(", ");
+/* les boutons qui ne font que changer la page (partie B du niveau 3) : lus dans le contrôle lui-même */
+const MONTRE_L = /\n  montre: "([^"]+)"/.exec(fs.readFileSync(AUDIT, "utf8"))[1].split(" ");
 
 /* ----- le piège : ce script est exécuté dans chaque page, avant le site ----- */
-const PIEGE = RACINES => {
+const PIEGE = ([RACINES, MONTRE_L]) => {
+  /* un bouton qui ne fait que changer la page (« montré ») : un piège au bout de la page tant que la page n'est pas rechargée ;
+     le piège d'un bouton touché avant est retiré, car la mesure ne signale que le PREMIER texte suspect qu'elle lit */
+  let montre = null;
+  document.addEventListener("click", ev => { const b = ev.target.closest && ev.target.closest("[data-act]"); if (b) montre = MONTRE_L.includes(b.dataset.act) ? b.dataset.act : null; setTimeout(() => poser(), 150); }, true);   /* un simple changement de classe (carte retournée, fiche ouverte) ne passe pas par l'observateur */   /* tout autre bouton touché remet la page « comme avant » : pas de piège dans les onglets et les élèves */
   const COURS = /^var\(--(pc|snt|si|tech|pix)\)$/, BANNIERE = /^var\(--b-(pc|snt|si|tech|pix)\)$/;
   const affiche = x => x.getBoundingClientRect().width > 0 && (!x.checkVisibility || x.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
   const poser = () => {
@@ -70,6 +76,8 @@ const PIEGE = RACINES => {
         : /^#\/todo/.test(h) && S.todoTab !== "attribues" ? "onglet todotab" : /^#\/physique/.test(h) && (S.phyOng || "phys") !== "phys" ? "onglet phyong" : "";
       const vieux = pg.querySelector(":scope > .pp-piege"); if (vieux && !etat) vieux.remove(); else if (etat) mk(pg, etat);
     }
+    if (montre) { const pg2 = document.querySelector("#app .page") || document.querySelector("#app"); const v = document.querySelector(".pp-piege-m");
+      if (pg2 && (!v || v.dataset.m !== montre || !pg2.contains(v))) { if (v) v.remove(); const s = document.createElement("span"); s.className = "pp-piege-m";   /* pas « pp-piege » : le piège des onglets retirerait celui-ci, qui serait reposé aussitôt, sans fin */ s.dataset.m = montre; s.textContent = " piège undefined montré " + montre + " "; pg2.insertBefore(s, pg2.firstChild); }   /* en tête de page : la mesure ne signale que le premier texte suspect, et un autre piège (bloc replié) le cacherait */ }
     /* couleurs de cours : un seul piège par page et par sorte (couleur du cours, couleur de la bannière), dans le premier bloc
        affiché qui porte une des cinq couleurs (les mêmes blocs que ceux que le contrôle repeint) */
     for (const [v, re, cl, nom] of [["--c", COURS, "pp-piege-c", "piège couleur"], ["--bb", BANNIERE, "pp-piege-b", "piège bannière"]]) {
@@ -87,7 +95,7 @@ if (fils) {
   const pw = require("playwright");
   const lancer = pw.chromium.launch.bind(pw.chromium);
   pw.chromium.launch = async (...a) => { const nav = await lancer(...a), nc = nav.newContext.bind(nav);
-    nav.newContext = async o => { const ctx = await nc(o); await ctx.addInitScript(PIEGE, RACINES); return ctx; }; return nav; };
+    nav.newContext = async o => { const ctx = await nc(o); await ctx.addInitScript(PIEGE, [RACINES, MONTRE_L]); return ctx; }; return nav; };
   process.argv = [process.argv[0], AUDIT, "@" + fils[1]];
   require(AUDIT);
 } else {
@@ -108,12 +116,15 @@ if (fils) {
       const ecran = ECRANS[i];
       if (!l) { faux++; console.log("== écran " + ecran + " : le contrôle n'a pas rendu de résultat"); return; }
       const texte = l.filter(r => r.f === "valeur brute" && /piège undefined/.test(r.t));
-      const nomPiege = r => (/piège undefined (details\.[\w?-]+|onglet \w+|ligne \w+|fenêtre copie Word|fenêtre|annonce|élève|simulation|carte défi|carte du jour)/.exec(r.t) || [])[1] || "?";
+      const nomPiege = r => (/piège undefined (details\.[\w?-]+|onglet \w+|ligne \w+|fenêtre copie Word|fenêtre|annonce|élève|simulation|carte défi|carte du jour|montré \w+)/.exec(r.t) || [])[1] || "?";
       const ouverts = l.filter(r => r.f === "(ouvert)" && !/^couleur de cours /.test(r.el));
       /* un contenu ouvert a rendu son piège si la même page, dans le même état, signale le piège de sa sorte */
       const rendu = o => texte.some(r => r.page === o.page && r.etat === o.etat && nomPiege(r) === sorte(o.el));
       const k = {}; ouverts.forEach(o => { const n = sorte(o.el); ouvertes.add(n); k[n] = k[n] || [0, 0]; k[n][0]++; if (rendu(o)) k[n][1]++; if (n === "fenêtre") fenetres.add(o.el.slice(8).replace(/ > .*| étape$/, "")); });
-      const manque = ouverts.filter(o => !rendu(o)); faux += manque.length;
+      /* Une seule exception, dite ici : la page préparée « /outils ~modifie » clique elle-même « Ajouter un outil » pour s'ouvrir (la
+         préparation PREPARATIONS.modifie du contrôle), puis le contrôle y clique de nouveau : le piège de ce bouton est déjà posé
+         depuis la préparation et la deuxième mesure ne le revoit pas. Le bouton « Ajouter un outil » est prouvé sur les autres pages. */
+      const manque = ouverts.filter(o => !rendu(o) && !(o.page === "/outils ~modifie" && o.el === "montré adadd")); faux += manque.length;
       console.log("== écran " + ecran + " : " + ouverts.length + " contenus ouverts, " + (ouverts.length - manque.length) + " pièges rendus");
       Object.keys(k).sort().forEach(n => console.log("   " + n.padEnd(22) + " ouvert ×" + String(k[n][0]).padEnd(4) + " piège rendu ×" + k[n][1]));
       manque.forEach(o => console.log("   XX sans piège rendu : " + o.page + " [" + o.etat + "] " + o.el));

@@ -721,8 +721,8 @@ async function auditGroupe() {
         const e2 = etat + " > montré " + b.a + ":" + b.t;
         await page.evaluate(() => { const y = document.querySelector("[data-audit-m]"); if (y) { y.removeAttribute("data-audit-m"); y.scrollIntoView({ block: "center" }); y.click(); } }); await page.waitForTimeout(700);
         const z = (await fenOuvertes())[0];
-        if (z) { const nom = await nomFenetre(z, null); await mesureFenetre(p, e2, z, nom); } else await mesureEtat(p, e2, null, deja);
-        note(p, e2, "montré " + b.a); } };
+        if (z) { const nom = await nomFenetre(z, null); await mesureFenetre(p, e2, z, nom); res.push({ ecran: e.nom, page: p, etat: e2, f: "(montré)", el: "montré " + b.a, t: "" }); }
+        else { await mesureEtat(p, e2, null, deja); note(p, e2, "montré " + b.a); } } };
       /* les cinq couleurs de cours : la page est repeinte dans chacune, et seul le contraste est mesuré de nouveau */
       for (const k of COULEURS_COURS) {
         if (!(await page.evaluate(repeindre, k))) break;                              /* aucun bloc à la couleur d'un cours dans cette page */
@@ -828,9 +828,9 @@ async function auditGroupe() {
         if (!ok) continue;
         await page.waitForTimeout(700);
         const z = (await fenOuvertes())[0];
-        if (z) { const nom = await nomFenetre(z, null); await mesureFenetre(p, etat, z, nom); }
-        else { await mesureEtat(p, etat, null, deja); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(100); if (!photosFaites.has("montré " + o.a)) { photosFaites.add("montré " + o.a); await photo(p, "montre-" + o.a); } }
-        note(p, etat, "montré " + o.a);
+        if (z) { const nom = await nomFenetre(z, null); await mesureFenetre(p, etat, z, nom); res.push({ ecran: e.nom, page: p, etat, f: "(montré)", el: "montré " + o.a, t: "" }); }
+        else { await mesureEtat(p, etat, null, deja); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(100); if (!photosFaites.has("montré " + o.a)) { photosFaites.add("montré " + o.a); await photo(p, "montre-" + o.a); }
+          note(p, etat, "montré " + o.a); }
         await suite(p, etat);
         await recharger(); await remettre(p); await descendre(page);
       }
@@ -852,9 +852,8 @@ async function auditGroupe() {
           const etat = "menu > montré " + b.a + ":" + b.t;
           await page.evaluate(() => { const y = document.querySelector("[data-audit-m]"); if (y) { y.removeAttribute("data-audit-m"); y.click(); } }); await page.waitForTimeout(700);
           const z = (await fenOuvertes())[0];
-          if (z) { const nom = await nomFenetre(z, null); await mesureFenetre(p, etat, z, nom); }
-          else await mesureEtat(p, etat, null, deja);
-          note(p, etat, "montré " + b.a);
+          if (z) { const nom = await nomFenetre(z, null); await mesureFenetre(p, etat, z, nom); res.push({ ecran: e.nom, page: p, etat, f: "(montré)", el: "montré " + b.a, t: "" }); }
+          else { await mesureEtat(p, etat, null, deja); note(p, etat, "montré " + b.a); }
           if (!dansCadre) await suite(p, etat);
           await recharger(); await remettre(p); await descendre(page);
         }
@@ -1036,7 +1035,7 @@ else {
     const ss = {}; sims.forEach(r => { const k = r.el.slice(11).replace(/ \(.*/, ""); ss[k] = (ss[k] || 0) + 1; });
     console.log("Simulations mesurées de l'intérieur : " + sims.length + " mesures (" + Object.keys(ss).length + " simulations : " + Object.keys(ss).sort().map(k => k + " ×" + ss[k]).join(", ") + ")");
     console.log("Cartes du jour mesurées : " + cartes.length + " (" + Object.keys(cartesSite).sort().map(k => k + " : " + (cartesVues[k] || new Set()).size + " sur " + cartesSite[k]).join(", ") + ")");
-    const montres = ouverts.filter(r => /^montré /.test(r.el)), sm = new Set(montres.map(r => r.el.slice(7)));
+    const montres = ls.flat().filter(r => (r.f === "(ouvert)" || r.f === "(montré)") && /^montré /.test(r.el)), sm = new Set(montres.map(r => r.el.slice(7)));
     console.log("Boutons qui changent la page, touchés et mesurés : " + montres.length + " (" + sm.size + " sortes sur " + MONTRE.length + " ; jamais affichés dans les pages de ce contrôle : " + (MONTRE.filter(a => !sm.has(a)).join(" ") || "aucun") + ")");
     console.log("Boutons d'action du site : " + ACTS.size + ", tous rangés dans une famille" + ([...ACTS].some(a => !RANGES.has(a)) ? " SAUF ceux signalés plus haut" : "") + ".");
     console.log("Fenêtres que ce contrôle ne sait pas ouvrir : " + Object.keys(FENETRES_NON_OUVERTES).map(k => k + " (" + FENETRES_NON_OUVERTES[k] + ")").join(" ; ") + ".");
