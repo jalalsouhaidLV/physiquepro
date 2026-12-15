@@ -8782,7 +8782,12 @@ VUES_PRO.chat = function(r){
         ? `<span class="chatsupp chateffun"><span>Tout effacer<span class="tl">, pour toi et pour l'élève</span> ?</span><button class="btn danger sm" data-act="chateffok" data-uid="${esc(conv)}">Oui, effacer</button><button class="btn ghost sm" data-act="chateffnon">Non</button></span>`
         : `<button class="btn ghost sm chateffun" data-act="chateff" data-uid="${esc(conv)}">${icon("trash")} Effacer<span class="tl"> la conversation</span></button>`)}</div>`; }
     else if (conv !== "classe") titre = `<div class="chatavec chatavis"><small class="muted">${icon("lock")} Conversation privée : seuls toi et ${esc(nomProfCourt())} la voyez.</small></div>`;
-    else titre = `<div class="chatavec chatavis"><small class="muted">${icon("people")} ${S.prof ? "Tous les élèves inscrits lisent ce chat." : "Toute la classe et " + esc(nomProfCourt()) + " lisent ce chat. Reste poli et bienveillant."}</small></div>`;
+    else if (S.prof) { const nb = (CHAT.msgs[k] || []).length;
+      /* bouton « Effacer tout » (15/12/2026, demande de Jalal) ; sur téléphone couché la ligne reste cachée (place des messages) */
+      titre = `<div class="chatavec chatavis"><small class="muted chatexpl">${icon("people")} Tous les élèves inscrits lisent ce chat.</small>${(CHAT.effConv === "classe"
+        ? `<span class="chatsupp chateffun"><span>Tout effacer<span class="tl">, pour toi et pour toute la classe</span> ?</span><button class="btn danger sm" data-act="chateffok" data-uid="classe">Oui, tout effacer</button><button class="btn ghost sm" data-act="chateffnon">Non</button></span>`
+        : nb ? `<button class="btn ghost sm chateffun" data-act="chateff" data-uid="classe">${icon("trash")} Effacer tout</button>` : "")}</div>`; }
+    else titre = `<div class="chatavec chatavis"><small class="muted">${icon("people")} Toute la classe et ${esc(nomProfCourt())} lisent ce chat. Reste poli et bienveillant.</small></div>`;
     corps = `<div class="chatboite">${titre}<div class="chatliste" id="chatListe" tabindex="0" role="log" aria-label="${conv === "classe" ? "Messages de toute la classe" : "Messages privés"}" aria-live="polite">${listeChat(c.id, conv)}</div>${saisieChat(c.id, conv, c)}</div>`;
   }
   return `<div class="page chatpage">${classTabs(c, "chat")}${ongletsChat(c, conv)}${corps}</div>`;
@@ -9032,10 +9037,13 @@ ACTIONS_PLUS.chatsupprok = async (a, e) => {
    Effacé pour tout le monde : messages et fichiers. La règle chat_prof (script 51) le permet déjà au prof seul. */
 async function effacerConvs(cid, uids){
   uids = [...new Set(uids)].filter(Boolean); if (!S.prof || !cid || !uids.length) return 0;
-  const { data, error: e1 } = await lireTable("chat_messages", "id,fichier_chemin", q => q.eq("classe_id", cid).in("eleve", uids));
+  /* « classe » = le chat de toute la classe (eleve vide) : bouton « Effacer tout » du prof (15/12/2026, demande de Jalal) */
+  if (uids.includes("classe")) uids = ["classe"];
+  const filtre = q => uids[0] === "classe" ? q.eq("classe_id", cid).is("eleve", null) : q.eq("classe_id", cid).in("eleve", uids);
+  const { data, error: e1 } = await lireTable("chat_messages", "id,fichier_chemin", filtre);
   if (e1) throw e1;
   const fich = (data || []).map(m => m.fichier_chemin).filter(Boolean);
-  const { error } = await sb.from("chat_messages").delete().eq("classe_id", cid).in("eleve", uids);
+  const { error } = await filtre(sb.from("chat_messages").delete());
   if (error) throw error;
   for (let i = 0; i < fich.length; i += 100) { try { await sb.storage.from("chat").remove(fich.slice(i, i + 100)); } catch (_) {} }
   uids.forEach(u => { const k = cleConv(cid, u); CHAT.msgs[k] = []; CHAT.charge[k] = true; });
@@ -9053,8 +9061,8 @@ ACTIONS_PLUS.chateffok = async (a, e) => {
   const uids = a.dataset.uid ? [a.dataset.uid] : CHAT.sel ? [...CHAT.sel.uids] : [];
   a.disabled = true; a.textContent = "Effacement…";
   try { await effacerConvs(cid, uids); CHAT.effConv = null; CHAT.sel = null;
-    toast(uids.length > 1 ? uids.length + " conversations effacées pour tout le monde" : "Conversation effacée pour tout le monde");
-    if (a.dataset.uid) go("/chat/" + cid + "/eleves"); else render(); }
+    toast(a.dataset.uid === "classe" ? "Discussion de la classe effacée pour tout le monde" : uids.length > 1 ? uids.length + " conversations effacées pour tout le monde" : "Conversation effacée pour tout le monde");
+    if (a.dataset.uid === "classe") { delete CHAT.plus[cleConv(cid, "classe")]; render(); } else if (a.dataset.uid) go("/chat/" + cid + "/eleves"); else render(); }
   catch (err) { CHAT.effConv = null; render(); toast("Effacement impossible : " + ((err && err.message) || err)); }
 };
 

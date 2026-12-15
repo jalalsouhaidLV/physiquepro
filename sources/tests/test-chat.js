@@ -147,6 +147,18 @@ const capture = async (page, nom) => { if (CAPTURES) { fs.mkdirSync(DOSSIER, { r
       verifier(reste.every(x => x == null), "prof : des conversations privées choisies restent dans la base");
       verifier(reste.length >= 3, "prof : le chat de la classe a été effacé avec les conversations privées");
       verifier(!(await page.$('[data-act="chatsel"]')), "prof : la sélection reste ouverte après l'effacement");
+      /* « Effacer tout » : tout le chat de la classe (15/12/2026, demande de Jalal) */
+      await aller(page, "#/chat/tle"); await page.waitForTimeout(500);
+      verifier(await page.$('.chatavec [data-act="chateff"][data-uid="classe"]'), "prof : pas de bouton « Effacer tout » dans le chat de la classe");
+      await page.click('.chatavec [data-act="chateff"][data-uid="classe"]'); await page.waitForTimeout(200);
+      verifier(await page.$('.chatavec [data-act="chateffok"][data-uid="classe"]'), "prof : pas de confirmation avant « Effacer tout »");
+      await capture(page, "prof-effacer-tout");
+      await page.click('.chatavec [data-act="chateffok"][data-uid="classe"]'); await page.waitForTimeout(900);
+      verifier(!(await page.evaluate(() => window.__PP_BOUCHON.DB.chat_messages.some(m => m.classe_id === "tle" && m.eleve == null))), "prof : « Effacer tout » laisse des messages de la classe dans la base");
+      verifier(!(await page.$("#chatListe .chatmsg")), "prof : des messages restent affichés après « Effacer tout »");
+      verifier(/#\/chat\/tle$/.test(await page.evaluate(() => location.hash)), "prof : « Effacer tout » quitte le chat de la classe");
+      verifier(await page.$("#chatTxt"), "prof : plus de zone de saisie après « Effacer tout »");
+      verifier(!(await page.$('.chatavec [data-act="chateff"][data-uid="classe"]')), "prof : « Effacer tout » reste affiché dans un chat vide");
       await ctx.close(); }
     /* ---------- barre des onglets du cours, prof sur petit téléphone (320 px) : « Discussion » a sa ligne à lui ----------
        Audit du 09/12/2026, point 4 (choix de Jalal du 10/12/2026). Avant, « Discussion » était le dernier onglet d'une barre qui
@@ -315,6 +327,8 @@ const capture = async (page, nom) => { if (CAPTURES) { fs.mkdirSync(DOSSIER, { r
     { const { ctx, page } = await ouvrir(nav, base, "eleve", { heure: jour });
       await aller(page, "#/chat/tle/prive");
       verifier(!(await page.$('[data-act="chateff"],[data-act="chatselmode"]')), "élève : un bouton pour effacer la conversation est visible");
+      await aller(page, "#/chat/tle");
+      verifier(!(await page.$('[data-act="chateff"]')), "élève : le bouton « Effacer tout » est visible dans le chat de la classe");
       await ctx.close(); }
   } catch (e) { erreurs.push("le test s'est arrêté : " + (e.stack || e.message || e)); }
   await nav.close(); serveur.close();
