@@ -9,14 +9,18 @@
    depuis le 10/12/2026 au soir, ouvre chaque fenêtre qu'un bouton ouvre
    (fenêtres ordinaires, Coin Perso et ses palettes, écran partagé,
    recherche, accessibilité, laboratoires, visite guidée étape par étape,
-   image agrandie, simulation en plein écran).
+   image agrandie, simulation en plein écran). Depuis le 11/12/2026, il mesure
+   aussi l'intérieur des simulations du site (pages à part, dans leur cadre)
+   et chaque carte « du jour » de l'accueil, affichée à son tour.
    Ce script prouve qu'il le fait vraiment : il glisse un défaut connu, un
    « piège », dans chacun de ces contenus, puis lance le VRAI contrôle, sans
    le modifier. Chaque contenu que le contrôle dit avoir ouvert doit rendre
    son piège : sinon il l'a ouvert sans le mesurer.
    - Piège de texte : le mot « undefined », que la mesure signale comme
      « valeur brute », posé dans chaque contenu replié et au bout de chaque
-     fenêtre (les racines de fenêtre sont lues dans le contrôle : FENETRES).
+     fenêtre (les racines de fenêtre sont lues dans le contrôle : FENETRES),
+     au bout de chaque simulation du site, au bout du bloc des cartes du jour
+     et dans la carte du défi une fois la réponse donnée.
    - Piège de couleur : un texte écrit dans la couleur du cours sur un fond
      de la même couleur (contraste 1), posé dans le premier bloc coloré
      affiché de la page. Chacune des cinq couleurs de cours doit le
@@ -42,6 +46,8 @@ const PIEGE = RACINES => {
   const COURS = /^var\(--(pc|snt|si|tech|pix)\)$/, BANNIERE = /^var\(--b-(pc|snt|si|tech|pix)\)$/;
   const affiche = x => x.getBoundingClientRect().width > 0 && (!x.checkVisibility || x.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
   const poser = () => {
+    /* l'intérieur d'une simulation du site (page à part, dans son cadre ou seule) : un piège au bout du document, rien d'autre */
+    if (/\/simulations\/.+\.html$/.test(location.pathname)) { const b = document.body; if (b && !b.querySelector(":scope > .pp-piege")) { const s = document.createElement("span"); s.className = "pp-piege"; s.textContent = " piège undefined simulation "; b.appendChild(s); } return; }
     const mk = (parent, nom) => { if (!parent || parent.querySelector(":scope > .pp-piege")) return; const s = document.createElement("span"); s.className = "pp-piege"; s.textContent = " piège undefined " + nom + " "; parent.appendChild(s); };
     /* blocs repliables : seulement ceux qui sont fermés. Un bloc ouvert d'office fait partie de la page ; la mesure ne signale
        que le PREMIER texte suspect qu'elle lit, et son piège cacherait celui d'un onglet ou du travail d'un élève. */
@@ -52,6 +58,9 @@ const PIEGE = RACINES => {
     document.querySelectorAll(".modal").forEach(d => { if (d.querySelector(".wordaide")) mk(d, "fenêtre copie Word"); });
     /* fenêtres ouvertes par un bouton : un piège au bout de chacune (la fenêtre « Écrire dans ta copie » garde le sien, posé juste au-dessus) */
     document.querySelectorAll(RACINES).forEach(d => mk(d, "fenêtre"));
+    /* les cartes « du jour » affichées une à une (page à part du contrôle, qui la marque par __PP_CARTES) : un piège au bout du
+       bloc des cartes, et un autre dans la carte du défi une fois la réponse donnée (elle est alors mesurée seule) */
+    if (window.__PP_CARTES) { mk(document.querySelector(".decouvertes"), "carte du jour"); const d = document.querySelector("#decDefi"); if (d && d.querySelector(".defiopt[disabled]")) mk(d, "carte défi"); }
     /* autre onglet, travail d'un élève : la page entière est mesurée dans cet état ; le piège est posé au bout de la page tant
        que l'état dure, et retiré quand la page revient à son état de départ */
     let S = null; try { S = window.__ppTest.etat(); } catch (_) {}
@@ -89,7 +98,9 @@ if (fils) {
     (e, out) => { try { ok(JSON.parse(out.slice(out.indexOf("[")))); } catch (_) { console.error("écran " + ecran + " : échec", e || ""); ok(null); } }));
   /* les sortes de contenu replié que le contrôle doit ouvrir : lues dans le contrôle lui-même */
   const ATTENDUS = JSON.parse(/const REPLIES_ATTENDUS = (\[[\s\S]*?\]);/.exec(fs.readFileSync(AUDIT, "utf8"))[1]);
-  const sorte = el => el.replace(/^(élève|ligne travaux) .*/, "$1").replace(/^fenêtre (?!copie Word$).*/, "fenêtre");
+  const sorte = el => el.replace(/^(élève|ligne travaux) .*/, "$1").replace(/^fenêtre (?!copie Word$).*/, "fenêtre").replace(/^simulation .*/, "simulation").replace(/^carte du jour \(défi .*/, "carte défi");
+  /* niveau 3 : ces trois sortes doivent avoir été ouvertes sur au moins un des trois écrans */
+  const ATTENDUS3 = ["simulation", "carte du jour", "carte défi"];
   const fenetres = new Set();                                                           /* les noms des fenêtres ouvertes, tous écrans confondus */
   Promise.all(ECRANS.map(un)).then(ls => {
     let faux = 0; const ouvertes = new Set();
@@ -97,7 +108,7 @@ if (fils) {
       const ecran = ECRANS[i];
       if (!l) { faux++; console.log("== écran " + ecran + " : le contrôle n'a pas rendu de résultat"); return; }
       const texte = l.filter(r => r.f === "valeur brute" && /piège undefined/.test(r.t));
-      const nomPiege = r => (/piège undefined (details\.[\w?-]+|onglet \w+|ligne \w+|fenêtre copie Word|fenêtre|annonce|élève)/.exec(r.t) || [])[1] || "?";
+      const nomPiege = r => (/piège undefined (details\.[\w?-]+|onglet \w+|ligne \w+|fenêtre copie Word|fenêtre|annonce|élève|simulation|carte défi|carte du jour)/.exec(r.t) || [])[1] || "?";
       const ouverts = l.filter(r => r.f === "(ouvert)" && !/^couleur de cours /.test(r.el));
       /* un contenu ouvert a rendu son piège si la même page, dans le même état, signale le piège de sa sorte */
       const rendu = o => texte.some(r => r.page === o.page && r.etat === o.etat && nomPiege(r) === sorte(o.el));
@@ -122,7 +133,7 @@ if (fils) {
       console.log("   pages repeintes dans les cinq couleurs : " + repeintes);
       l.filter(r => r.f === "(ouvert)" && /^couleur de cours /.test(r.el)).forEach(r => ouvertes.add(r.el));
     });
-    const jamais = process.env.PP_AUDIT_PAGES ? [] : ATTENDUS.filter(n => !ouvertes.has(n));
+    const jamais = process.env.PP_AUDIT_PAGES ? [] : ATTENDUS.concat(ATTENDUS3).filter(n => !ouvertes.has(n));
     jamais.forEach(n => console.log("XX sorte de contenu replié ouverte sur aucun des trois écrans : " + n)); faux += jamais.length;
     console.log("\nFenêtres ouvertes sur ces trois écrans : " + fenetres.size + " sortes (" + [...fenetres].sort().join(", ") + ").");
     /* 59 sortes le 10/12/2026 : en dessous de 56, le contrôle a cessé d'ouvrir des fenêtres qu'il ouvrait (relever ce plancher quand il en ouvre de nouvelles) */

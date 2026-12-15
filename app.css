@@ -3341,3 +3341,14 @@ a.chatdevtag:hover{text-decoration:underline}
   .att.rcards.mini .rthumb-l>.rthumb,.att.rcards.mini a.rthumb{min-height:70px}
 }
 .chatfichier b{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+/* 15/12/2026 (contrôle complet, niveau 3) : sur téléphone et tablette, chaque champ à remplir se touche facilement du doigt
+   (44 px de haut) ; une case à cocher se touche par sa ligne entière (étiquette de 44 px), et une case sans étiquette
+   (tableau des élèves, bonne réponse d'un questionnaire) est elle-même assez grande */
+@media (max-width:760px),(pointer:coarse){
+  input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=color]):not([type=file]),select{min-height:44px}
+  label:has(>input[type=checkbox]),label:has(>input[type=radio]){min-height:44px}
+  label:not([class]):has(>input[type=checkbox]),label:not([class]):has(>input[type=radio]){display:inline-flex;align-items:center;gap:8px}
+  input[type=checkbox]:not(label input),input[type=radio]:not(label input){width:44px;height:44px;margin:0}
+  .person input[type=checkbox],.admtable td.cc input[type=checkbox],.qopt input[type=radio],.adrow input[type=checkbox]{width:44px;height:44px;margin:0}
+  .adrow input[type=color]{height:44px}
+}

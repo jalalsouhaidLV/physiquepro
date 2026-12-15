@@ -57,7 +57,7 @@ function confettis(box){
 
 /* 18 : défi du jour, la carte se retourne pour montrer l'explication */
 function carteDefiFlip(){
-  const I = defisPourMoi(), i = DEC.defi ?? I[(jourN() * 5) % I.length], [niv, q, opts, ok, expl] = DEFIS[i], r = DEC.rep, bon = r === ok;
+  const I = defisPourMoi(), i = DEC.defi ?? I[duJour(I.length, 5)], [niv, q, opts, ok, expl] = DEFIS[i], r = DEC.rep, bon = r === ok;
   return `<article class="decarte decdefi flipcarte${r != null && DEC.flip ? " retourne" : ""}" id="decDefi"><div class="defiflip">
     <div class="defiface recto"${r != null && DEC.flip ? ' aria-hidden="true"' : ""}><small class="declbl">${icon("quiz")} Défi du jour <span class="simniv">${esc(niv)}</span></small><h3>${esc(q)}</h3>
       <div class="defiopts">${opts.map((o, k) => `<button class="defiopt${r == null ? "" : k === ok ? " bon" : k === r ? " faux" : " off"}" data-act="defirep" data-k="${k}" ${r == null ? "" : "disabled"}>${esc(o)}</button>`).join("")}</div>
