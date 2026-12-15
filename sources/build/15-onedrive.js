@@ -447,10 +447,51 @@ setInterval(async () => {
   if (await rechargerCopies()) { if (S.modal && S.modal.kind === "copieattente") S.modal = null; render(); }
 }, 30000);
 
+/* ---------- fichiers rendus retirés par l'élève : seule la dernière version reste dans OneDrive (demande de Jalal du 15/12/2026) ----------
+   Un élève rend un PDF (rangé dans « Travaux rendus »), clique « Annuler l'envoi », retire ce PDF (✕) et rend sa version corrigée.
+   L'ancien PDF restait dans OneDrive à côté du nouveau (« Élève - devoir 1.pdf »). Ici, le navigateur du prof compare chaque envoi
+   que l'élève a lui-même annulé (corbeille du site, supprime_par = l'élève, script 59) avec son envoi actuel, fait APRÈS cette
+   annulation : un fichier OneDrive de l'ancien envoi qui n'est plus dans aucun travail rendu a été retiré par l'élève lui-même ;
+   il part dans la corbeille OneDrive (93 jours). Rien n'est retiré tant que l'élève n'a pas renvoyé son travail (il peut encore
+   remettre le fichier), ni après « Marquer comme non rendu » du prof, ni hors d'un dossier « Travaux rendus ». Ce ménage passe
+   avant le rangement des nouveaux fichiers : la version corrigée garde ainsi son nom, sans « 1 ». */
+const cleRetiresOD = () => "pp-od-retires";
+async function menageRendusRetires(){
+  const { data, error } = await lireTable("corbeille", "id, ligne, supprime_le, supprime_par",
+    q => q.eq("table_nom", "rendus").is("restaure_le", null).not("supprime_par", "is", null));
+  if (error || !Array.isArray(data) || !data.length) return 0;
+  const faits = new Set(lireLS(cleRetiresOD()) || []);
+  const citesOD = new Set(); for (const r of S.rendus) for (const f of r.fichiers || []) if (f && f.od && f.od.id) citesOD.add(f.od.id);
+  let n = 0;
+  for (const c of data) {
+    const L = c.ligne || {};
+    if (!L.auteur || String(L.auteur) !== String(c.supprime_par) || !Array.isArray(L.fichiers)) continue;   /* annulé par l'élève lui-même */
+    const actuel = S.rendus.find(r => String(r.devoir_id) === String(L.devoir_id) && String(r.auteur) === String(L.auteur));
+    if (!actuel || !actuel.rendu_le || !(D(actuel.rendu_le) > D(c.supprime_le))) continue;                  /* pas encore renvoyé */
+    for (const f of L.fichiers) {
+      const id = f && f.od && typeof f.od.id === "string" ? f.od.id : "";
+      if (!id || citesOD.has(id) || faits.has(id)) continue;
+      try {
+        const it = await graph("/me/drive/items/" + encodeURIComponent(id) + "?$select=id,name,parentReference", {}, false);
+        const dossier = ((it && it.parentReference && it.parentReference.path) || "").split("/").pop();
+        if (decodeURIComponent(dossier || "") !== "Travaux rendus") { faits.add(id); continue; }
+        await graph("/me/drive/items/" + encodeURIComponent(id), { method: "DELETE" }, false);
+        faits.add(id); n++;
+      } catch (e) { if (e && e.status === 404) faits.add(id); else console.warn("ménage rendu retiré", e); }
+    }
+  }
+  ecrireLS(cleRetiresOD(), [...faits].slice(-500));
+  return n;
+}
+
 /* ---------- travaux rendus : déplacés dans le OneDrive du prof, puis supprimés du stockage PhysiquePro (1 Go) ---------- */
 let transfertEnCours = false;
 async function transfererRendus(silencieux){
   if (!S.prof || !odActif() || transfertEnCours) return;
+  try { transfertEnCours = true; await jetonGraph(false); const m = await menageRendusRetires();
+    if (m && !silencieux) toast(m + " ancienne" + (m > 1 ? "s versions" : " version") + " de travaux rendus à la corbeille OneDrive"); }
+  catch (e) { console.warn("ménage des rendus retirés", e); }
+  finally { transfertEnCours = false; }
   /* seulement les fichiers rangés dans le dossier de l'auteur du travail (fichierRenduSur, 01-core.js) : sans ce contrôle, un
      travail qui citerait le fichier d'un camarade le ferait copier sous un autre nom, partager, puis retirer du stockage */
   const aFaire = S.rendus.filter(r => (r.fichiers || []).some(f => f.chemin && fichierRenduSur(r, f)));
