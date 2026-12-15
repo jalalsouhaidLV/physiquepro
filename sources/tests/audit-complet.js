@@ -719,7 +719,7 @@ async function auditGroupe() {
           return { a: y.dataset.act, t: (y.getAttribute("aria-label") || y.textContent || "").trim().replace(/\s+/g, " ").slice(0, 25) }; } return null; }, [SEL_MM, [...faitsM]]);
         if (!b) return; faitsM.add(b.a);
         const e2 = etat + " > montré " + b.a + ":" + b.t;
-        await page.evaluate(() => { const y = document.querySelector("[data-audit-m]"); if (y) { y.removeAttribute("data-audit-m"); y.scrollIntoView({ block: "center" }); y.click(); } }); await page.waitForTimeout(700);
+        await page.evaluate(() => { const y = document.querySelector("[data-audit-m]"); if (y) { y.removeAttribute("data-audit-m"); y.scrollIntoView({ block: "center" }); y.click(); } }); await page.waitForTimeout(/^(defi|fc)/.test(b.a) ? 1700 : 700);
         const z = (await fenOuvertes())[0];
         if (z) { const nom = await nomFenetre(z, null); await mesureFenetre(p, e2, z, nom); res.push({ ecran: e.nom, page: p, etat: e2, f: "(montré)", el: "montré " + b.a, t: "" }); }
         else { await mesureEtat(p, e2, null, deja); note(p, e2, "montré " + b.a); } } };
@@ -826,7 +826,7 @@ async function auditGroupe() {
         const etat = "montré " + o.a + ":" + o.t;
         const ok = await page.evaluate(([s, a, sauf]) => { const x = [...document.querySelectorAll(s)].find(y => y.dataset.act === a && !y.closest(sauf) && !y.disabled && y.getBoundingClientRect().width); if (!x) return false; x.scrollIntoView({ block: "center" }); x.click(); return true; }, [SEL_M, o.a, CADRE]);
         if (!ok) continue;
-        await page.waitForTimeout(700);
+        await page.waitForTimeout(/^(defi|fc)/.test(o.a) ? 1700 : 700);   /* la carte du défi et la fiche de révision se retournent en 0,7 s : mesurées en route, elles paraissent écrasées */
         const z = (await fenOuvertes())[0];
         if (z) { const nom = await nomFenetre(z, null); await mesureFenetre(p, etat, z, nom); res.push({ ecran: e.nom, page: p, etat, f: "(montré)", el: "montré " + o.a, t: "" }); }
         else { await mesureEtat(p, etat, null, deja); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(100); if (!photosFaites.has("montré " + o.a)) { photosFaites.add("montré " + o.a); await photo(p, "montre-" + o.a); }

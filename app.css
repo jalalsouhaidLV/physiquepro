@@ -1544,7 +1544,7 @@ html.a11y-contraste .btn,html.a11y-contraste .ib{outline:1px solid var(--line)}
 .fccarte{position:relative;display:block;width:100%;min-height:300px;border:0;padding:0;background:transparent;cursor:pointer;perspective:1400px;font:inherit;color:var(--ink)}
 .fcface{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:30px;border-radius:var(--r-xl);background:var(--surface);box-shadow:var(--shadow-2);backface-visibility:hidden;transition:transform .5s var(--ease);text-align:center}
 .fcface small{font:700 .78rem var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--c,var(--accent))}
-.fcface b{font:600 1.45rem/1.35 var(--display);max-width:640px}
+.fcface b{font:600 1.45rem/1.35 var(--display);max-width:min(640px,100%);overflow-wrap:anywhere}
 .fcface em{font-size:.8rem;color:var(--muted);font-style:normal}
 .fcverso{transform:rotateY(180deg);border:2px solid var(--c,var(--accent))}
 .fccarte.retournee .fcrecto{transform:rotateY(-180deg)}
