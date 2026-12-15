@@ -1543,7 +1543,7 @@ html.a11y-contraste .btn,html.a11y-contraste .ib{outline:1px solid var(--line)}
 .fcprog i{display:block;height:100%;background:var(--c,var(--accent));transition:width .4s var(--ease)}
 .fccarte{position:relative;display:block;width:100%;min-height:300px;border:0;padding:0;background:transparent;cursor:pointer;perspective:1400px;font:inherit;color:var(--ink)}
 .fcface{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;padding:30px;border-radius:var(--r-xl);background:var(--surface);box-shadow:var(--shadow-2);backface-visibility:hidden;transition:transform .5s var(--ease);text-align:center}
-.fcface small{font:700 .72rem var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--c,var(--accent))}
+.fcface small{font:700 .78rem var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--c,var(--accent))}
 .fcface b{font:600 1.45rem/1.35 var(--display);max-width:640px}
 .fcface em{font-size:.8rem;color:var(--muted);font-style:normal}
 .fcverso{transform:rotateY(180deg);border:2px solid var(--c,var(--accent))}
@@ -3351,4 +3351,5 @@ a.chatdevtag:hover{text-decoration:underline}
   input[type=checkbox]:not(label input),input[type=radio]:not(label input){width:44px;height:44px;margin:0}
   .person input[type=checkbox],.admtable td.cc input[type=checkbox],.qopt input[type=radio],.adrow input[type=checkbox]{width:44px;height:44px;margin:0}
   .adrow input[type=color]{height:44px}
+  .symbs .sym{min-width:44px;height:44px}
 }

@@ -59,10 +59,10 @@ function confettis(box){
 function carteDefiFlip(){
   const I = defisPourMoi(), i = DEC.defi ?? I[duJour(I.length, 5)], [niv, q, opts, ok, expl] = DEFIS[i], r = DEC.rep, bon = r === ok;
   return `<article class="decarte decdefi flipcarte${r != null && DEC.flip ? " retourne" : ""}" id="decDefi"><div class="defiflip">
-    <div class="defiface recto"${r != null && DEC.flip ? ' aria-hidden="true"' : ""}><small class="declbl">${icon("quiz")} Défi du jour <span class="simniv">${esc(niv)}</span></small><h3>${esc(q)}</h3>
+    <div class="defiface recto"${r != null && DEC.flip ? ' aria-hidden="true" inert' : ""}><small class="declbl">${icon("quiz")} Défi du jour <span class="simniv">${esc(niv)}</span></small><h3>${esc(q)}</h3>
       <div class="defiopts">${opts.map((o, k) => `<button class="defiopt${r == null ? "" : k === ok ? " bon" : k === r ? " faux" : " off"}" data-act="defirep" data-k="${k}" ${r == null ? "" : "disabled"}>${esc(o)}</button>`).join("")}</div>
       ${r == null ? `<p class="defiaide">Choisis une réponse : la carte se retourne pour t'expliquer.</p>` : `<button class="linkbtn" data-act="defivoir">${icon("restore")} Voir l'explication</button>`}</div>
-    <div class="defiface verso"${r != null && DEC.flip ? "" : ' aria-hidden="true"'}>${r == null ? "" : `<small class="declbl">${icon("quiz")} Défi du jour <span class="simniv">${esc(niv)}</span></small>
+    <div class="defiface verso"${r != null && DEC.flip ? "" : ' aria-hidden="true" inert'}>${r == null ? "" : `<small class="declbl">${icon("quiz")} Défi du jour <span class="simniv">${esc(niv)}</span></small>
       <div class="defiverdict ${bon ? "ok" : "ko"}"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/>${bon ? '<path d="M15 27l7 7 15-16"/>' : '<path d="M18 18l16 16M34 18 18 34"/>'}</svg><b>${bon ? "Bravo !" : "Pas tout à fait."}</b></div>
       <p class="defirep">Bonne réponse : <b>${esc(opts[ok])}</b></p><p class="defiexpl">${esc(expl)}</p>
       <div class="defibtns"><button class="linkbtn" data-act="defiretour">${icon("left")} Revoir la question</button><button class="btn tonal sm" data-act="defiautre">${icon("restore")} Un autre défi</button></div>`}</div>
@@ -72,7 +72,7 @@ carteDefi = carteDefiFlip;
 document.addEventListener("click", e => {
   const a = e.target.closest && e.target.closest('[data-act="defirep"],[data-act="defiautre"],[data-act="defiretour"],[data-act="defivoir"]'); if (!a) return;
   const act = a.dataset.act;
-  if (act === "defiretour" || act === "defivoir") { e.preventDefault(); e.stopPropagation(); DEC.flip = act === "defivoir"; const z = document.getElementById("decDefi"); if (z) { z.classList.toggle("retourne", DEC.flip); z.querySelector(".recto").setAttribute("aria-hidden", DEC.flip); z.querySelector(".verso").setAttribute("aria-hidden", !DEC.flip); } return; }
+  if (act === "defiretour" || act === "defivoir") { e.preventDefault(); e.stopPropagation(); DEC.flip = act === "defivoir"; const z = document.getElementById("decDefi"); if (z) { z.classList.toggle("retourne", DEC.flip); const ro = z.querySelector(".recto"), vo = z.querySelector(".verso"); ro.setAttribute("aria-hidden", DEC.flip); vo.setAttribute("aria-hidden", !DEC.flip); ro.inert = DEC.flip; vo.inert = !DEC.flip; } return; }
   DEC.flip = false; /* le gestionnaire du module Découvertes met la carte à jour juste après */
   if (act === "defirep") setTimeout(() => { DEC.flip = true; const z = document.getElementById("decDefi"); if (!z) return; z.outerHTML = carteDefiFlip(); const n = document.getElementById("decDefi"); n.classList.remove("retourne"); void n.offsetWidth; requestAnimationFrame(() => n.classList.add("retourne")); }, moinsAnim() ? 0 : 750);
 }, true);

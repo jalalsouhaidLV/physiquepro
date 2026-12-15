@@ -420,6 +420,31 @@ const REPLIES_ATTENDUS = ["details.decjour", "details.aussi", "details.aide", "d
 /* Les cinq couleurs de cours. Les données d'essai n'ont que deux cours, un bleu et un vert : le rouge, l'ocre et le bleu pétrole
    n'étaient regardés par aucun test. Cette fonction, exécutée dans la page, la repeint dans une couleur (variables --c et --bb
    que le site pose sur ses blocs) ; sans couleur, elle remet la page comme elle était. Elle rend le nombre de blocs repeints. */
+/* ===== Chaque bouton d'action du site rangé dans une famille (niveau 3, partie B, 15/12/2026) =====
+   Un bouton que ce contrôle ne connaît pas n'est regardé par personne : le site a 289 boutons d'action (data-act) et chacun
+   doit être rangé ici. Un bouton nouveau, rangé nulle part, est un constat (« bouton d'action rangé nulle part ») : il faut
+   dire ce qu'il fait, et donc comment ce contrôle le regarde (ou pourquoi il n'y touche pas).
+   montre : ne fait que montrer autre chose DANS la page (verso d'une fiche, panneau d'un e-mail aux élèves, visionneuse
+   d'un fichier, mode sélection de la Discussion…) ; rien n'est écrit. Ce contrôle le touche, mesure la page dans ce nouvel
+   état (ou la fenêtre, s'il en ouvre une), puis recharge la page. Les autres familles ne sont jamais touchées seules :
+   fenêtres et repliés le sont plus haut ; ferme sert à refermer ; les autres écrivent, envoient, téléchargent, demandent un
+   fichier ou une autorisation, ou mènent à une autre page déjà dans la liste. */
+const BOUTONS = {
+  montre: "alertesouv week semw reduire toutreduire opencoms dvcomsouvrir pick pickall compose maileleve mailmissing voir vfile vgo annoter lienopen edlink anlink symb addq addopt addqo addgr dupq addlien addcat adadd outilsedit fcrev fcflip fcedit defivoir defirep defiautre faitautre fniv fouvre phyel physwap cbmod cbligne fmex chatselmode chatsel chatseltout chateff chatsuppr chatplus telrefaire vueeleve ecovoir retry selnav impanalyse editannonce voirstat recent",
+  fenetres: OUVRE.concat(OUVRE_PUIS_RECHARGE).join(" ") + " menu dd drawer bell apps me",
+  replies: "ptab todotab phyong toggle sel annoncer wordtel",
+  ferme: "mclose mclose2 azfermer sesfermer jourfermer actfermer labfermer prfermer vclose closecompose ancancel anlinkcancel edlinkcancel chateffnon fcquitter quittervue edclose defiretour chatoralstop admreset",
+  saisie: "anstxt note repchoix cibletous cibleun urgtous urgun",
+  navigue: "pubconnect pubcours pubretour prreviser prouvrir logout reload recharger partoublier chatbas chatdevoir",
+  ecrit: "toutlu notiflu savenom admsave admdefaut savesettings archiver comment cpsend dupliquer dvcom dvcomx ecrirefiche edsave epingler impgo inscr joindrevers mok moveclasse moveitem movetheme publier rendretout resetcode togglecode rmannot rmaudio sanscopie savenote submit unsubmit supprcom fcajout fcsuppr fcoui fcnon valider urgrep urglu urgsend urgsuppr rdvresa rdvannule rdvretire prbascule prretire restaurer sauvnow simajout simsuppr sesdeco sesdecotous chatenv chateffok chatsupprok favori theme pushplustard anpost edlinkadd anlinkadd anquandx remarque adrm admv rmcat rmgr rmlien rmopt rmq rmqimg rmqo cbsuppr cbvider fclr fmt ins fmins clavphy scanavant scanpdf scanrm scanrot admfichiers",
+  fichier: "edupload anupload pickfile qimg impzip chatfich chatphoto",
+  sortie: "dlfile openfile ouvrirrendu exporteleves exportnotes exportsuivi pronotecsv bilanpdf cbpng fmpng telsauv jtgarder agendatel backup copiertexte copycode copylien copierlien copymails pronotecopier fmlatex fmword phycopie azcopie telcopier",
+  service: "mailauth odconnect odconf odmenage odmigrer odorphelins odranger odrendus notifon pushon pushoff chatoral vocal ecouter",
+};
+const MONTRE = BOUTONS.montre.split(" ");
+/* les boutons d'action écrits dans le code du site (sources/build) */
+function boutonsDuSite() { const acts = new Set(); for (const f of fs.readdirSync(path.join(REPO, "sources/build")).filter(f => f.endsWith(".js"))) for (const m of fs.readFileSync(path.join(REPO, "sources/build", f), "utf8").matchAll(/data-act=\\?"([a-zA-Z0-9_-]+)\\?"/g)) acts.add(m[1]); return acts; }
+
 const COULEURS_COURS = ["pc", "snt", "si", "tech", "pix"];
 function repeindre(k) {
   let n = 0;
@@ -685,6 +710,19 @@ async function auditGroupe() {
       { const z = (await fenOuvertes())[0]; if (z) { const nom = await nomFenetre(z, null), etat = "fenêtre:" + nom + " (à l'arrivée sur la page)"; await mesureFenetre(p, etat, z, nom); await fermer(p, etat); await descendre(page); } }
       const depart = (await page.evaluate(mesurer, { tel, zone: null, largeur })).concat(await axe(null)); ajoute(e, p, "page", depart);
       const deja = new Set(depart.map(cle));
+      /* un bouton touché en fait apparaître d'autres (verso d'une fiche : « Je savais » ; défi répondu : « Revoir la question » ;
+         mode sélection de la Discussion : « Tout choisir » ; visionneuse : fichier suivant) : ceux d'une sorte pas encore
+         touchée sur cette page le sont à leur tour, cinq au plus, avant que la page soit rechargée. Aussi après un onglet ou le travail d'un élève ouverts (visionneuse d'un fichier rendu, annotation…). */
+      const SEL_MM = MONTRE.map(a => '[data-act="' + a + '"]').join(","), faitsM = new Set();
+      const suite = async (p, etat) => { for (let n = 0; n < 5; n++) {
+        const b = await page.evaluate(([sm, faits]) => { for (const y of document.querySelectorAll(sm)) { if (!y.getBoundingClientRect().width || y.disabled || faits.includes(y.dataset.act)) continue; y.setAttribute("data-audit-m", "1");
+          return { a: y.dataset.act, t: (y.getAttribute("aria-label") || y.textContent || "").trim().replace(/\s+/g, " ").slice(0, 25) }; } return null; }, [SEL_MM, [...faitsM]]);
+        if (!b) return; faitsM.add(b.a);
+        const e2 = etat + " > montré " + b.a + ":" + b.t;
+        await page.evaluate(() => { const y = document.querySelector("[data-audit-m]"); if (y) { y.removeAttribute("data-audit-m"); y.scrollIntoView({ block: "center" }); y.click(); } }); await page.waitForTimeout(700);
+        const z = (await fenOuvertes())[0];
+        if (z) { const nom = await nomFenetre(z, null); await mesureFenetre(p, e2, z, nom); } else await mesureEtat(p, e2, null, deja);
+        note(p, e2, "montré " + b.a); } };
       /* les cinq couleurs de cours : la page est repeinte dans chacune, et seul le contraste est mesuré de nouveau */
       for (const k of COULEURS_COURS) {
         if (!(await page.evaluate(repeindre, k))) break;                              /* aucun bloc à la couleur d'un cours dans cette page */
@@ -728,6 +766,7 @@ async function auditGroupe() {
         if (!(await page.evaluate(([s, i]) => { const x = document.querySelectorAll(s)[i]; return !!x && x.getAttribute("aria-selected") === "true"; }, [TAB, o.i]))) { res.push({ ecran: e.nom, page: p, etat, f: "onglet qui ne s'ouvre pas", el: o.sorte, t: o.t }); continue; }
         await mesureEtat(p, etat, null, deja); note(p, etat, o.sorte);
         await blocs(p, "#app", etat + " > ");
+        await suite(p, etat);
         await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(120); await photo(p, "onglet-" + o.t);
         await fenetresPage(p, etat + " > ", deja);
       }
@@ -767,10 +806,58 @@ async function auditGroupe() {
         if (!(await page.evaluate(n => { try { return window.__ppTest.etat().sel === n; } catch (_) { return false; } }, o.n))) res.push({ ecran: e.nom, page: p, etat, f: "travail d'élève qui ne s'ouvre pas", el: "élève", t: o.k });
         else { await mesureEtat(p, etat, null, deja); note(p, etat, "élève " + o.k);
           await blocs(p, "#app", etat + " > ");
+          await suite(p, etat);
           await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(120); await photo(p, "eleve-" + o.k);
           await fenetresPage(p, etat + " > ", deja); }
         await page.evaluate(() => { location.hash = "#/accueil"; }); await page.waitForTimeout(400);
         await page.evaluate(h => { location.hash = h; }, H(p)); await page.waitForTimeout(800);
+      }
+      /* 6. ce qu'un bouton change DANS la page sans ouvrir de fenêtre (niveau 3, partie B, 15/12/2026) : verso d'une fiche de
+         révision, panneau d'un e-mail aux élèves, visionneuse d'un fichier, mode sélection de la Discussion… Le premier bouton
+         affiché de chaque sorte (liste MONTRE) est touché, la page est mesurée dans ce nouvel état (ou la fenêtre, s'il en
+         ouvre une), puis la page est rechargée : les données fictives et l'affichage reviennent à leur état de départ. */
+      const SEL_M = MONTRE.map(a => '#app [data-act="' + a + '"]').join(",");
+      const mo = await page.evaluate(([s, sauf]) => { const vus = new Set(), out = [];
+        for (const x of document.querySelectorAll(s)) { if (x.closest(sauf) || x.disabled || x.getAttribute("aria-disabled") === "true") continue; const r = x.getBoundingClientRect(); if (!r.width || !r.height) continue;
+          if (vus.has(x.dataset.act)) continue; vus.add(x.dataset.act); out.push({ a: x.dataset.act, t: (x.getAttribute("aria-label") || x.textContent || x.getAttribute("title") || "").trim().replace(/\s+/g, " ").slice(0, 25) }); }
+        return out.slice(0, 15); }, [SEL_M, CADRE]);
+      for (const o of mo.filter(o => !faitsM.has(o.a))) {
+        faitsM.add(o.a);
+        const etat = "montré " + o.a + ":" + o.t;
+        const ok = await page.evaluate(([s, a, sauf]) => { const x = [...document.querySelectorAll(s)].find(y => y.dataset.act === a && !y.closest(sauf) && !y.disabled && y.getBoundingClientRect().width); if (!x) return false; x.scrollIntoView({ block: "center" }); x.click(); return true; }, [SEL_M, o.a, CADRE]);
+        if (!ok) continue;
+        await page.waitForTimeout(700);
+        const z = (await fenOuvertes())[0];
+        if (z) { const nom = await nomFenetre(z, null); await mesureFenetre(p, etat, z, nom); }
+        else { await mesureEtat(p, etat, null, deja); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(100); if (!photosFaites.has("montré " + o.a)) { photosFaites.add("montré " + o.a); await photo(p, "montre-" + o.a); } }
+        note(p, etat, "montré " + o.a);
+        await suite(p, etat);
+        await recharger(); await remettre(p); await descendre(page);
+      }
+      /* 7. les boutons d'un menu « ⋮ » ou d'un menu du haut qui ne font que montrer autre chose (Écrire un e-mail à l'élève,
+         Ouvrir le lien, Modifier l'annonce…) : chaque menu de la page est rouvert, le premier bouton de chaque sorte qu'il
+         contient est touché, la page (ou la fenêtre ouverte) est mesurée, puis la page est rechargée. Les menus de la barre du
+         haut et du menu de gauche ne sont regardés qu'une fois par écran (ils sont les mêmes partout). */
+      for (const i of choix) {
+        const dansCadre = await page.evaluate(([s, i, c]) => { const x = [...document.querySelectorAll(s)].filter(x => x.getBoundingClientRect().width)[i]; return !x || !!x.closest(c); }, [OUVREURS, i, CADRE]);
+        const faits = dansCadre ? faitesEcran : faitsM, pref = dansCadre ? "montré " : "";
+        for (let n = 0; n < 6; n++) {
+          if (!(await page.evaluate(([s, i]) => { const x = [...document.querySelectorAll(s)].filter(x => x.getBoundingClientRect().width)[i]; if (!x) return false; x.click(); return true; }, [OUVREURS, i]))) break;
+          await page.waitForTimeout(400);
+          const b = await page.evaluate(([zones, sm, faits, pref]) => { for (const z of zones) for (const m of document.querySelectorAll(z)) { if (!m.getBoundingClientRect().width) continue;
+            for (const y of m.querySelectorAll(sm)) { if (!y.getBoundingClientRect().width || y.disabled || faits.includes(pref + y.dataset.act)) continue; y.setAttribute("data-audit-m", "1");
+              return { a: y.dataset.act, t: (y.getAttribute("aria-label") || y.textContent || "").trim().replace(/\s+/g, " ").slice(0, 25) }; } } return null; }, [ZONES, SEL_MM, [...faits], pref]);
+          if (!b) { await page.keyboard.press("Escape"); await page.waitForTimeout(150); await remettre(p); break; }
+          faits.add(pref + b.a);
+          const etat = "menu > montré " + b.a + ":" + b.t;
+          await page.evaluate(() => { const y = document.querySelector("[data-audit-m]"); if (y) { y.removeAttribute("data-audit-m"); y.click(); } }); await page.waitForTimeout(700);
+          const z = (await fenOuvertes())[0];
+          if (z) { const nom = await nomFenetre(z, null); await mesureFenetre(p, etat, z, nom); }
+          else await mesureEtat(p, etat, null, deja);
+          note(p, etat, "montré " + b.a);
+          if (!dansCadre) await suite(p, etat);
+          await recharger(); await remettre(p); await descendre(page);
+        }
       }
       /* fenêtre « Pas de fichier Word » : l'élève choisit un fichier Word pour le rendre (une fois par écran ; rien n'est envoyé,
          le site écarte le fichier et explique pourquoi) */
@@ -931,12 +1018,16 @@ else {
       if (!Object.keys(cartesSite).length) res.push({ f: "cartes du jour jamais mesurées", el: "accueil", t: "aucun écran ne les a affichées une à une", ecran: "", page: "", etat: "page" });
       Object.keys(cartesSite).filter(k => (cartesVues[k] || new Set()).size < cartesSite[k]).forEach(k => res.push({ f: "carte du jour jamais affichée", el: k, t: (cartesVues[k] || new Set()).size + " affichées sur " + cartesSite[k], ecran: "", page: "", etat: "page" }));
     }
+    /* partie B : chaque bouton d'action du site doit être rangé dans une famille (toujours, même pendant un contrôle partiel) */
+    const ACTS = boutonsDuSite(), RANGES = new Set(Object.values(BOUTONS).join(" ").split(/\s+/).filter(Boolean));
+    [...ACTS].filter(a => !RANGES.has(a)).sort().forEach(a => res.push({ f: "bouton d'action rangé nulle part", el: a, t: "dire dans BOUTONS (audit-complet.js) ce qu'il fait", ecran: "", page: "", etat: "page" }));
+    [...RANGES].filter(a => !ACTS.has(a)).sort().forEach(a => res.push({ f: "bouton rangé qui n'existe plus dans le site", el: a, t: "le retirer de BOUTONS (audit-complet.js)", ecran: "", page: "", etat: "page" }));
     if (FS.dialogues !== NB_DIALOGUES) res.push({ f: "fenêtres du site : le nombre a changé", el: FS.dialogues + " « role=dialog » dans sources/build, " + NB_DIALOGUES + " attendus", t: "revoir FENETRES et NB_DIALOGUES dans ce contrôle", ecran: "", page: "", etat: "page" });
     const fam = {};
     for (const r of res) { const k = r.f + " | " + r.el.replace(/\d+/g, "#").slice(0, 90) + " | " + (r.etat === "page" ? "page" : r.etat.split(":")[0]); (fam[k] = fam[k] || new Set()).add(r.ecran + " " + r.page + " " + r.t.slice(0, 50)); }
     const ks = Object.keys(fam).sort((a, b) => fam[b].size - fam[a].size);
     ks.forEach(k => console.log(fam[k].size + "  " + k + "\n      ex. " + [...fam[k]].slice(0, 2).join(" ; ")));
-    const replies = ouverts.filter(r => !/^fenêtre (?!copie Word)/.test(r.el) && !/^(simulation |carte du jour)/.test(r.el)), fen = ouverts.filter(r => /^fenêtre (?!copie Word)/.test(r.el));
+    const replies = ouverts.filter(r => !/^fenêtre (?!copie Word)/.test(r.el) && !/^(simulation |carte du jour|montré )/.test(r.el)), fen = ouverts.filter(r => /^fenêtre (?!copie Word)/.test(r.el));
     const sortes = {}; replies.forEach(r => { const k = r.el.replace(/^(élève|ligne travaux|couleur de cours) .*/, "$1"); sortes[k] = (sortes[k] || 0) + 1; });
     console.log("\nPages regardées : " + NB_PAGES + " (sur " + NB_ECRANS + " écrans).");
     console.log("Contenus repliés ouverts et mesurés : " + replies.length + (replies.length ? " (" + Object.keys(sortes).sort().map(k => k + " ×" + sortes[k]).join(", ") + ")" : ""));
@@ -945,6 +1036,9 @@ else {
     const ss = {}; sims.forEach(r => { const k = r.el.slice(11).replace(/ \(.*/, ""); ss[k] = (ss[k] || 0) + 1; });
     console.log("Simulations mesurées de l'intérieur : " + sims.length + " mesures (" + Object.keys(ss).length + " simulations : " + Object.keys(ss).sort().map(k => k + " ×" + ss[k]).join(", ") + ")");
     console.log("Cartes du jour mesurées : " + cartes.length + " (" + Object.keys(cartesSite).sort().map(k => k + " : " + (cartesVues[k] || new Set()).size + " sur " + cartesSite[k]).join(", ") + ")");
+    const montres = ouverts.filter(r => /^montré /.test(r.el)), sm = new Set(montres.map(r => r.el.slice(7)));
+    console.log("Boutons qui changent la page, touchés et mesurés : " + montres.length + " (" + sm.size + " sortes sur " + MONTRE.length + " ; jamais affichés dans les pages de ce contrôle : " + (MONTRE.filter(a => !sm.has(a)).join(" ") || "aucun") + ")");
+    console.log("Boutons d'action du site : " + ACTS.size + ", tous rangés dans une famille" + ([...ACTS].some(a => !RANGES.has(a)) ? " SAUF ceux signalés plus haut" : "") + ".");
     console.log("Fenêtres que ce contrôle ne sait pas ouvrir : " + Object.keys(FENETRES_NON_OUVERTES).map(k => k + " (" + FENETRES_NON_OUVERTES[k] + ")").join(" ; ") + ".");
     const partiel = FILTRE || FILTRE_E ? " (AUDIT PARTIEL : " + [FILTRE ? "pages « " + process.env.PP_AUDIT_PAGES + " »" : "", FILTRE_E ? "écrans « " + process.env.PP_AUDIT_ECRANS + " »" : ""].filter(Boolean).join(", ") + " seulement ; avant une mise en ligne, lancer l'audit entier)" : "";
     console.log("Durée : " + Math.round((Date.now() - DEBUT) / 60000) + " min.");
